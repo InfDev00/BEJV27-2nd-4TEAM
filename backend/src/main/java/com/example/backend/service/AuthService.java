@@ -7,7 +7,7 @@ import com.example.backend.model.entity.Member;
 import com.example.backend.model.dto.MemberLoginDto;
 import com.example.backend.model.dto.MemberResponseDto;
 import com.example.backend.model.dto.MemberSignupDto;
-import com.example.backend.model.dto.TokenResult;
+import com.example.backend.security.TokenResult;
 import com.example.backend.model.repository.MemberRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;

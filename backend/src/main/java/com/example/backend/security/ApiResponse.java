@@ -1,4 +1,4 @@
-package com.example.backend.model.dto;
+package com.example.backend.security;
 
 public record ApiResponse<T>(boolean isSuccess, String message, T data) {
 
