@@ -2,6 +2,7 @@ package com.example.backend.model.dto;
 
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -15,6 +16,7 @@ import java.time.LocalDateTime;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
+@Builder
 @Entity
 @Table(name = "chat_rooms")
 public class ChatRoomDto {
@@ -29,9 +31,4 @@ public class ChatRoomDto {
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
-
-    public ChatRoomDto(ChatRoomType roomType, Long postId) {
-        this.roomType = roomType;
-        this.postId = postId;
-    }
 }

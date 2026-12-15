@@ -34,7 +34,10 @@ public class ChatRoomService {
         chatRoomRepository.save(room);
 
         List<ChatRoomMemberDto> members = ids.stream()
-                .map(memberId -> new ChatRoomMemberDto(room, memberId))
+                .map(memberId -> ChatRoomMemberDto.builder()
+                        .room(room)
+                        .memberId(memberId)
+                        .build())
                 .toList();
         chatRoomMemberRepository.saveAll(members);
 
