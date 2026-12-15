@@ -1,14 +1,13 @@
 package com.example.backend.config;
 
 
-import com.example.backend.JwtAuthenticationFilter;
-import com.example.backend.JwtProvider;
+import com.example.backend.security.JwtAuthenticationFilter;
+import com.example.backend.security.JwtProvider;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;

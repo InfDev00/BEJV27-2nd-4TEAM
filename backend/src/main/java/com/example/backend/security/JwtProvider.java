@@ -1,7 +1,7 @@
-package com.example.backend;
+package com.example.backend.security;
 
 
-import com.example.backend.model.Member;
+import com.example.backend.model.entity.Member;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;

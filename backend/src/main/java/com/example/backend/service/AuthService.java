@@ -1,9 +1,9 @@
 package com.example.backend.service;
 
 
-import com.example.backend.JwtAuthenticationFilter;
-import com.example.backend.JwtProvider;
-import com.example.backend.model.Member;
+import com.example.backend.security.JwtAuthenticationFilter;
+import com.example.backend.security.JwtProvider;
+import com.example.backend.model.entity.Member;
 import com.example.backend.model.dto.MemberLoginDto;
 import com.example.backend.model.dto.MemberResponseDto;
 import com.example.backend.model.dto.MemberSignupDto;

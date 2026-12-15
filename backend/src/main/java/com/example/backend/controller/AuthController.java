@@ -1,8 +1,8 @@
 package com.example.backend.controller;
 
 
-import com.example.backend.JwtAuthenticationFilter;
-import com.example.backend.JwtProvider;
+import com.example.backend.security.JwtAuthenticationFilter;
+import com.example.backend.security.JwtProvider;
 import com.example.backend.model.dto.*;
 import com.example.backend.service.AuthService;
 import jakarta.servlet.http.HttpServletRequest;
