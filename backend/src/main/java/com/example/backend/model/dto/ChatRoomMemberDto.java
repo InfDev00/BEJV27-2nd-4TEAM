@@ -4,11 +4,13 @@ import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
 
 @Getter
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Entity
@@ -27,4 +29,9 @@ public class ChatRoomMemberDto {
     @Column(nullable = false, updatable = false)
     private LocalDateTime joinedAt;
     private LocalDateTime leftAt;
+
+    public ChatRoomMemberDto(ChatRoomDto room, Long memberId) {
+        this.room = room;
+        this.memberId = memberId;
+    }
 }
