@@ -19,6 +19,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.Period;
 
 @Service
 @Transactional(readOnly = true)
@@ -53,6 +55,12 @@ public class AuthService {
         if (memberRepository.existsByPhone(dto.getPhone())) {
             return;
         }
+
+        LocalDate birth = dto.getBirthDate();
+        if (birth == null) return;
+        int age = Period.between(birth, LocalDate.now()).getYears();
+        if (age < 19 || age >= 40) return;
+
         String password = passwordEncoder.encode(dto.getPassword());
         Member member = Member.create(dto.getEmail(), password, dto.getName(), dto.getNickname(),
                 dto.getGender(), dto.getBirthDate(), dto.getPhone());
