@@ -35,7 +35,7 @@ public class CommentService {
 
         CommentEntity parent = null;
         if (dto.parentId() != null) {
-            parent = findActive(dto.parentId());
+            parent = new Filter(dto.parentId()).isActive().get();
             if (!parent.getPost().getId().equals(postId)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "다른 게시글의 댓글에는 답글을 달 수 없음");
             }
@@ -53,9 +53,9 @@ public class CommentService {
         return CommentDto.from(commentRepository.saveAndFlush(comment));
     }
 
-    public List<CommentDto> getList(Long postId) {
+    public List<CommentDto> findAll(Long postId) {
         List<CommentEntity> all = commentRepository.findByPostIdOrderByCreatedAtAsc(postId);
-        HashMap<Long, List<CommentDto>> childMap = new HashMap<>();
+        Map<Long, List<CommentDto>> childMap = new HashMap<>();
         List<CommentDto> result = new ArrayList<>();
 
         for (CommentEntity entity : all) {
@@ -75,8 +75,8 @@ public class CommentService {
     }
 
     @Transactional
-    public CommentDto update(Long commentId, Long memberId, CommentDto dto) {
-        CommentEntity comment = findOwned(commentId, memberId);
+    public CommentDto update(Long postId, Long commentId, Long memberId, CommentDto dto) {
+        CommentEntity comment = new Filter(commentId).isActive().isOwner(memberId).isPost(postId).get();
         comment.setContent(dto.content());
         // updatedAt 반영
         commentRepository.flush();
@@ -84,21 +84,42 @@ public class CommentService {
     }
 
     @Transactional
-    public void delete(Long commentId, Long memberId) {
-        findOwned(commentId, memberId).setDeletedAt(LocalDateTime.now());
+    public void delete(Long postId, Long commentId, Long memberId) {
+        CommentEntity comment = new Filter(commentId).isActive().isOwner(memberId).isPost(postId).get();
+        comment.setDeletedAt(LocalDateTime.now());
     }
 
-    private CommentEntity findActive(Long commentId) {
-        return commentRepository.findById(commentId)
-                .filter(c -> c.getDeletedAt() == null)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "삭제된 상태입니다."));
-    }
+    private class Filter {
+        private final CommentEntity entity;
 
-    private CommentEntity findOwned(Long commentId, Long memberId) {
-        CommentEntity comment = findActive(commentId);
-        if (!comment.getMember().getId().equals(memberId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "작성자만 가능합니다.");
+        public Filter(Long commentId) {
+            this.entity = commentRepository.findById(commentId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "댓글이 없습니다."));
         }
-        return comment;
+
+        public Filter isActive() {
+            if (entity.getDeletedAt() != null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "삭제된 상태입니다.");
+            }
+            return this;
+        }
+
+        public Filter isOwner(Long memberId) {
+            if (!entity.getMember().getId().equals(memberId)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "작성자만 가능합니다.");
+            }
+            return this;
+        }
+
+        public Filter isPost(Long postId) {
+            if(!entity.getPost().getId().equals(postId)){
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "해당 게시물의 댓글이 아닙니다.");
+            }
+            return this;
+        }
+
+        public CommentEntity get() {
+            return entity;
+        }
     }
 }
