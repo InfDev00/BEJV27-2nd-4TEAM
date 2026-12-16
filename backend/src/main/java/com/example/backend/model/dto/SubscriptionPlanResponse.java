@@ -1,7 +1,7 @@
 package com.example.backend.model.dto;
 
-import com.example.backend.model.PlanType;
-import com.example.backend.model.SubscriptionPlan;
+import com.example.backend.model.entity.PlanType;
+import com.example.backend.model.entity.SubscriptionPlan;
 
 public record SubscriptionPlanResponse(
         Long planId,        // 상품 ID

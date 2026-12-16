@@ -1,7 +1,7 @@
 package com.example.backend.model.repository;
 
-import com.example.backend.model.PlanType;
-import com.example.backend.model.SubscriptionPlan;
+import com.example.backend.model.entity.PlanType;
+import com.example.backend.model.entity.SubscriptionPlan;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
