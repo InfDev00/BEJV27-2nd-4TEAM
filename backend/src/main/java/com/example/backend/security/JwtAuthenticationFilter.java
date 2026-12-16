@@ -37,16 +37,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         String token = null;
         Cookie[] cookies = request.getCookies();
-        if(cookies != null){
-            for(Cookie cookie : cookies){
-                if(ACCESS_COOKIE.equals(cookie.getName()) && !cookie.getValue().isBlank()){
+        if (cookies != null) {
+            for (Cookie cookie : cookies) {
+                if (ACCESS_COOKIE.equals(cookie.getName()) && !cookie.getValue().isBlank()) {
                     token = cookie.getValue();
                     break;
                 }
             }
         }
-        if(token != null && !isBlackListed(token)){
-            try{
+        if (token != null && !isBlackListed(token)) {
+            try {
                 Claims claims = jwtProvider.parseClaims(token);
                 Long memberId = Long.valueOf(claims.getSubject());
                 String role = claims.get("role", String.class);
@@ -54,7 +54,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                         memberId, null, List.of(new SimpleGrantedAuthority(role)));
                 SecurityContextHolder.getContextHolderStrategy().getContext().setAuthentication(authentication);
-            }catch(JwtException | IllegalArgumentException e){
+            } catch (JwtException | IllegalArgumentException e) {
                 SecurityContextHolder.clearContext();
             }
         }
@@ -65,6 +65,5 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private boolean isBlackListed(String token) {
         return Boolean.TRUE.equals(redisTemplate.hasKey(BLACKLIST_PREFIX + token));
     }
-
 
 }

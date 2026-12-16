@@ -40,14 +40,26 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .httpBasic(basic -> basic.disable())
                 .logout(logout -> logout.disable())
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/", "/login", "/signup", "/api/auth/**", "/css/**", "/js/**", "/images/**",
+                                "/favicon.ico", "/error").permitAll()
+                        .anyRequest().authenticated())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint((request, response, e) ->
-                                writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "로그인이 필요합니다."))
-                        .accessDeniedHandler((request, response, e) ->
-                                writeError(response, HttpServletResponse.SC_FORBIDDEN, "접근 권한이 없습니다.")))
-//                .authorizeHttpRequests(auth -> auth
-//                        .anyRequest().access(authorizationManager))
+                        .authenticationEntryPoint((request, response, e) -> {
+                            if (request.getRequestURI().startsWith("/api/")) {
+                                writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "로그인이 필요합니다.");
+                            } else {
+                                response.sendRedirect("/login");
+                            }
+                        })
+                        .accessDeniedHandler((request, response, e) -> {
+                            if (request.getRequestURI().startsWith("/api/")) {
+                                writeError(response, HttpServletResponse.SC_FORBIDDEN, "접근 권한이 없습니다.");
+                            } else {
+                                response.sendRedirect("/");
+                            }
+                        }))
                 .addFilterBefore(new JwtAuthenticationFilter(jwtProvider, redisTemplate),
                         UsernamePasswordAuthenticationFilter.class);
 

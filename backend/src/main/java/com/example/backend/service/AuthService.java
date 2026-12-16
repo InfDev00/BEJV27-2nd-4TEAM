@@ -93,7 +93,6 @@ public class AuthService {
             return null; //throw new InvalidTokenException("세션이 만료되었습니다. 다시 로그인해 주세요.");
         }
 
-
         String saved = redisTemplate.opsForValue().get(REFRESH_PREFIX + memberId);
         if (!refreshToken.equals(saved)) {
             return null; //throw new InvalidTokenException("세션이 만료되었습니다. 다시 로그인해 주세요.");
