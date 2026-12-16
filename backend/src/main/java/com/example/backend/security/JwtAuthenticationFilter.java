@@ -4,6 +4,7 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -20,6 +21,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     public static final String BLACKLIST_PREFIX = "BL:";
     private static final String BEARER_PREFIX = "Bearer ";
+    private static final String ACCESS_COOKIE = "accessToken";
 
     private final JwtProvider jwtProvider;
     private final StringRedisTemplate redisTemplate;
@@ -33,10 +35,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response
             , FilterChain filterChain) throws ServletException, IOException {
 
-        String token = resolveToken(request);
-
-        if (token != null && !isBlackListed(token)) {
-            try {
+        String token = null;
+        Cookie[] cookies = request.getCookies();
+        if(cookies != null){
+            for(Cookie cookie : cookies){
+                if(ACCESS_COOKIE.equals(cookie.getName()) && !cookie.getValue().isBlank()){
+                    token = cookie.getValue();
+                    break;
+                }
+            }
+        }
+        if(token != null && !isBlackListed(token)){
+            try{
                 Claims claims = jwtProvider.parseClaims(token);
                 Long memberId = Long.valueOf(claims.getSubject());
                 String role = claims.get("role", String.class);
@@ -44,21 +54,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                         memberId, null, List.of(new SimpleGrantedAuthority(role)));
                 SecurityContextHolder.getContextHolderStrategy().getContext().setAuthentication(authentication);
-            } catch (JwtException | IllegalArgumentException e) {
+            }catch(JwtException | IllegalArgumentException e){
                 SecurityContextHolder.clearContext();
-                ;
             }
         }
 
         filterChain.doFilter(request, response);
-    }
-
-    public static String resolveToken(HttpServletRequest request) {
-        String header = request.getHeader(HttpHeaders.AUTHORIZATION); // Bearer ... 꺼내옴
-        if (header != null && header.startsWith(BEARER_PREFIX)) { // Bearer 붙어있다면
-            return header.substring(BEARER_PREFIX.length()); // Bearer 뒤에서부터 토큰문자열만 꺼내서 반환
-        }
-        return null;
     }
 
     private boolean isBlackListed(String token) {

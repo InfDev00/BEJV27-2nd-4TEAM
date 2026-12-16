@@ -71,6 +71,10 @@ public class JwtProvider {
         return parseClaims(token).getExpiration().getTime() - System.currentTimeMillis();
     }
 
+    public long getAccessExpirationMs() {
+        return accessExpirationMs;
+    }
+
     public long getRefreshExpirationMs() {
         return refreshExpirationMs;
     }

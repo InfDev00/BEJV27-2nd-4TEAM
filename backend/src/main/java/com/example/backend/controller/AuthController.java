@@ -17,6 +17,7 @@ import java.time.Duration;
 @RequestMapping("/api/auth")
 public class AuthController {
 
+    private static final String ACCESS_COOKIE = "accessToken";
     private static final String REFRESH_COOKIE = "refreshToken";
 
     private final AuthService authService;
@@ -52,11 +53,12 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<ApiResponse<Void>> logout(HttpServletRequest request,
+    public ResponseEntity<ApiResponse<Void>> logout(@CookieValue(name = ACCESS_COOKIE, required = false) String accessToken,
                                                     @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken) {
-        authService.logout(JwtAuthenticationFilter.resolveToken(request), refreshToken);
+        authService.logout(accessToken, refreshToken);
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, expiredCookie().toString())
+                .header(HttpHeaders.SET_COOKIE, expiredCookie(ACCESS_COOKIE, "/").toString())
+                .header(HttpHeaders.SET_COOKIE, expiredCookie(REFRESH_COOKIE, "/api/auth").toString())
                 .body(ApiResponse.success("로그아웃 성공", null));
     }
 
@@ -65,17 +67,17 @@ public class AuthController {
                 .httpOnly(true)
                 .secure(false)
                 .sameSite("Lax")
-                .path("/api/auth") // 이 조건이 붙은 url요청만 쿠키를 붙인다.
+                .path("/api/auth")
                 .maxAge(Duration.ofMillis(jwtProvider.getRefreshExpirationMs()))
                 .build();
     }
 
-    private ResponseCookie expiredCookie() {
-        return ResponseCookie.from(REFRESH_COOKIE, "")
+    private ResponseCookie expiredCookie(String name, String path) {
+        return ResponseCookie.from(name, "")
                 .httpOnly(true)
                 .secure(false)
                 .sameSite("Lax")
-                .path("/api/auth")
+                .path(path)
                 .maxAge(0)
                 .build();
     }
