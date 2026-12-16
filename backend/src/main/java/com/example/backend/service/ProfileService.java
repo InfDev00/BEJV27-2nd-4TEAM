@@ -1,0 +1,106 @@
+package com.example.backend.service;
+
+import com.example.backend.model.dto.*;
+import com.example.backend.model.repository.MemberRepository;
+import com.example.backend.model.repository.MemberTagRepository;
+import com.example.backend.model.repository.ProfileRepository;
+import com.example.backend.model.repository.TagRepository;
+import jakarta.persistence.EntityManager;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+
+public class ProfileService {
+
+    private static final int MAX_INTEREST_COUNT = 5;
+    private static final int MAX_CHARM_COUNT = 3;
+    private static final int MAX_INTRODUCTION_LENGTH = 1000;
+
+    private final ProfileRepository profileRepository;
+    private final MemberTagRepository memberTagRepository;
+    private final TagRepository tagRepository;
+    private final MemberRepository memberRepository;
+    private final EntityManager entityManager;
+
+    @Transactional
+    public Long create(Long memberId, ProfileRequest request) {
+        // 1. 회원 존재 확인
+        if (!memberRepository.existsById(memberId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 회원입니다.");
+        }
+
+        // 2. 회원 프로필 1:1 (DB 오류 방지)
+        if (profileRepository.findByMember_Id(memberId).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 프로필이 등록된 회원입니다.");
+        }
+
+        // 3. 검증
+        validateIntroduction(request.introduction());
+        List<TagDto> tags= new ArrayList<>();
+        tags.addAll(findTags(request.interestTagIds(), TagType.INTEREST, MAX_INTEREST_COUNT));
+        tags.addAll(findTags(request.charmTagIds(), TagType.CHARM, MAX_CHARM_COUNT));
+
+        // 4. 회원 참조만 가져오기
+        MemberDto memberRef = entityManager.getReference(MemberDto.class, memberId);
+
+        ProfileDto profile = ProfileDto.builder()
+                .member(memberRef)
+                .introduction(request.introduction().strip())
+                .build();
+        profileRepository.save(profile);
+
+        // 5. 태그 선택시 태그 추가
+        List<MemberTagDto> memberTags = tags.stream()
+                .map(tag -> MemberTagDto.builder()
+                        .member(memberRef)
+                        .tag(tag)
+                        .build())
+                .toList();
+        memberTagRepository.saveAll(memberTags);
+
+        return profile.getId();
+    }
+
+    // 자기소개
+    private void validateIntroduction(String introduction) {
+        if (introduction == null || introduction.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "자기소개를 입력해주세요.");
+        }
+        if (introduction.strip().length() > MAX_INTRODUCTION_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "자기소개는 1000자까지만 가능합니다.");
+        }
+    }
+
+    // 태그 ID 목록 검증 후 실제 태그 엔티티로 변경해 반환
+    private List<TagDto> findTags(List<Long> tagIds, TagType expectedType, int maxCount) {
+        if (tagIds == null || tagIds.isEmpty()) {
+            return List.of();
+        }
+        if (tagIds.size() > maxCount) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, expectedType + "태그는 최대" + maxCount + "개까지 선택할 수 있습니다.");
+        }
+        if (new HashSet<>(tagIds).size() != tagIds.size()) { // 태그 중복 방지
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "같은 태그를 중복 선택할 수 없습니다.");
+        }
+        List<TagDto> tags = tagRepository.findAllById(tagIds);
+        if (tags.size() != tagIds.size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "존재하지 않는 태그가 포함되어 있습니다.");
+        }
+        for (TagDto tag : tags) {
+            if (tag.getTagType() != expectedType) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "관심사 혹은 태그가 올바르지 않습니다." + tag.getName());
+            }
+        }
+        return tags;
+    }
+}
