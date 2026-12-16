@@ -21,7 +21,7 @@ public record CommentDto(
         boolean deleted,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
-        List<CommentDto> replies
+        List<CommentDto> children
 ) {
     private static final String DELETED_CONTENT = "삭제된 댓글입니다";
 
