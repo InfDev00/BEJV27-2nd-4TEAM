@@ -2,6 +2,7 @@ package com.example.backend.model.repository;
 
 import com.example.backend.model.entity.Participation;
 import com.example.backend.model.entity.ParticipationStatus;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -14,8 +15,10 @@ public interface ParticipationRepository extends JpaRepository<Participation, Lo
     Optional<Participation> findByPost_IdAndMember_Id(Long postId, Long memberId);
 
     // 신정자 목록 (주선자 제외, 먼저 신청한 순서)
+    @EntityGraph(attributePaths = "member")
     List<Participation> findByPost_IdAndHostFalseOrderByCreatedAtAsc(Long postId);
 
     // 신청자 목록을 상태별로 (대기 / 수락 / 거절 / 취소)
+    @EntityGraph(attributePaths = "member")
     List<Participation> findByPost_IdAndHostFalseAndStatusOrderByCreatedAtAsc(Long postId, ParticipationStatus status);
 }

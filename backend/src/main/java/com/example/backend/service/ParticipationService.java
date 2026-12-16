@@ -2,8 +2,14 @@ package com.example.backend.service;
 
 import com.example.backend.model.dto.ParticipationRequestDto;
 import com.example.backend.model.dto.ParticipationResponseDto;
+import com.example.backend.model.entity.ParticipationStatus;
+
+import java.util.List;
 
 public interface ParticipationService {
     // 매칭 신청 (REQ-PST-007)
     ParticipationResponseDto apply(Long postId, Long memberId, ParticipationRequestDto request);
+
+    // 신청자 목록 (REQ-PST-011) : status 가 null 이면 전체
+    List<ParticipationResponseDto> findApplicants(Long postId, Long memberId, ParticipationStatus  status);
 }

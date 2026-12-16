@@ -13,6 +13,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 @Service
 @Transactional(readOnly = true)
 public class ParticipationServiceImpl implements ParticipationService {
@@ -66,5 +68,31 @@ public class ParticipationServiceImpl implements ParticipationService {
         participation.setMessage(request.message());
         participation.setDecidedAt(null);
         return ParticipationResponseDto.from(participation);
+    }
+
+    @Override
+    public List<ParticipationResponseDto> findApplicants(Long postId, Long memberId, ParticipationStatus status) {
+        Post post = postRepository.findById(postId)
+                .orElseThrow(() -> new RuntimeException("게시글이 존재하지 않습니다."));
+        checkHost(post, memberId);
+
+        List<Participation> participations;
+        if (status == null) {
+            participations = participationRepository
+                    .findByPost_IdAndHostFalseOrderByCreatedAtAsc(postId);
+        } else {
+            participations = participationRepository
+                    .findByPost_IdAndHostFalseAndStatusOrderByCreatedAtAsc(postId, status);
+        }
+        return participations.stream()
+                .map(ParticipationResponseDto::from)
+                .toList();
+    }
+
+    // 글을 쓴 주선자가 맞는지 확인 (수락 / 거절에서도 같이 쓴다)
+    private void checkHost(Post post, Long memberId) {
+        if (!post.getMember().getId().equals(memberId)) {
+            throw new RuntimeException("게시글을 쓴 주선자만 할 수 있습니다.");
+        }
     }
 }
