@@ -1,6 +1,6 @@
 package com.example.backend.service;
 
-import com.example.backend.model.PlanType;
+import com.example.backend.model.entity.PlanType;
 import com.example.backend.model.dto.SubscriptionPlanResponse;
 import com.example.backend.model.repository.SubscriptionPlanRepository;
 import org.springframework.transaction.annotation.Transactional;

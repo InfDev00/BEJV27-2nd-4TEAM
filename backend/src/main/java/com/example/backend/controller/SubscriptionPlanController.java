@@ -1,6 +1,6 @@
 package com.example.backend.controller;
 
-import com.example.backend.model.PlanType;
+import com.example.backend.model.entity.PlanType;
 import com.example.backend.model.dto.ApiResponse;
 import com.example.backend.model.dto.SubscriptionPlanResponse;
 import com.example.backend.service.SubscriptionPlanService;
