@@ -25,4 +25,9 @@ public class AuthExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleBadCredentials(BadCredentialsException e) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.fail(e.getMessage()));
     }
+
+    @ExceptionHandler(InvalidSignupException.class)
+    public ResponseEntity<ApiResponse<Void>> handleInvalidSignup(InvalidSignupException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.fail(e.getMessage()));
+    }
 }
