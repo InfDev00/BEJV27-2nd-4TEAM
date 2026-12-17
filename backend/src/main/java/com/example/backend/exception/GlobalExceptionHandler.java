@@ -6,7 +6,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
-// 서비스에서 던진 ResponseStatusException 을 { isSuccess, message, data } 모양으로 바꿔 준다
+// 서비스에서 던진 ResponseStatusException 을 공통 실패 응답으로 변환
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
