@@ -1,8 +1,8 @@
-package com.example.backend.model.entity;
+package com.example.backend.model.enums;
 
 public enum ParticipationStatus {
     APPLIED,
     ACCEPTED,
     REJECTED,
-    CANCELED
+    CANCELLED
 }

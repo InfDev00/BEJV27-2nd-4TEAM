@@ -1,7 +1,7 @@
 package com.example.backend.model.dto;
 
 import com.example.backend.model.entity.Participation;
-import com.example.backend.model.entity.ParticipationStatus;
+import com.example.backend.model.enums.ParticipationStatus;
 
 import java.time.LocalDateTime;
 

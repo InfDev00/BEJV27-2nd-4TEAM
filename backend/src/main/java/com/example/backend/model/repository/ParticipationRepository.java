@@ -1,7 +1,7 @@
 package com.example.backend.model.repository;
 
 import com.example.backend.model.entity.Participation;
-import com.example.backend.model.entity.ParticipationStatus;
+import com.example.backend.model.enums.ParticipationStatus;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;

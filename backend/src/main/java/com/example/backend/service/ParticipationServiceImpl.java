@@ -4,8 +4,9 @@ import com.example.backend.model.dto.ParticipationRequestDto;
 import com.example.backend.model.dto.ParticipationResponseDto;
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.entity.Participation;
-import com.example.backend.model.entity.ParticipationStatus;
 import com.example.backend.model.entity.Post;
+import com.example.backend.model.enums.ParticipationStatus;
+import com.example.backend.model.enums.PostStatus;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.ParticipationRepository;
 import com.example.backend.model.repository.PostRepository;
@@ -41,7 +42,7 @@ public class ParticipationServiceImpl implements ParticipationService {
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new RuntimeException("회원이 존재하지 않습니다."));
 
-        if (!"RECRUITING".equals(post.getStatus())) {
+        if (post.getStatus() != PostStatus.RECRUITING) {
             throw new RuntimeException("모집 중인 게시글이 아닙니다.");
         }
         if (post.getMember().getId().equals(memberId)) {
@@ -62,7 +63,7 @@ public class ParticipationServiceImpl implements ParticipationService {
         }
 
         // 한 게시글에 한 사람은 한 줄만 저장 가능 (UNIQUE), 취소했던 신청은 다시 대기로 바꾼다
-        if (participation.getStatus() != ParticipationStatus.CANCELED) {
+        if (participation.getStatus() != ParticipationStatus.CANCELLED) {
             throw new RuntimeException("이미 신청한 게시글입니다.");
         }
         participation.setStatus(ParticipationStatus.APPLIED);
@@ -135,6 +136,27 @@ public class ParticipationServiceImpl implements ParticipationService {
 
         participation.setStatus(ParticipationStatus.APPLIED);
         participation.setDecidedAt(null);
+        return ParticipationResponseDto.from(participation);
+    }
+
+    @Override
+    @Transactional
+    public ParticipationResponseDto cancel(Long postId, Long memberId) {
+        // 로그인한 회원의 신청만 찾으니까 남의 신청은 취소할 수 없다
+        Participation participation = participationRepository.findByPost_IdAndMember_Id(postId, memberId)
+                .orElseThrow(() -> new RuntimeException("신청이 존재하지 않습니다."));
+
+        if (participation.isHost()) {
+            throw new RuntimeException("주선자 본인은 변경할 수 없습니다.");
+        }
+
+        // 거절된 신청을 취소하면 다시 신청할 수 있게 되므로 막는다
+        if (participation.getStatus() != ParticipationStatus.APPLIED
+                && participation.getStatus() != ParticipationStatus.ACCEPTED) {
+            throw new RuntimeException("대기 중이거나 수락된 신청만 취소할 수 있습니다.");
+        }
+
+        participation.setStatus(ParticipationStatus.CANCELLED);
         return ParticipationResponseDto.from(participation);
     }
 

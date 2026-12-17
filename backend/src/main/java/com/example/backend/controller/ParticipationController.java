@@ -2,7 +2,7 @@ package com.example.backend.controller;
 
 import com.example.backend.model.dto.ParticipationRequestDto;
 import com.example.backend.model.dto.ParticipationResponseDto;
-import com.example.backend.model.entity.ParticipationStatus;
+import com.example.backend.model.enums.ParticipationStatus;
 import com.example.backend.service.ParticipationService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -62,5 +62,12 @@ public class ParticipationController {
                                                           @PathVariable Long participationId,
                                                           @AuthenticationPrincipal Long memberId) {
         return ResponseEntity.ok(service.reset(postId, participationId, memberId));
+    }
+
+    // 신청 취소 : 신청자 본인이 자기 신청을 취소한다
+    @PutMapping("/cancel")
+    public ResponseEntity<ParticipationResponseDto> cancel(@PathVariable Long postId,
+                                                           @AuthenticationPrincipal Long memberId) {
+        return ResponseEntity.ok(service.cancel(postId, memberId));
     }
 }

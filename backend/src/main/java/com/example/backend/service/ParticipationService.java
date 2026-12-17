@@ -2,7 +2,7 @@ package com.example.backend.service;
 
 import com.example.backend.model.dto.ParticipationRequestDto;
 import com.example.backend.model.dto.ParticipationResponseDto;
-import com.example.backend.model.entity.ParticipationStatus;
+import com.example.backend.model.enums.ParticipationStatus;
 
 import java.util.List;
 
@@ -20,4 +20,7 @@ public interface ParticipationService {
 
     // 수락 / 거절한 신청을 대기로 되돌리기 (REQ-PST-011)
     ParticipationResponseDto reset(Long postId, Long participationId, Long memberId);
+
+    // 신청 취소 (REQ-PST-009)
+    ParticipationResponseDto cancel(Long postId, Long memberId);
 }
