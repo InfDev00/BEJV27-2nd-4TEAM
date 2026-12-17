@@ -2,6 +2,7 @@ package com.example.backend.service;
 
 import com.example.backend.model.dto.ParticipationRequestDto;
 import com.example.backend.model.dto.ParticipationResponseDto;
+import com.example.backend.model.dto.ProfileResponse;
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.entity.Participation;
 import com.example.backend.model.entity.Post;
@@ -27,14 +28,17 @@ public class ParticipationServiceImpl implements ParticipationService {
     private final ParticipationRepository participationRepository;
     private final PostRepository postRepository;
     private final MemberRepository memberRepository;
+    private final ProfileService profileService;
 
     @Autowired
     public ParticipationServiceImpl(ParticipationRepository participationRepository,
                                     PostRepository postRepository,
-                                    MemberRepository memberRepository) {
+                                    MemberRepository memberRepository,
+                                    ProfileService profileService) {
         this.participationRepository = participationRepository;
         this.postRepository = postRepository;
         this.memberRepository = memberRepository;
+        this.profileService = profileService;
     }
 
     @Override
@@ -104,6 +108,7 @@ public class ParticipationServiceImpl implements ParticipationService {
     public ParticipationResponseDto accept(Long postId, Long participationId, Long memberId) {
 
         Participation participation = findForHost(postId, participationId, memberId);
+        checkDecidable(participation.getPost());
         checkApplied(participation);
         checkCapacity(participation);
 
@@ -117,6 +122,7 @@ public class ParticipationServiceImpl implements ParticipationService {
     public ParticipationResponseDto reject(Long postId, Long participationId, Long memberId) {
 
         Participation participation = findForHost(postId, participationId, memberId);
+        checkDecidable(participation.getPost());
         checkApplied(participation);
 
         participation.setStatus(ParticipationStatus.REJECTED);
@@ -129,6 +135,7 @@ public class ParticipationServiceImpl implements ParticipationService {
     public ParticipationResponseDto reset(Long postId, Long participationId, Long memberId) {
 
         Participation participation = findForHost(postId, participationId, memberId);
+        checkDecidable(participation.getPost());
 
         if (participation.getStatus() != ParticipationStatus.ACCEPTED
                 && participation.getStatus() != ParticipationStatus.REJECTED) {
@@ -171,7 +178,6 @@ public class ParticipationServiceImpl implements ParticipationService {
         }
 
         checkHost(findPost(postId), memberId);
-        checkDecidable(participation.getPost());
 
         if (participation.isHost()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "주선자 본인은 변경할 수 없습니다.");
@@ -235,5 +241,13 @@ public class ParticipationServiceImpl implements ParticipationService {
                 .filter(post -> post.getDeletedAt() == null)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "게시글이 존재하지 않습니다."));
+    }
+
+    @Override
+    public ProfileResponse findApplicantProfile(Long postId, Long participationId, Long memberId) {
+
+        Participation participation = findForHost(postId, participationId, memberId);
+
+        return profileService.findByMemberId(participation.getMember().getId());
     }
 }

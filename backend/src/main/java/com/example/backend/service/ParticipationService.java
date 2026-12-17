@@ -2,6 +2,7 @@ package com.example.backend.service;
 
 import com.example.backend.model.dto.ParticipationRequestDto;
 import com.example.backend.model.dto.ParticipationResponseDto;
+import com.example.backend.model.dto.ProfileResponse;
 import com.example.backend.model.enums.ParticipationStatus;
 
 import java.util.List;
@@ -26,4 +27,7 @@ public interface ParticipationService {
 
     // 마감 후 1시간이 지나도 대기 중인 신청을 자동으로 거절
     void rejectExpired();
+
+    // 신청자 프로필 보기 (REQ-PST-010)
+    ProfileResponse findApplicantProfile(Long postId, Long participationId, Long memberId);
 }
