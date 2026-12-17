@@ -1,12 +1,14 @@
-package com.example.backend.model.dto;
+package com.example.backend.model.dto.member;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
 
 @Data
 @AllArgsConstructor
+@NoArgsConstructor
 public class MemberSignupDto {
 
     private String email;

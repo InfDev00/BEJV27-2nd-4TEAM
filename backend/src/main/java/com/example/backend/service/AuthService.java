@@ -1,12 +1,15 @@
 package com.example.backend.service;
 
 
+import com.example.backend.exception.DuplicateMemberException;
+import com.example.backend.exception.InvalidSignupException;
+import com.example.backend.exception.InvalidTokenException;
 import com.example.backend.security.JwtAuthenticationFilter;
 import com.example.backend.security.JwtProvider;
 import com.example.backend.model.entity.Member;
-import com.example.backend.model.dto.MemberLoginDto;
-import com.example.backend.model.dto.MemberResponseDto;
-import com.example.backend.model.dto.MemberSignupDto;
+import com.example.backend.model.dto.member.MemberLoginDto;
+import com.example.backend.model.dto.member.MemberResponseDto;
+import com.example.backend.model.dto.member.MemberSignupDto;
 import com.example.backend.security.TokenResult;
 import com.example.backend.model.repository.MemberRepository;
 import io.jsonwebtoken.Claims;
@@ -45,21 +48,21 @@ public class AuthService {
     public void signup(MemberSignupDto dto) {
 
         if (memberRepository.existsByEmail(dto.getEmail())) {
-            return;
+            throw new DuplicateMemberException("이미 사용중인 이메일입니다.");
         }
 
         if (memberRepository.existsByNickname(dto.getNickname())) {
-            return;
+            throw new DuplicateMemberException("이미 사용 중인 닉네임입니다.");
         }
 
         if (memberRepository.existsByPhone(dto.getPhone())) {
-            return;
+            throw new DuplicateMemberException("이미 가입된 전화번호입니다.");
         }
 
         LocalDate birth = dto.getBirthDate();
-        if (birth == null) return;
+        if (birth == null) throw new InvalidSignupException("생년월일을 입력해주세요.");
         int age = Period.between(birth, LocalDate.now()).getYears();
-        if (age < 19 || age >= 40) return;
+        if (age < 19 || age >= 40) throw new InvalidSignupException("나이는 19세 이상 40세 미만이어야 합니다.");
 
         String password = passwordEncoder.encode(dto.getPassword());
         Member member = Member.create(dto.getEmail(), password, dto.getName(), dto.getNickname(),
@@ -82,7 +85,7 @@ public class AuthService {
 
     public TokenResult reissue(String refreshToken) {
         if (refreshToken == null) {
-            return null; //throw new InvalidTokenException("로그인이 필요합니다.");
+            throw new InvalidTokenException("로그인이 필요합니다.");
         }
 
         Long memberId;
@@ -90,18 +93,16 @@ public class AuthService {
             Claims claims = jwtProvider.parseClaims(refreshToken);
             memberId = Long.valueOf(claims.getSubject());
         } catch (JwtException | IllegalArgumentException e) {
-            return null; //throw new InvalidTokenException("세션이 만료되었습니다. 다시 로그인해 주세요.");
+            throw new InvalidTokenException("토큰이 만료되었습니다. 다시 로그인해 주세요.");
         }
 
         String saved = redisTemplate.opsForValue().get(REFRESH_PREFIX + memberId);
         if (!refreshToken.equals(saved)) {
-            return null; //throw new InvalidTokenException("세션이 만료되었습니다. 다시 로그인해 주세요.");
+            throw new InvalidTokenException("토큰이 만료되었습니다. 다시 로그인해 주세요.");
         }
 
-        Member member = memberRepository.findById(memberId).orElse(null);
-        //.orElseThrow(() -> new InvalidTokenException("존재하지 않는 회원입니다."));
-        if (member == null) return null;
-
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new InvalidTokenException("존재하지 않는 회원입니다."));
         return issueTokens(member);
     }
 

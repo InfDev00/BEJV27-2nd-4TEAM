@@ -1,10 +1,12 @@
-package com.example.backend.model.dto;
+package com.example.backend.model.dto.member;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
 @Data
 @AllArgsConstructor
+@NoArgsConstructor
 public class MemberLoginDto {
 
     private String email;
