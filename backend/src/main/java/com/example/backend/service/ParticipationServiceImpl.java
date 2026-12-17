@@ -1,0 +1,253 @@
+package com.example.backend.service;
+
+import com.example.backend.model.dto.ParticipationRequestDto;
+import com.example.backend.model.dto.ParticipationResponseDto;
+import com.example.backend.model.dto.ProfileResponse;
+import com.example.backend.model.entity.Member;
+import com.example.backend.model.entity.Participation;
+import com.example.backend.model.entity.Post;
+import com.example.backend.model.enums.ParticipationStatus;
+import com.example.backend.model.enums.PostStatus;
+import com.example.backend.model.repository.MemberRepository;
+import com.example.backend.model.repository.ParticipationRepository;
+import com.example.backend.model.repository.PostRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Service
+@Transactional(readOnly = true)
+public class ParticipationServiceImpl implements ParticipationService {
+
+    private static final int DECISION_HOURS = 1;
+    private final ParticipationRepository participationRepository;
+    private final PostRepository postRepository;
+    private final MemberRepository memberRepository;
+    private final ProfileService profileService;
+
+    @Autowired
+    public ParticipationServiceImpl(ParticipationRepository participationRepository,
+                                    PostRepository postRepository,
+                                    MemberRepository memberRepository,
+                                    ProfileService profileService) {
+        this.participationRepository = participationRepository;
+        this.postRepository = postRepository;
+        this.memberRepository = memberRepository;
+        this.profileService = profileService;
+    }
+
+    @Override
+    @Transactional
+    public ParticipationResponseDto apply(Long postId, Long memberId, ParticipationRequestDto request) {
+        Post post = findPost(postId);
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회원이 존재하지 않습니다."));
+
+        if (post.getStatus() != PostStatus.RECRUITING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "모집 중인 게시글이 아닙니다.");
+        }
+        if (post.getMember().getId().equals(memberId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "자신이 쓴 게시글에는 신청할 수 없습니다.");
+        }
+
+        // 신청한 적이 없으면 새로 만든다 (상태 기본값은 APPLIED)
+        Participation participation = participationRepository.findByPost_IdAndMember_Id(postId, memberId)
+                .orElse(null);
+        if (participation == null) {
+            participation = Participation.builder()
+                    .post(post)
+                    .member(member)
+                    .message(request.message())
+                    .build();
+            return
+                    ParticipationResponseDto.from(participationRepository.save(participation));
+        }
+
+        // 한 게시글에 한 사람은 한 줄만 저장 가능 (UNIQUE), 취소했던 신청은 다시 대기로 바꾼다
+        if (participation.getStatus() != ParticipationStatus.CANCELLED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 신청한 게시글입니다.");
+        }
+        participation.setStatus(ParticipationStatus.APPLIED);
+        participation.setMessage(request.message());
+        participation.setDecidedAt(null);
+        return ParticipationResponseDto.from(participation);
+    }
+
+    @Override
+    public List<ParticipationResponseDto> findApplicants(Long postId, Long memberId, ParticipationStatus status) {
+        Post post = findPost(postId);
+        checkHost(post, memberId);
+
+        List<Participation> participations;
+        if (status == null) {
+            participations = participationRepository
+                    .findByPost_IdAndHostFalseOrderByCreatedAtAsc(postId);
+        } else {
+            participations = participationRepository
+                    .findByPost_IdAndHostFalseAndStatusOrderByCreatedAtAsc(postId, status);
+        }
+        return participations.stream()
+                .map(ParticipationResponseDto::from)
+                .toList();
+    }
+
+    // 글을 쓴 주선자가 맞는지 확인 (수락 / 거절에서도 같이 쓴다)
+    private void checkHost(Post post, Long memberId) {
+        if (!post.getMember().getId().equals(memberId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "게시글을 쓴 주선자만 할 수 있습니다.");
+        }
+    }
+
+    @Override
+    @Transactional
+    public ParticipationResponseDto accept(Long postId, Long participationId, Long memberId) {
+
+        Participation participation = findForHost(postId, participationId, memberId);
+        checkDecidable(participation.getPost());
+        checkApplied(participation);
+        checkCapacity(participation);
+
+        participation.setStatus(ParticipationStatus.ACCEPTED);
+        participation.setDecidedAt(LocalDateTime.now());
+        return ParticipationResponseDto.from(participation);
+    }
+
+    @Override
+    @Transactional
+    public ParticipationResponseDto reject(Long postId, Long participationId, Long memberId) {
+
+        Participation participation = findForHost(postId, participationId, memberId);
+        checkDecidable(participation.getPost());
+        checkApplied(participation);
+
+        participation.setStatus(ParticipationStatus.REJECTED);
+        participation.setDecidedAt(LocalDateTime.now());
+        return ParticipationResponseDto.from(participation);
+    }
+
+    @Override
+    @Transactional
+    public ParticipationResponseDto reset(Long postId, Long participationId, Long memberId) {
+
+        Participation participation = findForHost(postId, participationId, memberId);
+        checkDecidable(participation.getPost());
+
+        if (participation.getStatus() != ParticipationStatus.ACCEPTED
+                && participation.getStatus() != ParticipationStatus.REJECTED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "수락하거나 거절한 신청만 대기로 되돌릴 수 있습니다.");
+        }
+
+        participation.setStatus(ParticipationStatus.APPLIED);
+        participation.setDecidedAt(null);
+        return ParticipationResponseDto.from(participation);
+    }
+
+    @Override
+    @Transactional
+    public ParticipationResponseDto cancel(Long postId, Long memberId) {
+        // 로그인한 회원의 신청만 찾으니까 남의 신청은 취소할 수 없다
+        Participation participation = participationRepository.findByPost_IdAndMember_Id(postId, memberId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "신청이 존재하지 않습니다."));
+
+        if (participation.isHost()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "주선자 본인은 변경할 수 없습니다.");
+        }
+
+        // 거절된 신청을 취소하면 다시 신청할 수 있게 되므로 막는다
+        if (participation.getStatus() != ParticipationStatus.APPLIED
+                && participation.getStatus() != ParticipationStatus.ACCEPTED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "대기 중이거나 수락된 신청만 취소할 수 있습니다.");
+        }
+
+        participation.setStatus(ParticipationStatus.CANCELLED);
+        return ParticipationResponseDto.from(participation);
+    }
+
+    // 주선자가 처리할 신청을 찾는다 (세 기능에서 같이 쓴다)
+    private Participation findForHost(Long postId, Long participationId, Long memberId) {
+        Participation participation = participationRepository.findById(participationId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "신청이 존재하지 않습니다."));
+
+        if (!participation.getPost().getId().equals(postId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "이 게시글의 신청이 아닙니다.");
+        }
+
+        checkHost(findPost(postId), memberId);
+
+        if (participation.isHost()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "주선자 본인은 변경할 수 없습니다.");
+        }
+        return participation;
+    }
+
+    // 대기 중인 신청만 수락 / 거절할 수 있다 (취소한 신청은 여기서 막힌다)
+    private void checkApplied(Participation participation) {
+        if(participation.getStatus() != ParticipationStatus.APPLIED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "대기 중인 신청이 아닙니다.");
+        }
+    }
+
+    // 신청자와 같은 성별의 자리가 남았는지 확인
+    private void checkCapacity(Participation participation) {
+        Post post = participation.getPost();
+        String gender = participation.getMember().getGender();
+
+        int capacity = "MALE".equals(gender) ? post.getMaleCapacity() : post.getFemaleCapacity();
+
+        long accepted = participationRepository.countByPost_IdAndHostFalseAndStatusAndMember_Gender(
+                post.getId(), ParticipationStatus.ACCEPTED, gender);
+
+        if (accepted >= capacity) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "모집 인원이 다 찼습니다.");
+        }
+    }
+
+    // 모집 중이거나, 마감한 지 1시간이 안 된 글만 수락 / 거절 / 되돌리기 가능
+    private void checkDecidable(Post post) {
+        if (post.getStatus() == PostStatus.RECRUITING) {
+            return;
+        }
+        if (post.getStatus() == PostStatus.CLOSED && post.getClosedAt() != null
+                && LocalDateTime.now().isBefore(post.getClosedAt().plusHours(DECISION_HOURS))) {
+            return;
+        }
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "취소됐거나 마감 후 1시간이 지난 게시글입니다.");
+    }
+
+    @Override
+    @Transactional
+    public void rejectExpired() {
+
+        LocalDateTime now = LocalDateTime.now();
+
+        List<Participation> participations = participationRepository
+                .findByStatusAndHostFalseAndPost_StatusAndPost_ClosedAtLessThanEqual(
+                        ParticipationStatus.APPLIED, PostStatus.CLOSED, now.minusHours(DECISION_HOURS));
+
+        for (Participation participation : participations) {
+            participation.setStatus(ParticipationStatus.REJECTED);
+            participation.setDecidedAt(now);
+        }
+    }
+
+    // 삭제된 게시글은 없는 글로 본다 (DB 에서 지우지 않고 deletedAt 만 채우기 때문)
+    private Post findPost(Long postId) {
+        return postRepository.findById(postId)
+                .filter(post -> post.getDeletedAt() == null)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "게시글이 존재하지 않습니다."));
+    }
+
+    @Override
+    public ProfileResponse findApplicantProfile(Long postId, Long participationId, Long memberId) {
+
+        Participation participation = findForHost(postId, participationId, memberId);
+
+        return profileService.findByMemberId(participation.getMember().getId());
+    }
+}

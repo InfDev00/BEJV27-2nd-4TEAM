@@ -1,0 +1,33 @@
+package com.example.backend.service;
+
+import com.example.backend.model.dto.ParticipationRequestDto;
+import com.example.backend.model.dto.ParticipationResponseDto;
+import com.example.backend.model.dto.ProfileResponse;
+import com.example.backend.model.enums.ParticipationStatus;
+
+import java.util.List;
+
+public interface ParticipationService {
+    // 매칭 신청 (REQ-PST-007)
+    ParticipationResponseDto apply(Long postId, Long memberId, ParticipationRequestDto request);
+
+    // 신청자 목록 (REQ-PST-011) : status 가 null 이면 전체
+    List<ParticipationResponseDto> findApplicants(Long postId, Long memberId, ParticipationStatus  status);
+
+    // 수락 / 거절 (REQ-PST-008)
+    ParticipationResponseDto accept(Long postId, Long participationId, Long memberId);
+
+    ParticipationResponseDto reject(Long postId, Long participationId, Long memberId);
+
+    // 수락 / 거절한 신청을 대기로 되돌리기 (REQ-PST-011)
+    ParticipationResponseDto reset(Long postId, Long participationId, Long memberId);
+
+    // 신청 취소 (REQ-PST-009)
+    ParticipationResponseDto cancel(Long postId, Long memberId);
+
+    // 마감 후 1시간이 지나도 대기 중인 신청을 자동으로 거절
+    void rejectExpired();
+
+    // 신청자 프로필 보기 (REQ-PST-010)
+    ProfileResponse findApplicantProfile(Long postId, Long participationId, Long memberId);
+}
