@@ -40,8 +40,7 @@ public class ParticipationServiceImpl implements ParticipationService {
     @Override
     @Transactional
     public ParticipationResponseDto apply(Long postId, Long memberId, ParticipationRequestDto request) {
-        Post post = postRepository.findById(postId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글이 존재하지 않습니다."));
+        Post post = findPost(postId);
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회원이 존재하지 않습니다."));
 
@@ -77,8 +76,7 @@ public class ParticipationServiceImpl implements ParticipationService {
 
     @Override
     public List<ParticipationResponseDto> findApplicants(Long postId, Long memberId, ParticipationStatus status) {
-        Post post = postRepository.findById(postId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글이 존재하지 않습니다."));
+        Post post = findPost(postId);
         checkHost(post, memberId);
 
         List<Participation> participations;
@@ -172,7 +170,7 @@ public class ParticipationServiceImpl implements ParticipationService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "이 게시글의 신청이 아닙니다.");
         }
 
-        checkHost(participation.getPost(), memberId);
+        checkHost(findPost(postId), memberId);
         checkDecidable(participation.getPost());
 
         if (participation.isHost()) {
@@ -229,5 +227,13 @@ public class ParticipationServiceImpl implements ParticipationService {
             participation.setStatus(ParticipationStatus.REJECTED);
             participation.setDecidedAt(now);
         }
+    }
+
+    // 삭제된 게시글은 없는 글로 본다 (DB 에서 지우지 않고 deletedAt 만 채우기 때문)
+    private Post findPost(Long postId) {
+        return postRepository.findById(postId)
+                .filter(post -> post.getDeletedAt() == null)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "게시글이 존재하지 않습니다."));
     }
 }
