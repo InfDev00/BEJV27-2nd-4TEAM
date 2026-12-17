@@ -1,4 +1,4 @@
-package com.example.backend.model.dto;
+package com.example.backend.model.entity;
 
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -16,19 +16,22 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 @Builder
 @Entity
-@Table(name = "chat_room_members")
-public class ChatRoomMemberDto {
+@Table(name = "chat_messages")
+public class ChatMessage {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long roomMemberId;
+    private Long messageId;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "room_id", nullable = false)
-    private ChatRoomDto room;
-    @Column(nullable = false)
-    private Long memberId; // 추후 Member 엔티티 연결 시 ManyToOne 적용
-    private Long lastReadMessageId;
+    private ChatRoom room;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "sender_id", nullable = false)
+    private Member sender;
+    @Column(nullable = false, length = 10)
+    private String messageType;
+    @Column(nullable = false, length = 1000)
+    private String content;
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
-    private LocalDateTime joinedAt;
-    private LocalDateTime leftAt;
+    private LocalDateTime createdAt;
 }

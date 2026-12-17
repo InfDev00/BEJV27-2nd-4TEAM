@@ -1,14 +1,21 @@
 package com.example.backend.controller;
 
 import com.example.backend.model.dto.ChatRoomDto;
+import com.example.backend.model.entity.ChatRoom;
+import com.example.backend.model.enums.ChatRoomType;
+import com.example.backend.security.ApiResponse;
 import com.example.backend.service.ChatRoomService;
+import jakarta.websocket.server.PathParam;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
 @RestController
-@RequestMapping("/chatroom")
+@RequestMapping("api/chatroom")
 public class ChatRoomController {
     private final ChatRoomService chatRoomService;
 
@@ -17,10 +24,17 @@ public class ChatRoomController {
         this.chatRoomService = chatRoomService;
     }
 
-    // form 예: roomType=GROUP&postId=5&memberIds=3&memberIds=7
-    @PostMapping("/create")
-    public String createChatRoom(ChatRoomDto dto, @RequestParam List<Long> memberIds) {
-        chatRoomService.createRoom(dto, memberIds);
-        return ""; // 미정
+    @PostMapping("/posts/{postId}")
+    public ResponseEntity<ApiResponse<ChatRoomDto>> createChatRoom(@PathVariable Long postId) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("채팅방 생성 성공",
+                        chatRoomService.create(postId, ChatRoomType.GROUP)));
+    }
+
+    @DeleteMapping("/{roomId}/me")
+    public ResponseEntity<Void> leave(@PathVariable Long roomId,
+                                      @AuthenticationPrincipal Long memberId) {
+        chatRoomService.leave(roomId, memberId);
+        return ResponseEntity.noContent().build();
     }
 }

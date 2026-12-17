@@ -1,10 +1,10 @@
 package com.example.backend.model.repository;
 
-import com.example.backend.model.dto.ChatRoomDto;
+import com.example.backend.model.entity.ChatRoom;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public interface ChatRoomRepository extends JpaRepository<ChatRoomDto, Long> {
+public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
     boolean existsByPostId(Long postId);
 }

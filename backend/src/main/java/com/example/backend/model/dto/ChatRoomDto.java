@@ -1,34 +1,17 @@
 package com.example.backend.model.dto;
 
-import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
+import com.example.backend.model.entity.ChatRoomMember;
+import com.example.backend.model.enums.ChatRoomType;
 
-import java.time.LocalDateTime;
+import java.util.List;
 
-@Getter
-@Setter
-@NoArgsConstructor
-@AllArgsConstructor
-@Builder
-@Entity
-@Table(name = "chat_rooms")
-public class ChatRoomDto {
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long roomId;
-    @Enumerated(EnumType.STRING)
-    @JdbcTypeCode(SqlTypes.VARCHAR)
-    @Column(nullable = false, length = 20)
-    private ChatRoomType roomType;
-    private Long postId;
-    @CreationTimestamp
-    @Column(nullable = false, updatable = false)
-    private LocalDateTime createdAt;
+public record ChatRoomDto(Long id,
+                          ChatRoomType roomType,
+                          List<MemberDto> members) {
+
+    public record MemberDto(Long memberId, String nickname) {
+        public static MemberDto from(ChatRoomMember m) {
+            return new MemberDto(m.getMember().getId(), m.getMember().getNickname());
+        }
+    }
 }
