@@ -29,6 +29,7 @@ public class CommentService {
 
     @Transactional
     public CommentDto create(Long postId, Long memberId, CommentDto dto) {
+        validateContent(dto.content());
         Post post = postRepository.findById(postId)
                 .filter(p -> p.getDeletedAt() == null)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글 없음"));
@@ -54,13 +55,14 @@ public class CommentService {
     }
 
     public List<CommentDto> findAll(Long postId) {
-        List<Comment> all = commentRepository.findByPostIdOrderByCreatedAtAsc(postId);
+        List<Comment> all = commentRepository.findByPostIdOrderByCreatedAtAscIdAsc(postId);
         Map<Long, List<CommentDto>> childMap = new HashMap<>();
         List<CommentDto> result = new ArrayList<>();
 
         for (Comment entity : all) {
             // 해당 entity에 부모가 존재하는 경우 childMap에 추가
             if (entity.getParent() != null) {
+                if(entity.getDeletedAt() != null) continue; // 삭제된 대댓글 제외
                 childMap.computeIfAbsent(entity.getParent().getId(), _ -> new ArrayList<>())
                         .add(CommentDto.from(entity));
             }
@@ -70,12 +72,14 @@ public class CommentService {
                         childMap.computeIfAbsent(entity.getId(), _ -> new ArrayList<>())));
             }
         }
-
+        // 대댓글 없는 댓글이 삭제된 경우 제거
+        result.removeIf(c -> c.deleted() && c.children().isEmpty());
         return result;
     }
 
     @Transactional
     public CommentDto update(Long postId, Long commentId, Long memberId, CommentDto dto) {
+        validateContent(dto.content());
         Comment comment = new Filter(commentId).isActive().isOwner(memberId).isPost(postId).get();
         comment.setContent(dto.content());
         // updatedAt 반영
@@ -87,6 +91,12 @@ public class CommentService {
     public void delete(Long postId, Long commentId, Long memberId) {
         Comment comment = new Filter(commentId).isActive().isOwner(memberId).isPost(postId).get();
         comment.setDeletedAt(LocalDateTime.now());
+    }
+
+    private static void validateContent(String content) {
+        if (content == null || content.isBlank() || content.length() > 500) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "댓글은 500자 이하입니다.");
+        }
     }
 
     private class Filter {
@@ -113,7 +123,7 @@ public class CommentService {
 
         public Filter isPost(Long postId) {
             if(!entity.getPost().getId().equals(postId)){
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "해당 게시물의 댓글이 아닙니다.");
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 게시물의 댓글이 아닙니다.");
             }
             return this;
         }
