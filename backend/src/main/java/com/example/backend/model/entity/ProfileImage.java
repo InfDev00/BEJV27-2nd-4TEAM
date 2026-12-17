@@ -1,10 +1,8 @@
-package com.example.backend.model.dto;
+package com.example.backend.model.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
-
-import com.example.backend.model.entity.Member;
 
 import java.time.LocalDateTime;
 
@@ -17,7 +15,7 @@ import java.time.LocalDateTime;
 @Setter
 @ToString
 @Builder
-public class ProfileImageDto {
+public class ProfileImage {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "image_id")

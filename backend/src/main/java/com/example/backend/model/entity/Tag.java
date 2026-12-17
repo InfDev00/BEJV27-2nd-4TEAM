@@ -1,5 +1,6 @@
-package com.example.backend.model.dto;
+package com.example.backend.model.entity;
 
+import com.example.backend.model.enums.TagType;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -12,7 +13,7 @@ import lombok.*;
 @Setter
 @ToString
 @Builder
-public class TagDto {
+public class Tag {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "tag_id")

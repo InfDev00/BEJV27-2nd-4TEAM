@@ -1,4 +1,4 @@
-package com.example.backend.model.dto;
+package com.example.backend.model.dto.member;
 
 import com.example.backend.model.entity.Member;
 

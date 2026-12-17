@@ -1,11 +1,10 @@
-package com.example.backend.model.dto;
+package com.example.backend.model.entity;
 
+import com.example.backend.model.enums.MeetingPurpose;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
-
-import com.example.backend.model.entity.Member;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -19,7 +18,7 @@ import java.time.LocalDateTime;
 @Setter
 @ToString
 @Builder
-public class ProfileDto {
+public class Profile {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "profile_id")
