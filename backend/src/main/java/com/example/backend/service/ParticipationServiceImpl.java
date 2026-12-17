@@ -21,6 +21,7 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class ParticipationServiceImpl implements ParticipationService {
 
+    private static final int DECISION_HOURS = 1;
     private final ParticipationRepository participationRepository;
     private final PostRepository postRepository;
     private final MemberRepository memberRepository;
@@ -170,6 +171,7 @@ public class ParticipationServiceImpl implements ParticipationService {
         }
 
         checkHost(participation.getPost(), memberId);
+        checkDecidable(participation.getPost());
 
         if (participation.isHost()) {
             throw new RuntimeException("주선자 본인은 변경할 수 없습니다.");
@@ -196,6 +198,34 @@ public class ParticipationServiceImpl implements ParticipationService {
 
         if (accepted >= capacity) {
             throw new RuntimeException("모집 인원이 다 찼습니다.");
+        }
+    }
+
+    // 모집 중이거나, 마감한 지 1시간이 안 된 글만 수락 / 거절 / 되돌리기 가능
+    private void checkDecidable(Post post) {
+        if (post.getStatus() == PostStatus.RECRUITING) {
+            return;
+        }
+        if (post.getStatus() == PostStatus.CLOSED && post.getClosedAt() != null
+                && LocalDateTime.now().isBefore(post.getClosedAt().plusHours(DECISION_HOURS))) {
+            return;
+        }
+        throw new RuntimeException("취소됐거나 마감 후 1시간이 지난 게시글입니다.");
+    }
+
+    @Override
+    @Transactional
+    public void rejectExpired() {
+
+        LocalDateTime now = LocalDateTime.now();
+
+        List<Participation> participations = participationRepository
+                .findByStatusAndHostFalseAndPost_StatusAndPost_ClosedAtLessThanEqual(
+                        ParticipationStatus.APPLIED, PostStatus.CLOSED, now.minusHours(DECISION_HOURS));
+
+        for (Participation participation : participations) {
+            participation.setStatus(ParticipationStatus.REJECTED);
+            participation.setDecidedAt(now);
         }
     }
 }

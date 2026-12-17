@@ -2,10 +2,12 @@ package com.example.backend.model.repository;
 
 import com.example.backend.model.entity.Participation;
 import com.example.backend.model.enums.ParticipationStatus;
+import com.example.backend.model.enums.PostStatus;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,4 +26,8 @@ public interface ParticipationRepository extends JpaRepository<Participation, Lo
 
     // 이 게시글에서 해당 성별이 몇 명 수락했는지 (정원 확인용, 주선자 제외)
     long countByPost_IdAndHostFalseAndStatusAndMember_Gender(Long postId, ParticipationStatus status, String gender);
+
+    // 마감한 지 오래된 글에 아직 남아 있는 신청 (자동 거절용)
+    List<Participation> findByStatusAndHostFalseAndPost_StatusAndPost_ClosedAtLessThanEqual(
+            ParticipationStatus status, PostStatus postStatus, LocalDateTime closedAt);
 }
