@@ -94,8 +94,11 @@ public class CommentService {
     }
 
     private static void validateContent(String content) {
-        if (content == null || content.isBlank() || content.length() > 500) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "댓글은 500자 이하입니다.");
+        if (content == null || content.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "빈 댓글은 작성할 수 없습니다.");
+        }
+        if (content.length() > 500) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "500자를 초과하여 작성할 수 없습니다.");
         }
     }
 
