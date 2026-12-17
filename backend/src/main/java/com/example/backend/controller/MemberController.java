@@ -15,4 +15,10 @@ public class MemberController {
     public String signup() {
         return "signup";
     }
+
+    @GetMapping("/mypage")
+    public String myPage() {return "mypage";}
+
+    @GetMapping("/mypage/edit")
+    public String editMember() {return "editMember";}
 }
