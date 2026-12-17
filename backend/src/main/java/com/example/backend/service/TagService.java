@@ -1,7 +1,7 @@
 package com.example.backend.service;
 
-import com.example.backend.model.dto.TagDto;
-import com.example.backend.model.dto.TagResponse;
+import com.example.backend.model.entity.Tag;
+import com.example.backend.model.dto.TagResponseDto;
 import com.example.backend.model.enums.TagType;
 import com.example.backend.model.repository.TagRepository;
 import lombok.RequiredArgsConstructor;
@@ -18,13 +18,13 @@ public class TagService {
 
     private final TagRepository tagRepository;
 
-    public List<TagResponse> findAll(TagType type) {
-        List<TagDto> tags = (type == null)
+    public List<TagResponseDto> findAll(TagType type) {
+        List<Tag> tags = (type == null)
                 ? tagRepository.findAll()
                 : tagRepository.findByTagType(type);
 
         return tags.stream()
-                .map(TagResponse::from)
+                .map(TagResponseDto::from)
                 .toList();
     }
 }

@@ -3,7 +3,7 @@ package com.example.backend.model.dto;
 import com.example.backend.model.enums.PlanType;
 import com.example.backend.model.entity.SubscriptionPlan;
 
-public record SubscriptionPlanResponse(
+public record SubscriptionPlanResponseDto(
         Long planId,        // 상품 ID
         PlanType planType,  // 사용자 타입인지, 주선자 타입인지
         String name,        // 상품명
@@ -13,8 +13,8 @@ public record SubscriptionPlanResponse(
 ) {
 
     // 엔티티 -> DTO 변환
-    public static SubscriptionPlanResponse from(SubscriptionPlan plan) {
-        return new SubscriptionPlanResponse(
+    public static SubscriptionPlanResponseDto from(SubscriptionPlan plan) {
+        return new SubscriptionPlanResponseDto(
                 plan.getPlanId(),
                 plan.getPlanType(),
                 plan.getName(),
