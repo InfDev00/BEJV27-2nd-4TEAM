@@ -28,7 +28,7 @@ public class MemberService {
     }
 
     @Transactional
-    public TokenResult update(MemberEditDto dto, Long memberId, String refreshToken) {
+    public TokenResult update(MemberEditDto dto, Long memberId) {
         String nickname = null;
         String password = null;
         Member member = memberRepository.findById(memberId)
@@ -54,7 +54,7 @@ public class MemberService {
 
         member.change(nickname, password);
 
-        return authService.reissue(refreshToken);
+        return authService.issueTokens(member);
     }
 
 }
