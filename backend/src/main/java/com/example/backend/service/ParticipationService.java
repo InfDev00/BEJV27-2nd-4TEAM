@@ -12,4 +12,12 @@ public interface ParticipationService {
 
     // 신청자 목록 (REQ-PST-011) : status 가 null 이면 전체
     List<ParticipationResponseDto> findApplicants(Long postId, Long memberId, ParticipationStatus  status);
+
+    // 수락 / 거절 (REQ-PST-008)
+    ParticipationResponseDto accept(Long postId, Long participationId, Long memberId);
+
+    ParticipationResponseDto reject(Long postId, Long participationId, Long memberId);
+
+    // 수락 / 거절한 신청을 대기로 되돌리기 (REQ-PST-011)
+    ParticipationResponseDto reset(Long postId, Long participationId, Long memberId);
 }

@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -93,6 +94,86 @@ public class ParticipationServiceImpl implements ParticipationService {
     private void checkHost(Post post, Long memberId) {
         if (!post.getMember().getId().equals(memberId)) {
             throw new RuntimeException("게시글을 쓴 주선자만 할 수 있습니다.");
+        }
+    }
+
+    @Override
+    @Transactional
+    public ParticipationResponseDto accept(Long postId, Long participationId, Long memberId) {
+
+        Participation participation = findForHost(postId, participationId, memberId);
+        checkApplied(participation);
+        checkCapacity(participation);
+
+        participation.setStatus(ParticipationStatus.ACCEPTED);
+        participation.setDecidedAt(LocalDateTime.now());
+        return ParticipationResponseDto.from(participation);
+    }
+
+    @Override
+    @Transactional
+    public ParticipationResponseDto reject(Long postId, Long participationId, Long memberId) {
+
+        Participation participation = findForHost(postId, participationId, memberId);
+        checkApplied(participation);
+
+        participation.setStatus(ParticipationStatus.REJECTED);
+        participation.setDecidedAt(LocalDateTime.now());
+        return ParticipationResponseDto.from(participation);
+    }
+
+    @Override
+    @Transactional
+    public ParticipationResponseDto reset(Long postId, Long participationId, Long memberId) {
+
+        Participation participation = findForHost(postId, participationId, memberId);
+
+        if (participation.getStatus() != ParticipationStatus.ACCEPTED
+                && participation.getStatus() != ParticipationStatus.REJECTED) {
+            throw new RuntimeException("수락하거나 거절한 신청만 대기로 되돌릴 수 있습니다.");
+        }
+
+        participation.setStatus(ParticipationStatus.APPLIED);
+        participation.setDecidedAt(null);
+        return ParticipationResponseDto.from(participation);
+    }
+
+    // 주선자가 처리할 신청을 찾는다 (세 기능에서 같이 쓴다)
+    private Participation findForHost(Long postId, Long participationId, Long memberId) {
+        Participation participation = participationRepository.findById(participationId)
+                .orElseThrow(() -> new RuntimeException("신청이 존재하지 않습니다."));
+
+        if (!participation.getPost().getId().equals(postId)) {
+            throw new RuntimeException("이 게시글의 신청이 아닙니다.");
+        }
+
+        checkHost(participation.getPost(), memberId);
+
+        if (participation.isHost()) {
+            throw new RuntimeException("주선자 본인은 변경할 수 없습니다.");
+        }
+        return participation;
+    }
+
+    // 대기 중인 신청만 수락 / 거절할 수 있다 (취소한 신청은 여기서 막힌다)
+    private void checkApplied(Participation participation) {
+        if(participation.getStatus() != ParticipationStatus.APPLIED) {
+            throw new RuntimeException("대기 중인 신청이 아닙니다.");
+        }
+    }
+
+    // 신청자와 같은 성별의 자리가 남았는지 확인
+    private void checkCapacity(Participation participation) {
+        Post post = participation.getPost();
+        String gender = participation.getMember().getGender();
+
+        int capacity = "MALE".equals(gender) ? post.getMaleCapacity() : post.getFemaleCapacity();
+
+        long accepted = participationRepository.countByPost_IdAndHostFalseAndStatusAndMember_Gender(
+                post.getId(), ParticipationStatus.ACCEPTED, gender);
+
+        if (accepted >= capacity) {
+            throw new RuntimeException("모집 인원이 다 찼습니다.");
         }
     }
 }

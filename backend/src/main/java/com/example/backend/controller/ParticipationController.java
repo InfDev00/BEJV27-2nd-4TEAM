@@ -39,4 +39,28 @@ public class ParticipationController {
                                                                          ParticipationStatus status) {
         return ResponseEntity.ok(service.findApplicants(postId, memberId, status));
     }
+
+    // 신청 수락
+    @PutMapping("/{participationId}/accept")
+    public ResponseEntity<ParticipationResponseDto> accept(@PathVariable Long postId,
+                                                           @PathVariable Long participationId,
+                                                           @AuthenticationPrincipal Long memberId) {
+        return ResponseEntity.ok(service.accept(postId, participationId, memberId));
+    }
+
+    // 신청 거절
+    @PutMapping("/{participationId}/reject")
+    public ResponseEntity<ParticipationResponseDto> reject(@PathVariable Long postId,
+                                                           @PathVariable Long participationId,
+                                                           @AuthenticationPrincipal Long memberId) {
+        return ResponseEntity.ok(service.reject(postId, participationId, memberId));
+    }
+
+    // 대기로 되돌리기
+    @PutMapping("/{participationId}/reset")
+    public ResponseEntity<ParticipationResponseDto> reset(@PathVariable Long postId,
+                                                          @PathVariable Long participationId,
+                                                          @AuthenticationPrincipal Long memberId) {
+        return ResponseEntity.ok(service.reset(postId, participationId, memberId));
+    }
 }

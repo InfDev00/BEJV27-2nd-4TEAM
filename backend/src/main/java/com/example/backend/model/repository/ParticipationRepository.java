@@ -21,4 +21,7 @@ public interface ParticipationRepository extends JpaRepository<Participation, Lo
     // 신청자 목록을 상태별로 (대기 / 수락 / 거절 / 취소)
     @EntityGraph(attributePaths = "member")
     List<Participation> findByPost_IdAndHostFalseAndStatusOrderByCreatedAtAsc(Long postId, ParticipationStatus status);
+
+    // 이 게시글에서 해당 성별이 몇 명 수락했는지 (정원 확인용, 주선자 제외)
+    long countByPost_IdAndHostFalseAndStatusAndMember_Gender(Long postId, ParticipationStatus status, String gender);
 }
