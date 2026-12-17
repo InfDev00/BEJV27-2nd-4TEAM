@@ -1,6 +1,6 @@
 package com.example.backend.service;
 
-import com.example.backend.model.dto.member.MemberTagDto;
+import com.example.backend.model.entity.MemberTag;
 import com.example.backend.model.entity.Profile;
 import com.example.backend.model.dto.profile.ProfileRequestDto;
 import com.example.backend.model.entity.Tag;
@@ -67,8 +67,8 @@ public class ProfileService {
         profileRepository.save(profile);
 
         // 5. 태그 선택시 태그 추가
-        List<MemberTagDto> memberTags = tags.stream()
-                .map(tag -> MemberTagDto.builder()
+        List<MemberTag> memberTags = tags.stream()
+                .map(tag -> MemberTag.builder()
                         .member(memberRef)
                         .tag(tag)
                         .build())
