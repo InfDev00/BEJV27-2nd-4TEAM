@@ -11,8 +11,10 @@ import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.ParticipationRepository;
 import com.example.backend.model.repository.PostRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -39,15 +41,15 @@ public class ParticipationServiceImpl implements ParticipationService {
     @Transactional
     public ParticipationResponseDto apply(Long postId, Long memberId, ParticipationRequestDto request) {
         Post post = postRepository.findById(postId)
-                .orElseThrow(() -> new RuntimeException("게시글이 존재하지 않습니다."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글이 존재하지 않습니다."));
         Member member = memberRepository.findById(memberId)
-                .orElseThrow(() -> new RuntimeException("회원이 존재하지 않습니다."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회원이 존재하지 않습니다."));
 
         if (post.getStatus() != PostStatus.RECRUITING) {
-            throw new RuntimeException("모집 중인 게시글이 아닙니다.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "모집 중인 게시글이 아닙니다.");
         }
         if (post.getMember().getId().equals(memberId)) {
-            throw new RuntimeException("자신이 쓴 게시글에는 신청할 수 없습니다.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "자신이 쓴 게시글에는 신청할 수 없습니다.");
         }
 
         // 신청한 적이 없으면 새로 만든다 (상태 기본값은 APPLIED)
@@ -65,7 +67,7 @@ public class ParticipationServiceImpl implements ParticipationService {
 
         // 한 게시글에 한 사람은 한 줄만 저장 가능 (UNIQUE), 취소했던 신청은 다시 대기로 바꾼다
         if (participation.getStatus() != ParticipationStatus.CANCELLED) {
-            throw new RuntimeException("이미 신청한 게시글입니다.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 신청한 게시글입니다.");
         }
         participation.setStatus(ParticipationStatus.APPLIED);
         participation.setMessage(request.message());
@@ -76,7 +78,7 @@ public class ParticipationServiceImpl implements ParticipationService {
     @Override
     public List<ParticipationResponseDto> findApplicants(Long postId, Long memberId, ParticipationStatus status) {
         Post post = postRepository.findById(postId)
-                .orElseThrow(() -> new RuntimeException("게시글이 존재하지 않습니다."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글이 존재하지 않습니다."));
         checkHost(post, memberId);
 
         List<Participation> participations;
@@ -95,7 +97,7 @@ public class ParticipationServiceImpl implements ParticipationService {
     // 글을 쓴 주선자가 맞는지 확인 (수락 / 거절에서도 같이 쓴다)
     private void checkHost(Post post, Long memberId) {
         if (!post.getMember().getId().equals(memberId)) {
-            throw new RuntimeException("게시글을 쓴 주선자만 할 수 있습니다.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "게시글을 쓴 주선자만 할 수 있습니다.");
         }
     }
 
@@ -132,7 +134,7 @@ public class ParticipationServiceImpl implements ParticipationService {
 
         if (participation.getStatus() != ParticipationStatus.ACCEPTED
                 && participation.getStatus() != ParticipationStatus.REJECTED) {
-            throw new RuntimeException("수락하거나 거절한 신청만 대기로 되돌릴 수 있습니다.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "수락하거나 거절한 신청만 대기로 되돌릴 수 있습니다.");
         }
 
         participation.setStatus(ParticipationStatus.APPLIED);
@@ -145,16 +147,16 @@ public class ParticipationServiceImpl implements ParticipationService {
     public ParticipationResponseDto cancel(Long postId, Long memberId) {
         // 로그인한 회원의 신청만 찾으니까 남의 신청은 취소할 수 없다
         Participation participation = participationRepository.findByPost_IdAndMember_Id(postId, memberId)
-                .orElseThrow(() -> new RuntimeException("신청이 존재하지 않습니다."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "신청이 존재하지 않습니다."));
 
         if (participation.isHost()) {
-            throw new RuntimeException("주선자 본인은 변경할 수 없습니다.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "주선자 본인은 변경할 수 없습니다.");
         }
 
         // 거절된 신청을 취소하면 다시 신청할 수 있게 되므로 막는다
         if (participation.getStatus() != ParticipationStatus.APPLIED
                 && participation.getStatus() != ParticipationStatus.ACCEPTED) {
-            throw new RuntimeException("대기 중이거나 수락된 신청만 취소할 수 있습니다.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "대기 중이거나 수락된 신청만 취소할 수 있습니다.");
         }
 
         participation.setStatus(ParticipationStatus.CANCELLED);
@@ -164,17 +166,17 @@ public class ParticipationServiceImpl implements ParticipationService {
     // 주선자가 처리할 신청을 찾는다 (세 기능에서 같이 쓴다)
     private Participation findForHost(Long postId, Long participationId, Long memberId) {
         Participation participation = participationRepository.findById(participationId)
-                .orElseThrow(() -> new RuntimeException("신청이 존재하지 않습니다."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "신청이 존재하지 않습니다."));
 
         if (!participation.getPost().getId().equals(postId)) {
-            throw new RuntimeException("이 게시글의 신청이 아닙니다.");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "이 게시글의 신청이 아닙니다.");
         }
 
         checkHost(participation.getPost(), memberId);
         checkDecidable(participation.getPost());
 
         if (participation.isHost()) {
-            throw new RuntimeException("주선자 본인은 변경할 수 없습니다.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "주선자 본인은 변경할 수 없습니다.");
         }
         return participation;
     }
@@ -182,7 +184,7 @@ public class ParticipationServiceImpl implements ParticipationService {
     // 대기 중인 신청만 수락 / 거절할 수 있다 (취소한 신청은 여기서 막힌다)
     private void checkApplied(Participation participation) {
         if(participation.getStatus() != ParticipationStatus.APPLIED) {
-            throw new RuntimeException("대기 중인 신청이 아닙니다.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "대기 중인 신청이 아닙니다.");
         }
     }
 
@@ -197,7 +199,7 @@ public class ParticipationServiceImpl implements ParticipationService {
                 post.getId(), ParticipationStatus.ACCEPTED, gender);
 
         if (accepted >= capacity) {
-            throw new RuntimeException("모집 인원이 다 찼습니다.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "모집 인원이 다 찼습니다.");
         }
     }
 
@@ -210,7 +212,7 @@ public class ParticipationServiceImpl implements ParticipationService {
                 && LocalDateTime.now().isBefore(post.getClosedAt().plusHours(DECISION_HOURS))) {
             return;
         }
-        throw new RuntimeException("취소됐거나 마감 후 1시간이 지난 게시글입니다.");
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "취소됐거나 마감 후 1시간이 지난 게시글입니다.");
     }
 
     @Override
