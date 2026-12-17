@@ -5,6 +5,8 @@ import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+import com.example.backend.model.entity.Member;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
@@ -27,7 +29,7 @@ public class ProfileDto {
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "member_id", nullable = false, unique = true)
     @ToString.Exclude
-    private MemberDto member;
+    private Member member;
 
     @Column(length = 1000)
     private String introduction;

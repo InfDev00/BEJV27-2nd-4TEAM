@@ -2,6 +2,7 @@ package com.example.backend.model.dto;
 
 import jakarta.persistence.*;
 import lombok.*;
+import com.example.backend.model.entity.Member;
 
 // 회원이 고른 태그 (member_tags 테이블)
 @Entity
@@ -22,7 +23,7 @@ public class MemberTagDto {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "member_id", nullable = false)
     @ToString.Exclude
-    private MemberDto member;
+    private Member member;
 
     // 태그 1개를 회원 여러 명이 고른다 (N:1)
     @ManyToOne(fetch = FetchType.LAZY)

@@ -1,7 +1,7 @@
 package com.example.backend.controller;
 
 import com.example.backend.model.entity.PlanType;
-import com.example.backend.model.dto.ApiResponse;
+import com.example.backend.security.ApiResponse;
 import com.example.backend.model.dto.SubscriptionPlanResponse;
 import com.example.backend.service.SubscriptionPlanService;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +27,6 @@ public class SubscriptionPlanController {
             @RequestParam(name = "type", required = false) PlanType type // type 파라미터 받아서 자동 변환
     ) {
         List<SubscriptionPlanResponse> plans = subscriptionPlanService.findAll(type);
-        return ApiResponse.ok("구독 상품 목록 조회 성공", plans);
+        return ApiResponse.success("구독 상품 목록 조회 성공", plans);
     }
 }

@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 
+import com.example.backend.model.entity.Member;
+
 import java.time.LocalDateTime;
 
 // 프로필 사진 (profile_images 테이블)
@@ -25,7 +27,7 @@ public class ProfileImageDto {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "member_id", nullable = false)
     @ToString.Exclude
-    private MemberDto member;
+    private Member member;
 
     @Column(nullable = false, length = 500)
     private String imageUrl;

@@ -1,7 +1,7 @@
 package com.example.backend.controller;
 
 
-import com.example.backend.model.dto.ApiResponse;
+import com.example.backend.security.ApiResponse;
 import com.example.backend.model.dto.TagResponse;
 import com.example.backend.model.dto.TagType;
 import com.example.backend.service.TagService;
@@ -25,6 +25,6 @@ public class TagController {
     public ApiResponse<List<TagResponse>> findAll(
             @RequestParam(name = "type", required = false) TagType type
     ) {
-        return ApiResponse.ok("태그 목록 조회 성공", tagService.findAll(type));
+        return ApiResponse.success("태그 목록 조회 성공", tagService.findAll(type));
     }
 }

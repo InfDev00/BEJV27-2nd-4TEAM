@@ -5,6 +5,9 @@ import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.MemberTagRepository;
 import com.example.backend.model.repository.ProfileRepository;
 import com.example.backend.model.repository.TagRepository;
+import com.example.backend.model.dto.ProfileResponse;
+import com.example.backend.model.dto.TagResponse;
+import com.example.backend.model.entity.Member;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -51,7 +54,7 @@ public class ProfileService {
         tags.addAll(findTags(request.charmTagIds(), TagType.CHARM, MAX_CHARM_COUNT));
 
         // 4. 회원 참조만 가져오기
-        MemberDto memberRef = entityManager.getReference(MemberDto.class, memberId);
+        Member memberRef = entityManager.getReference(Member.class, memberId);
 
         ProfileDto profile = ProfileDto.builder()
                 .member(memberRef)
@@ -69,6 +72,45 @@ public class ProfileService {
         memberTagRepository.saveAll(memberTags);
 
         return profile.getId();
+    }
+
+    // 회원 번호로 프로필 조회 (내 프로필, 다른 회원 프로필 조회)
+    public ProfileResponse findByMemberId(Long memberId) {
+        // 1. 회원 조회
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "존재하지 않는 회원입니다."));
+
+        // 2. 프로필 조회
+        ProfileDto profile = profileRepository.findByMember_Id(memberId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "프로필이 등록되지 않은 회원입니다."));
+
+        // 3. 태그(id) 분류 조회
+        List<Long> tagIds = memberTagRepository.findByMember_Id(memberId).stream()
+                .map(memberTag -> memberTag.getTag().getId())
+                .toList();
+
+        // 4. 태그를 DTO로 변환 (N+1) 방지)
+        List<TagResponse> tags = tagRepository.findAllById(tagIds).stream()
+                .map(TagResponse::from)
+                .toList();
+
+        // 5. 종류별로 나누기
+        List<TagResponse> interests = tags.stream()
+                .filter(tag -> tag.tagType() == TagType.INTEREST)
+                .toList();
+        List<TagResponse> charms = tags.stream()
+                .filter(tag -> tag.tagType() == TagType.CHARM)
+                .toList();
+
+        return new ProfileResponse(
+                member.getId(),
+                member.getNickname(),
+                profile.getIntroduction(),
+                interests,
+                charms
+        );
     }
 
     // 자기소개
