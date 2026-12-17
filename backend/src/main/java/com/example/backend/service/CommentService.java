@@ -1,8 +1,8 @@
 package com.example.backend.service;
 
 import com.example.backend.model.dto.CommentDto;
-import com.example.backend.model.entity.CommentEntity;
-import com.example.backend.model.entity.PostEntity;
+import com.example.backend.model.entity.Comment;
+import com.example.backend.model.entity.Post;
 import com.example.backend.model.repository.CommentRepository;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.PostRepository;
@@ -29,11 +29,11 @@ public class CommentService {
 
     @Transactional
     public CommentDto create(Long postId, Long memberId, CommentDto dto) {
-        PostEntity post = postRepository.findById(postId)
+        Post post = postRepository.findById(postId)
                 .filter(p -> p.getDeletedAt() == null)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글 없음"));
 
-        CommentEntity parent = null;
+        Comment parent = null;
         if (dto.parentId() != null) {
             parent = new Filter(dto.parentId()).isActive().get();
             if (!parent.getPost().getId().equals(postId)) {
@@ -44,7 +44,7 @@ public class CommentService {
             }
         }
 
-        CommentEntity comment = CommentEntity.builder()
+        Comment comment = Comment.builder()
                 .post(post)
                 .member(memberRepository.getReferenceById(memberId))
                 .parent(parent)
@@ -54,11 +54,11 @@ public class CommentService {
     }
 
     public List<CommentDto> findAll(Long postId) {
-        List<CommentEntity> all = commentRepository.findByPostIdOrderByCreatedAtAsc(postId);
+        List<Comment> all = commentRepository.findByPostIdOrderByCreatedAtAsc(postId);
         Map<Long, List<CommentDto>> childMap = new HashMap<>();
         List<CommentDto> result = new ArrayList<>();
 
-        for (CommentEntity entity : all) {
+        for (Comment entity : all) {
             // 해당 entity에 부모가 존재하는 경우 childMap에 추가
             if (entity.getParent() != null) {
                 childMap.computeIfAbsent(entity.getParent().getId(), _ -> new ArrayList<>())
@@ -76,7 +76,7 @@ public class CommentService {
 
     @Transactional
     public CommentDto update(Long postId, Long commentId, Long memberId, CommentDto dto) {
-        CommentEntity comment = new Filter(commentId).isActive().isOwner(memberId).isPost(postId).get();
+        Comment comment = new Filter(commentId).isActive().isOwner(memberId).isPost(postId).get();
         comment.setContent(dto.content());
         // updatedAt 반영
         commentRepository.flush();
@@ -85,12 +85,12 @@ public class CommentService {
 
     @Transactional
     public void delete(Long postId, Long commentId, Long memberId) {
-        CommentEntity comment = new Filter(commentId).isActive().isOwner(memberId).isPost(postId).get();
+        Comment comment = new Filter(commentId).isActive().isOwner(memberId).isPost(postId).get();
         comment.setDeletedAt(LocalDateTime.now());
     }
 
     private class Filter {
-        private final CommentEntity entity;
+        private final Comment entity;
 
         public Filter(Long commentId) {
             this.entity = commentRepository.findById(commentId)
@@ -118,7 +118,7 @@ public class CommentService {
             return this;
         }
 
-        public CommentEntity get() {
+        public Comment get() {
             return entity;
         }
     }
