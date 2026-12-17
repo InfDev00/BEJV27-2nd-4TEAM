@@ -1,6 +1,7 @@
 package com.example.backend.service;
 
 import com.example.backend.model.dto.*;
+import com.example.backend.model.enums.TagType;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.MemberTagRepository;
 import com.example.backend.model.repository.ProfileRepository;

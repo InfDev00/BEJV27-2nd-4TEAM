@@ -1,6 +1,6 @@
 package com.example.backend.model.repository;
 
-import com.example.backend.model.entity.PlanType;
+import com.example.backend.model.enums.PlanType;
 import com.example.backend.model.entity.SubscriptionPlan;
 import org.springframework.data.jpa.repository.JpaRepository;
 

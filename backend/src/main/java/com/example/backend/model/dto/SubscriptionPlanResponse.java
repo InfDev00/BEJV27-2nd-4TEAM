@@ -1,6 +1,6 @@
 package com.example.backend.model.dto;
 
-import com.example.backend.model.entity.PlanType;
+import com.example.backend.model.enums.PlanType;
 import com.example.backend.model.entity.SubscriptionPlan;
 
 public record SubscriptionPlanResponse(

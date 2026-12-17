@@ -1,5 +1,6 @@
 package com.example.backend.model.entity;
 
+import com.example.backend.model.enums.PlanType;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;

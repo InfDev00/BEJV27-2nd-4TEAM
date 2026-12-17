@@ -1,5 +1,6 @@
 package com.example.backend.model.dto;
 
+import com.example.backend.model.enums.TagType;
 import jakarta.persistence.*;
 import lombok.*;
 

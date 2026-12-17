@@ -3,7 +3,7 @@ package com.example.backend.controller;
 
 import com.example.backend.security.ApiResponse;
 import com.example.backend.model.dto.TagResponse;
-import com.example.backend.model.dto.TagType;
+import com.example.backend.model.enums.TagType;
 import com.example.backend.service.TagService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;

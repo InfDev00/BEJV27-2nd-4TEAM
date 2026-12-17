@@ -2,7 +2,7 @@ package com.example.backend.service;
 
 import com.example.backend.model.dto.TagDto;
 import com.example.backend.model.dto.TagResponse;
-import com.example.backend.model.dto.TagType;
+import com.example.backend.model.enums.TagType;
 import com.example.backend.model.repository.TagRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

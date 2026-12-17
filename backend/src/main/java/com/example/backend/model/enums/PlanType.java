@@ -1,4 +1,4 @@
-package com.example.backend.model.entity;
+package com.example.backend.model.enums;
 
 public enum PlanType {
     BASIC,      // 사용자 구독

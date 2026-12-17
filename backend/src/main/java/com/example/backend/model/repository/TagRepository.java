@@ -1,7 +1,7 @@
 package com.example.backend.model.repository;
 
 import com.example.backend.model.dto.TagDto;
-import com.example.backend.model.dto.TagType;
+import com.example.backend.model.enums.TagType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 

@@ -1,5 +1,7 @@
 package com.example.backend.model.dto;
 
+import com.example.backend.model.enums.TagType;
+
 public record TagResponse(
     Long tagId,
     TagType tagType,
