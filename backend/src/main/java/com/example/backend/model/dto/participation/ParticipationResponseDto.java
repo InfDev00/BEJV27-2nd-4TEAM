@@ -1,4 +1,4 @@
-package com.example.backend.model.dto;
+package com.example.backend.model.dto.participation;
 
 import com.example.backend.model.entity.Participation;
 import com.example.backend.model.enums.ParticipationStatus;

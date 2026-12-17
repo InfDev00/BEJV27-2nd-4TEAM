@@ -1,7 +1,7 @@
 package com.example.backend.service;
 
-import com.example.backend.model.dto.ParticipationRequestDto;
-import com.example.backend.model.dto.ParticipationResponseDto;
+import com.example.backend.model.dto.participation.ParticipationRequestDto;
+import com.example.backend.model.dto.participation.ParticipationResponseDto;
 import com.example.backend.model.dto.profile.ProfileResponseDto;
 import com.example.backend.model.enums.ParticipationStatus;
 
