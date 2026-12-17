@@ -20,8 +20,6 @@ import java.util.List;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     public static final String BLACKLIST_PREFIX = "BL:";
-    private static final String BEARER_PREFIX = "Bearer ";
-    private static final String ACCESS_COOKIE = "accessToken";
 
     private final JwtProvider jwtProvider;
     private final StringRedisTemplate redisTemplate;
@@ -39,7 +37,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
             for (Cookie cookie : cookies) {
-                if (ACCESS_COOKIE.equals(cookie.getName()) && !cookie.getValue().isBlank()) {
+                if (CookieManager.ACCESS_COOKIE.equals(cookie.getName()) && !cookie.getValue().isBlank()) {
                     token = cookie.getValue();
                     break;
                 }
