@@ -32,9 +32,9 @@ public class ChatRoomController {
     }
 
     @DeleteMapping("/{roomId}/me")
-    public ResponseEntity<Void> leave(@PathVariable Long roomId,
+    public ResponseEntity<ApiResponse<Void>> leave(@PathVariable Long roomId,
                                       @AuthenticationPrincipal Long memberId) {
         chatRoomService.leave(roomId, memberId);
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.ok(ApiResponse.success("채팅방 나가기 성공", null));
     }
 }
