@@ -11,7 +11,7 @@ public record CommentDto(
         Long memberId,
         String nickname,
         String content,
-        boolean deleted,
+        Boolean deleted,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
         List<CommentDto> children
