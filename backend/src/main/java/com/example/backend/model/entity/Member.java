@@ -11,7 +11,6 @@ import java.time.LocalDate;
 @Entity
 @Table(name = "members")
 @Getter
-@Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Member {
 
@@ -49,6 +48,11 @@ public class Member {
         member.role = "ROLE_USER";
 
         return member;
+    }
+
+    public void change(String nickname, String password) {
+        if (nickname != null) this.nickname = nickname;
+        if (password != null) this.password = password;
     }
 
 }

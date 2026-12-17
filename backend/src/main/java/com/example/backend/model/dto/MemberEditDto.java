@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class MemberEditDto {
 
+    private String currentPassword;
     private String password;
     private String nickname;
 }

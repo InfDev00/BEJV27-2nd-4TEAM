@@ -71,6 +71,7 @@ public class AuthService {
         memberRepository.save(member);
     }
 
+    @Transactional
     public TokenResult login(MemberLoginDto dto) {
 
         Member findMember = memberRepository.findByEmail(dto.getEmail())
