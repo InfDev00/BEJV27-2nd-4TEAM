@@ -2,7 +2,7 @@ package com.example.backend.service;
 
 
 import com.example.backend.exception.DuplicateMemberException;
-import com.example.backend.model.dto.MemberEditDto;
+import com.example.backend.model.dto.member.MemberEditDto;
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.security.TokenResult;

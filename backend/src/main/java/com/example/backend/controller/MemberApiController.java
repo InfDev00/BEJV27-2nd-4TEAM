@@ -1,7 +1,7 @@
 package com.example.backend.controller;
 
 
-import com.example.backend.model.dto.MemberEditDto;
+import com.example.backend.model.dto.member.MemberEditDto;
 import com.example.backend.security.ApiResponse;
 import com.example.backend.security.CookieManager;
 import com.example.backend.security.TokenResult;
