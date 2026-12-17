@@ -2,7 +2,7 @@ package com.example.backend.controller;
 
 import com.example.backend.model.dto.ParticipationRequestDto;
 import com.example.backend.model.dto.ParticipationResponseDto;
-import com.example.backend.model.dto.ProfileResponse;
+import com.example.backend.model.dto.profile.ProfileResponseDto;
 import com.example.backend.model.enums.ParticipationStatus;
 import com.example.backend.service.ParticipationService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -74,9 +74,9 @@ public class ParticipationController {
 
     // 신청자 프로필 보기 : 주선자가 수락하기 전에 확인한다
     @GetMapping("/{participationId}/profile")
-    public ResponseEntity<ProfileResponse> findApplicantProfile(@PathVariable Long postId,
-                                                                @PathVariable Long participationId,
-                                                                @AuthenticationPrincipal Long memberId) {
+    public ResponseEntity<ProfileResponseDto> findApplicantProfile(@PathVariable Long postId,
+                                                                   @PathVariable Long participationId,
+                                                                   @AuthenticationPrincipal Long memberId) {
         return ResponseEntity.ok(service.findApplicantProfile(postId, participationId, memberId));
     }
 }

@@ -1,9 +1,7 @@
-package com.example.backend.model.dto.member;
+package com.example.backend.model.entity;
 
-import com.example.backend.model.entity.Tag;
 import jakarta.persistence.*;
 import lombok.*;
-import com.example.backend.model.entity.Member;
 
 // 회원이 고른 태그 (member_tags 테이블)
 @Entity
@@ -14,7 +12,7 @@ import com.example.backend.model.entity.Member;
 @Setter
 @ToString
 @Builder
-public class MemberTagDto {
+public class MemberTag {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "member_tag_id")

@@ -2,7 +2,7 @@ package com.example.backend.service;
 
 import com.example.backend.model.dto.ParticipationRequestDto;
 import com.example.backend.model.dto.ParticipationResponseDto;
-import com.example.backend.model.dto.ProfileResponse;
+import com.example.backend.model.dto.profile.ProfileResponseDto;
 import com.example.backend.model.enums.ParticipationStatus;
 
 import java.util.List;
@@ -29,5 +29,5 @@ public interface ParticipationService {
     void rejectExpired();
 
     // 신청자 프로필 보기 (REQ-PST-010)
-    ProfileResponse findApplicantProfile(Long postId, Long participationId, Long memberId);
+    ProfileResponseDto findApplicantProfile(Long postId, Long participationId, Long memberId);
 }

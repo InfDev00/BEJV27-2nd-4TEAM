@@ -2,7 +2,7 @@ package com.example.backend.service;
 
 import com.example.backend.model.dto.ParticipationRequestDto;
 import com.example.backend.model.dto.ParticipationResponseDto;
-import com.example.backend.model.dto.ProfileResponse;
+import com.example.backend.model.dto.profile.ProfileResponseDto;
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.entity.Participation;
 import com.example.backend.model.entity.Post;
@@ -244,7 +244,7 @@ public class ParticipationServiceImpl implements ParticipationService {
     }
 
     @Override
-    public ProfileResponse findApplicantProfile(Long postId, Long participationId, Long memberId) {
+    public ProfileResponseDto findApplicantProfile(Long postId, Long participationId, Long memberId) {
 
         Participation participation = findForHost(postId, participationId, memberId);
 
