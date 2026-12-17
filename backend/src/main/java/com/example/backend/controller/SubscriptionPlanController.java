@@ -1,8 +1,8 @@
 package com.example.backend.controller;
 
-import com.example.backend.model.entity.PlanType;
+import com.example.backend.model.enums.PlanType;
 import com.example.backend.security.ApiResponse;
-import com.example.backend.model.dto.SubscriptionPlanResponse;
+import com.example.backend.model.dto.SubscriptionPlanResponseDto;
 import com.example.backend.service.SubscriptionPlanService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,10 +23,10 @@ public class SubscriptionPlanController {
     // GET /api/subscription-plans
     // GET /api/subscription-plans?type=HOST
     @GetMapping
-    public ApiResponse<List<SubscriptionPlanResponse>> findAll(
+    public ApiResponse<List<SubscriptionPlanResponseDto>> findAll(
             @RequestParam(name = "type", required = false) PlanType type // type 파라미터 받아서 자동 변환
     ) {
-        List<SubscriptionPlanResponse> plans = subscriptionPlanService.findAll(type);
+        List<SubscriptionPlanResponseDto> plans = subscriptionPlanService.findAll(type);
         return ApiResponse.success("구독 상품 목록 조회 성공", plans);
     }
 }

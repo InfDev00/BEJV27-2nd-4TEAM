@@ -1,6 +1,6 @@
 package com.example.backend.model.repository;
 
-import com.example.backend.model.dto.MemberTagDto;
+import com.example.backend.model.dto.member.MemberTagDto;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 

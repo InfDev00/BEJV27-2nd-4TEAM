@@ -1,5 +1,6 @@
-package com.example.backend.model.dto;
+package com.example.backend.model.dto.member;
 
+import com.example.backend.model.entity.Tag;
 import jakarta.persistence.*;
 import lombok.*;
 import com.example.backend.model.entity.Member;
@@ -29,5 +30,5 @@ public class MemberTagDto {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "tag_id", nullable = false)
     @ToString.Exclude
-    private TagDto tag;
+    private Tag tag;
 }

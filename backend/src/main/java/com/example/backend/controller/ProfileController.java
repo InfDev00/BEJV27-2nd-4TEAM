@@ -1,7 +1,7 @@
 package com.example.backend.controller;
 
 import com.example.backend.security.ApiResponse;
-import com.example.backend.model.dto.ProfileRequest;
+import com.example.backend.model.dto.profile.ProfileRequestDto;
 import com.example.backend.service.ProfileService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -9,7 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-import com.example.backend.model.dto.ProfileResponse;
+import com.example.backend.model.dto.profile.ProfileResponseDto;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
@@ -25,7 +25,7 @@ public class ProfileController {
     @PostMapping
     public ResponseEntity<ApiResponse<Long>> create(
             @AuthenticationPrincipal Long memberId,
-            @RequestBody ProfileRequest request
+            @RequestBody ProfileRequestDto request
     ) {
         Long profileId = profileService.create(memberId, request);
         return ResponseEntity
@@ -34,14 +34,14 @@ public class ProfileController {
     }
 
     @GetMapping("/me")
-    public ApiResponse<ProfileResponse> findMine(
+    public ApiResponse<ProfileResponseDto> findMine(
             @AuthenticationPrincipal Long memberId
     ) {
         return ApiResponse.success("내 프로필 조회 성공", profileService.findByMemberId(memberId));
     }
 
     @GetMapping("/{memberId}")
-    public ApiResponse<ProfileResponse> findByMemberId(
+    public ApiResponse<ProfileResponseDto> findByMemberId(
             @PathVariable Long memberId
     ) {
         return ApiResponse.success("프로필 조회 성공", profileService.findByMemberId(memberId));
