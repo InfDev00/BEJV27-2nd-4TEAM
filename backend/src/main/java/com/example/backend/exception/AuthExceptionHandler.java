@@ -1,6 +1,7 @@
 package com.example.backend.exception;
 
 
+import com.example.backend.security.ApiResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class AuthExceptionHandler {
 
     @ExceptionHandler(DuplicateMemberException.class)
-    public ResponseEntity<Void> handleDuplicate(DuplicateMemberException e) {
+    public ResponseEntity<ApiResponse<Void>> handleDuplicate(DuplicateMemberException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.fail(e.getMessage()));
     }
 
