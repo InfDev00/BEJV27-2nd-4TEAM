@@ -1,6 +1,7 @@
 package com.example.backend.controller;
 
 
+import com.example.backend.model.dto.member.MemberDeleteDto;
 import com.example.backend.model.dto.member.MemberEditDto;
 import com.example.backend.security.ApiResponse;
 import com.example.backend.security.CookieManager;
@@ -25,12 +26,22 @@ public class MemberApiController {
         this.cookieManager = cookieManager;
     }
 
-    @PostMapping("/mypage/edit")
+    @PatchMapping("/members/me")
     public ResponseEntity<ApiResponse<Void>> editMember(@RequestBody MemberEditDto dto, @AuthenticationPrincipal Long memberId) {
         TokenResult result = memberService.update(dto, memberId);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookieManager.accessCookie(result.accessToken()).toString())
                 .header(HttpHeaders.SET_COOKIE, cookieManager.refreshCookie(result.refreshToken()).toString())
                 .body(ApiResponse.success("회원정보가 정상적으로 수정되었습니다.", null));
+    }
+
+    @DeleteMapping("/members/me")
+    public ResponseEntity<ApiResponse<Void>> deleteMe(@RequestBody MemberDeleteDto dto, @AuthenticationPrincipal Long memberId,
+                                                      @CookieValue(name = CookieManager.ACCESS_COOKIE) String accessToken) {
+        memberService.delete(dto.password(), memberId, accessToken);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, cookieManager.expiredCookie(CookieManager.ACCESS_COOKIE, "/").toString())
+                .header(HttpHeaders.SET_COOKIE, cookieManager.expiredCookie(CookieManager.REFRESH_COOKIE, "/api/auth").toString())
+                .body(ApiResponse.success("회원 탈퇴가 정상적으로 처리되었습니다.", null));
     }
 }
