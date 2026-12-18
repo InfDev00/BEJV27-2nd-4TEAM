@@ -30,4 +30,7 @@ public interface ParticipationRepository extends JpaRepository<Participation, Lo
     // 마감한 지 오래된 글에 아직 남아 있는 신청 (자동 거절용)
     List<Participation> findByStatusAndHostFalseAndPost_StatusAndPost_ClosedAtLessThanEqual(
             ParticipationStatus status, PostStatus postStatus, LocalDateTime closedAt);
+
+    // 이 회원의 신청 중 해당 상태인 것들 (회원 탈퇴 시 취소용)
+    List<Participation> findByMember_IdAndStatusIn(Long memberId, List<ParticipationStatus> statuses);
 }

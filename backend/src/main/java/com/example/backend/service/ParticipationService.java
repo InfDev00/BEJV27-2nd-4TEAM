@@ -28,6 +28,9 @@ public interface ParticipationService {
     // 마감 후 1시간이 지나도 대기 중인 신청을 자동으로 거절
     void rejectExpired();
 
+    // 회원 탈퇴 시 대기 / 수락 중인 신청을 모두 취소한다
+    void cancelAllByMember(Long memberId);
+
     // 신청자 프로필 보기 (REQ-PST-010)
     ProfileResponseDto findApplicantProfile(Long postId, Long participationId, Long memberId);
 }
