@@ -10,8 +10,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import com.example.backend.model.dto.profile.ProfileResponseDto;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 
 @RestController
 @RequestMapping("/api/profiles")
@@ -37,13 +35,24 @@ public class ProfileController {
     public ApiResponse<ProfileResponseDto> findMine(
             @AuthenticationPrincipal Long memberId
     ) {
-        return ApiResponse.success("내 프로필 조회 성공", profileService.findByMemberId(memberId));
+        return ApiResponse.success("내 프로필 조회 성공", profileService.findByMemberId(memberId, memberId));
+    }
+    
+    @PutMapping("/me")
+    public ApiResponse<ProfileResponseDto> updateMine(
+            @AuthenticationPrincipal Long memberId,
+            @RequestBody ProfileRequestDto request
+    ) {
+        profileService.update(memberId, request);
+        ProfileResponseDto updated = profileService.findByMemberId(memberId, memberId);
+        return ApiResponse.success("프로필 수정 완료", updated);
     }
 
     @GetMapping("/{memberId}")
     public ApiResponse<ProfileResponseDto> findByMemberId(
+            @AuthenticationPrincipal Long loginMemberId,
             @PathVariable Long memberId
     ) {
-        return ApiResponse.success("프로필 조회 성공", profileService.findByMemberId(memberId));
+        return ApiResponse.success("프로필 조회 성공", profileService.findByMemberId(memberId, loginMemberId));
     }
 }

@@ -9,6 +9,9 @@ public record ProfileResponseDto(
         String nickname,
         String introduction,
         List<TagResponseDto> interests,
-        List<TagResponseDto> charms
+        List<TagResponseDto> charms,
+        long followerCount,
+        long followingCount,
+        boolean followedByMe
 ) {
 }
