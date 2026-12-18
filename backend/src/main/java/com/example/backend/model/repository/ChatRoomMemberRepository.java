@@ -1,11 +1,11 @@
 package com.example.backend.model.repository;
 
-import com.example.backend.model.entity.ChatRoom;
 import com.example.backend.model.entity.ChatRoomMember;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -20,5 +20,10 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
             """)
     Optional<ChatRoomMember> findActiveByRoomIdAndMemberId(Long roomId, Long memberId);
 
-    Long room(ChatRoom room);
+    @Query("""
+    SELECT c FROM ChatRoomMember c
+    JOIN FETCH c.member
+    WHERE c.room.roomId = :roomId AND c.leftAt IS NULL
+""")
+    List<ChatRoomMember> findActiveByRoomId(Long roomId);
 }

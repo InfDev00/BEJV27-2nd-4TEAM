@@ -159,10 +159,29 @@
         const client = new StompJs.Client({
             webSocketFactory: () => new SockJS('/chat'),   // 같은 origin 이라 accessToken 쿠키 자동 전송
             reconnectDelay: 0,
-            onConnect: () => {
+            onConnect: async () => {
                 setStatus('연결됨', true);
                 $('send').disabled = false;
-                client.subscribe(`/topic/${roomId}`, (frame) => render(JSON.parse(frame.body)));
+
+                // messageId 는 단조 증가 → 이미 그린 id 이하는 건너뛰면 중복 제거 끝
+                let lastId = 0;
+                const show = (msg) => { if (msg.messageId > lastId) { lastId = msg.messageId; render(msg); } };
+
+                // 1) 구독 먼저: 기록 로딩 중 도착한 메시지는 buffer 에 보관 (누락 방지)
+                let buffer = [];
+                client.subscribe(`/topic/${roomId}`, (frame) => {
+                    const msg = JSON.parse(frame.body);
+                    buffer ? buffer.push(msg) : show(msg);
+                });
+
+                // 2) 전체 대화 기록
+                const res = await fetch(`/api/chatroom/${roomId}`);
+                if (res.ok) (await res.json()).data.chats.forEach(show);
+                else setStatus('기록 로딩 실패');
+
+                // 3) 대기분 합치기 → 이후로는 실시간 바로 렌더링
+                buffer.forEach(show);
+                buffer = null;
             },
             onStompError: (frame) => setStatus('에러: ' + frame.headers.message),
             onWebSocketClose: () => {

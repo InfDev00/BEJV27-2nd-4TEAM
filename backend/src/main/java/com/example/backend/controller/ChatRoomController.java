@@ -33,4 +33,11 @@ public class ChatRoomController {
         chatRoomService.leave(roomId, memberId);
         return ResponseEntity.ok(ApiResponse.success("채팅방 나가기 성공", null));
     }
+
+    @GetMapping("/{roomId}")
+    public ResponseEntity<ApiResponse<ChatRoomDto>> findChatRoomDto(@PathVariable Long roomId,
+                                                                    @AuthenticationPrincipal Long memberId) {
+        return ResponseEntity.ok(ApiResponse.success("채팅방 조회 성공",
+                chatRoomService.findById(roomId, memberId)));
+    }
 }

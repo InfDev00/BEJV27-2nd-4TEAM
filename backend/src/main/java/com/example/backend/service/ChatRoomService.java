@@ -77,7 +77,7 @@ public class ChatRoomService {
         chatRoomMemberRepository.saveAll(members);
 
         return new ChatRoomDto(room.getRoomId(), room.getRoomType(),
-                members.stream().map(ChatRoomDto.MemberDto::from).toList());
+                members.stream().map(ChatRoomDto.MemberDto::from).toList(), List.of());
     }
 
     @Transactional
@@ -102,5 +102,22 @@ public class ChatRoomService {
 
         ChatMessage saved = chatMessageRepository.save(message);
         return ChatMessageResponseDto.from(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public ChatRoomDto findById(Long roomId, Long memberId) {
+        ChatRoom room = chatRoomMemberRepository.findActiveByRoomIdAndMemberId(roomId, memberId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 멤버 아닙니다."))
+                .getRoom();
+
+        List<ChatRoomDto.MemberDto> members = chatRoomMemberRepository.findActiveByRoomId(roomId)
+                .stream()
+                .map(ChatRoomDto.MemberDto::from).toList();
+
+        List<ChatMessageResponseDto> chats = chatMessageRepository.findAllByRoomIdOrderById(roomId)
+                .stream()
+                .map(ChatMessageResponseDto::from).toList();
+
+        return new ChatRoomDto(room.getRoomId(), room.getRoomType(), members, chats);
     }
 }

@@ -7,7 +7,8 @@ import java.util.List;
 
 public record ChatRoomDto(Long id,
                           ChatRoomType roomType,
-                          List<MemberDto> members) {
+                          List<MemberDto> members,
+                          List<ChatMessageResponseDto> chats) {
 
     public record MemberDto(Long memberId, String nickname) {
         public static MemberDto from(ChatRoomMember m) {
