@@ -4,7 +4,10 @@ package com.example.backend.service;
 import com.example.backend.exception.DuplicateMemberException;
 import com.example.backend.exception.InvalidSignupException;
 import com.example.backend.exception.InvalidTokenException;
+import com.example.backend.model.entity.MemberAgreement;
 import com.example.backend.model.enums.MemberStatus;
+import com.example.backend.model.enums.TermsType;
+import com.example.backend.model.repository.MemberAgreementRepository;
 import com.example.backend.security.*;
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.dto.member.MemberLoginDto;
@@ -32,19 +35,26 @@ public class AuthService {
 
     private final PasswordEncoder passwordEncoder;
     private final MemberRepository memberRepository;
+    private final MemberAgreementRepository memberAgreementRepository;
     private final JwtProvider jwtProvider;
     private final TokenManager tokenManager;
 
     @Autowired
-    public AuthService(PasswordEncoder passwordEncoder, MemberRepository memberRepository, JwtProvider jwtProvider, TokenManager tokenManager) {
+    public AuthService(PasswordEncoder passwordEncoder, MemberRepository memberRepository, MemberAgreementRepository memberAgreementRepository,
+                       JwtProvider jwtProvider, TokenManager tokenManager) {
         this.passwordEncoder = passwordEncoder;
         this.memberRepository = memberRepository;
+        this.memberAgreementRepository = memberAgreementRepository;
         this.jwtProvider = jwtProvider;
         this.tokenManager = tokenManager;
     }
 
     @Transactional
     public void signup(MemberSignupDto dto) {
+
+        if (!Boolean.TRUE.equals(dto.getTermsAgreed())) {
+            throw new InvalidSignupException("필수 약관에 동의해주세요.");
+        }
 
         if (memberRepository.existsByEmail(dto.getEmail())) {
             throw new DuplicateMemberException("이미 사용중인 이메일입니다.");
@@ -67,6 +77,22 @@ public class AuthService {
         Member member = Member.create(dto.getEmail(), password, dto.getName(), dto.getNickname(), dto.getGender(), dto.getBirthDate(), dto.getPhone());
 
         memberRepository.save(member);
+        for (TermsType termsType : TermsType.values()) {
+            MemberAgreement memberAgreement = MemberAgreement.create(member, termsType);
+            memberAgreementRepository.save(memberAgreement);
+        }
+    }
+
+    public void isExistsEmail(String email) {
+        if (memberRepository.existsByEmail(email)) {
+            throw new DuplicateMemberException("이미 존재하는 이메일 입니다.");
+        }
+    }
+
+    public void isExistNickname(String nickname) {
+        if (memberRepository.existsByNickname(nickname)) {
+            throw new DuplicateMemberException("이미 존재하는 닉네임 입니다.");
+        }
     }
 
     @Transactional

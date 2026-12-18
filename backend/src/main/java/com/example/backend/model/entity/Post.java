@@ -81,10 +81,8 @@ public class Post {
     private LocalDateTime deletedAt;
 
     @Builder
-    public Post(Member member, MatchType matchType, String title,
-                String content, String meetingPurpose, String region,
-                String place, LocalDateTime meetAt, byte maleCapacity,
-                byte femaleCapacity, int fee) {
+    public Post(Member member, MatchType matchType, String title, String content, String meetingPurpose, String region,
+                String place, LocalDateTime meetAt, byte maleCapacity, byte femaleCapacity, int fee) {
         if (member == null) {
             throw new IllegalArgumentException("작성자가 필요합니다.");
         }

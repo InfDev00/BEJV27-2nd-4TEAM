@@ -7,6 +7,7 @@ import com.example.backend.model.entity.Member;
 import com.example.backend.model.entity.Participation;
 import com.example.backend.model.entity.Post;
 import com.example.backend.model.enums.MatchType;
+import com.example.backend.model.enums.MemberStatus;
 import com.example.backend.model.enums.ParticipationStatus;
 import com.example.backend.model.enums.PostStatus;
 import com.example.backend.model.repository.MemberRepository;
@@ -45,7 +46,8 @@ public class ParticipationServiceImpl implements ParticipationService {
     @Override
     @Transactional
     public ParticipationResponseDto apply(Long postId, Long memberId, ParticipationRequestDto request) {
-        Post post = findPost(postId);
+        // 같은 사람이 동시에 두 번 신청해도 한 번씩 처리되도록 게시글을 먼저 잠근다
+        Post post = findPostForUpdate(postId);
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회원이 존재하지 않습니다."));
 
@@ -107,6 +109,9 @@ public class ParticipationServiceImpl implements ParticipationService {
     @Override
     @Transactional
     public ParticipationResponseDto accept(Long postId, Long participationId, Long memberId) {
+
+        // 수락이 동시에 들어와도 정원을 넘지 않도록 게시글을 먼저 잠근다 (다른 조회보다 먼저 해야 한다)
+        findPostForUpdate(postId);
 
         Participation participation = findForHost(postId, participationId, memberId);
         checkDecidable(participation.getPost());
@@ -241,9 +246,28 @@ public class ParticipationServiceImpl implements ParticipationService {
         }
     }
 
+    @Override
+    @Transactional
+    public void cancelAllByMember(Long memberId) {
+        List<Participation> participations = participationRepository.findByMember_IdAndStatusIn(
+                memberId, List.of(ParticipationStatus.APPLIED, ParticipationStatus.ACCEPTED));
+
+        for (Participation participation : participations) {
+            participation.setStatus(ParticipationStatus.CANCELLED);
+        }
+    }
+
     // 삭제된 게시글은 없는 글로 본다 (DB 에서 지우지 않고 deletedAt 만 채우기 때문)
     private Post findPost(Long postId) {
         return postRepository.findById(postId)
+                .filter(post -> post.getDeletedAt() == null)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "게시글이 존재하지 않습니다."));
+    }
+
+    // findPost 와 같지만 게시글을 잠근다 (트랜잭션이 끝날 때까지 다른 요청은 기다린다)
+    private Post findPostForUpdate(Long postId) {
+        return postRepository.findByIdForUpdate(postId)
                 .filter(post -> post.getDeletedAt() == null)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "게시글이 존재하지 않습니다."));
@@ -253,6 +277,10 @@ public class ParticipationServiceImpl implements ParticipationService {
     public ProfileResponseDto findApplicantProfile(Long postId, Long participationId, Long memberId) {
 
         Participation participation = findForHost(postId, participationId, memberId);
+
+        if (participation.getMember().getStatus() == MemberStatus.DELETED) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "탈퇴한 회원입니다.");
+        }
 
         return profileService.findByMemberId(participation.getMember().getId());
     }

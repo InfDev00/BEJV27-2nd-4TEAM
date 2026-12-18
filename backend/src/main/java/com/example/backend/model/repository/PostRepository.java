@@ -1,15 +1,68 @@
 package com.example.backend.model.repository;
 
 import com.example.backend.model.entity.Post;
+import com.example.backend.model.entity.Member;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.stereotype.Repository;
-
+import com.example.backend.model.enums.MatchType;
+import com.example.backend.model.enums.PostStatus;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.repository.query.Param;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import java.util.Optional;
 
-@Repository
-public interface PostRepository extends JpaRepository<Post, Long> {
-    // 댓글 구현을 위한 임시 생성입니다.
 
-    // ChatRoom에서 삭제되지 않은 post를 가져오기 위해 추가했습니다.
+public interface PostRepository extends JpaRepository<Post, Long> {
+
+    // 삭제되지 않은 게시글 상세 조회
     Optional<Post> findByIdAndDeletedAtIsNull(Long id);
+
+    // 삭제되지 않은 게시글 목록 조회 (페이징)
+    Page<Post> findByDeletedAtIsNull(Pageable pageable);
+
+    // 작성자별 삭제되지 않은 게시글 조회 (페이징)
+    Page<Post> findByMemberAndDeletedAtIsNull(
+            Member member, Pageable pageable);
+
+    // 게시글 검색 및 필터링 (페이징)
+    @Query("""
+        SELECT p FROM Post p
+        WHERE p.deletedAt IS NULL
+        AND (:matchType IS NULL OR p.matchType = :matchType)
+        AND (:status IS NULL OR p.status = :status)
+        AND (:region IS NULL OR p.region = :region)
+        AND (:keyword IS NULL
+            OR p.title LIKE CONCAT('%', :keyword, '%')
+            OR p.content LIKE CONCAT('%', :keyword, '%'))
+        """)
+    Page<Post> searchPosts(
+            @Param("matchType") MatchType matchType,
+            @Param("status") PostStatus status,
+            @Param("region") String region,
+            @Param("keyword") String keyword,
+            Pageable pageable);
+
+
+    // 동시 조회 시 조회수 누락을 방지하기 위한 원자적 증가
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        UPDATE Post p
+        SET p.viewCount = p.viewCount + 1
+        WHERE p.id = :id
+        AND p.deletedAt IS NULL
+        """)
+    int increaseViewCount(@Param("id") Long id);
+
+    // 참여 수락 및 모집 정원 변경 시 동시성 제어를 위한 게시글 잠금 조회
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+    SELECT p FROM Post p
+    WHERE p.id = :postId
+    AND p.deletedAt IS NULL
+    """)
+    Optional<Post> findByIdForUpdate(@Param("postId") Long postId);
+
 }
