@@ -1,0 +1,333 @@
+package com.example.backend.service;
+
+import com.example.backend.model.dto.post.*;
+import com.example.backend.model.entity.Member;
+import com.example.backend.model.entity.Post;
+import com.example.backend.model.enums.MatchType;
+import com.example.backend.model.repository.MemberRepository;
+import com.example.backend.model.repository.PostRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+@Transactional(readOnly = true)
+public class PostService {
+
+    private final PostRepository postRepository;
+    private final MemberRepository memberRepository;
+
+
+    @Autowired
+    public PostService(PostRepository postRepository, MemberRepository memberRepository) {
+        this.postRepository = postRepository;
+        this.memberRepository = memberRepository;
+    }
+
+
+    // 게시글 작성 메서드
+    @Transactional
+    public Long createPost(Long memberId, PostCreateRequestDto request) {
+
+
+        // 1. 작성자 조회
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "회원이 존재하지 않습니다."
+                ));
+
+        // 2. 매칭 유형 검증
+        if (request.matchType() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "매칭 유형을 선택해 주세요."
+            );
+        }
+
+        //3. 모집 인원 검증
+        byte maleCapacity = validateCapacity(request.maleCapacity());
+        byte femaleCapacity = validateCapacity(request.femaleCapacity());
+
+        validateMatchCapacity(
+                request.matchType(), maleCapacity, femaleCapacity
+        );
+
+        // 4. 참가비 미 입력시 0원
+        int fee = request.fee() == null ? 0 : request.fee();
+
+
+        // 5. Post Entity 생성
+        Post post;
+
+        try {
+            post = Post.builder()
+                    .member(member)
+                    .matchType(request.matchType())
+                    .title(request.title())
+                    .content(request.content())
+                    .meetingPurpose(request.meetingPurpose())
+                    .region(request.region())
+                    .place(request.place())
+                    .meetAt(request.meetAt())
+                    .maleCapacity(maleCapacity)
+                    .femaleCapacity(femaleCapacity)
+                    .fee(fee)
+                    .build();
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, e.getMessage()
+            );
+        }
+
+        //6. 게시글 저장
+        Post savedPost = postRepository.save(post);
+
+        //7. 생성된 게시글 ID 반환
+        return savedPost.getId();
+
+    }
+
+    // 모집인원 검증 메서드
+    private byte validateCapacity(Integer capacity) {
+        if (capacity == null || capacity < 0 || capacity > Byte.MAX_VALUE) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "모집 인원이 올바르지 않습니다."
+            );
+        }
+        return capacity.byteValue();
+    }
+
+    private void validateMatchCapacity(
+            MatchType matchType,
+            byte maleCapacity,
+            byte femaleCapacity
+    ) {
+        if (matchType == MatchType.BLIND_DATE
+                && (maleCapacity != 1 || femaleCapacity != 1)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "소개팅은 남녀 각 1명으로 모집해야 합니다. "
+            );
+        }
+    }
+
+    // 게시글 조회 메서드
+    public Page<PostListResponseDto> getPosts(PostSearchRequestDto request, Pageable pageable){
+        String region = normalizeSearchText(request.region());
+        String keyword = normalizeSearchText(request.keyword());
+
+        Page<Post> posts = postRepository.searchPosts(
+                request.matchType(),
+                request.status(),
+                region,
+                keyword,
+                pageable
+        );
+
+        return posts.map(post -> toListResponseDto(post));
+    }
+
+    // 검색어를 처리하기 위한 메서드.
+    private String normalizeSearchText(String value){
+        if (value == null || value.isBlank()){
+            return null;
+        }
+
+        return value.trim();
+    }
+
+    // Entity를 DTO로 변환한다.
+    private PostListResponseDto toListResponseDto(Post post) {
+
+        return new PostListResponseDto(
+                post.getId(),
+                post.getMember().getId(),
+                post.getMember().getNickname(),
+                post.getMatchType(),
+                post.getTitle(),
+                post.getRegion(),
+                post.getMeetAt(),
+                post.getMaleCapacity(),
+                post.getFemaleCapacity(),
+                post.getStatus(),
+                post.getFee(),
+                post.getViewCount(),
+                post.getCreatedAt(),
+                post.getClosedAt()
+        );
+    }
+
+    // 상세조회메서드
+    @Transactional
+    public PostDetailResponseDto getPost(Long postId) {
+
+        // 1. 조회수 증가
+        int updatedRows = postRepository.increaseViewCount(postId);
+
+        // 2. 존재하지 않거나 삭제된 게시글 확인
+        if (updatedRows == 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "게시글이 존재하지 않습니다."
+            );
+        }
+
+        // 3. 조회수가 반영된 게시글 조회
+        Post post = findPost(postId);
+
+        // 4. 상세 응답 DTO로 변환
+        return toDetailResponseDto(post);
+    }
+
+    private Post findPost(Long postId) {
+
+        return postRepository.findByIdAndDeletedAtIsNull(postId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "게시글이 존재하지 않습니다."
+                ));
+    }
+
+
+    private PostDetailResponseDto toDetailResponseDto(Post post) {
+
+        return new PostDetailResponseDto(
+                post.getId(),
+                post.getMember().getId(),
+                post.getMember().getNickname(),
+                post.getMatchType(),
+                post.getTitle(),
+                post.getContent(),
+                post.getMeetingPurpose(),
+                post.getRegion(),
+                post.getPlace(),
+                post.getMeetAt(),
+                post.getMaleCapacity(),
+                post.getFemaleCapacity(),
+                post.getStatus(),
+                post.getFee(),
+                post.getViewCount(),
+                post.getCreatedAt(),
+                post.getUpdatedAt(),
+                post.getClosedAt()
+        );
+    }
+
+    //게시글 수정 메서드
+    @Transactional
+    public void updatePost(Long postId, Long memberId, PostUpdateRequestDto request){
+
+        // 1. 기존 게시글 조회
+        Post post = findPost(postId);
+
+        // 2. 작성자 권한 확인
+        validateAuthor(post, memberId);
+
+        // 3. 모집 인원 검증
+        byte maleCapacity = validateCapacity(request.maleCapacity());
+        byte femaleCapacity = validateCapacity(request.femaleCapacity());
+
+        validateMatchCapacity(
+                post.getMatchType(), maleCapacity, femaleCapacity
+        );
+
+        // 4. 참가비 미입력 시 0원
+        int fee = request.fee() == null ? 0 : request.fee();
+
+        // 5. 게시글 정보 수정
+        try {
+            post.updatePost(
+                    request.title(),
+                    request.content(),
+                    request.meetingPurpose(),
+                    request.region(),
+                    request.place(),
+                    request.meetAt(),
+                    maleCapacity,
+                    femaleCapacity,
+                    fee
+            );
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, e.getMessage()
+            );
+        } catch (IllegalStateException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, e.getMessage()
+            );
+        }
+    }
+
+    // 게시글 작성자 권한 검증
+    private void validateAuthor(Post post, Long memberId) {
+
+        if (!post.getMember().getId().equals(memberId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "게시글 작성자만 해당 기능을 이용할 수 있습니다."
+            );
+        }
+    }
+
+    // 게시글 모집 마감 메서드
+    @Transactional
+    public void closePost(Long postId, Long memberId) {
+
+        // 1. 기존 게시글 조회
+        Post post = findPost(postId);
+
+        // 2. 작성자 권한 확인
+        validateAuthor(post, memberId);
+
+        // 3. 모집 마감 처리
+        try {
+            post.closePost();
+        } catch (IllegalStateException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    e.getMessage()
+            );
+        }
+    }
+
+    // 게시글 모집 취소 메서드
+    @Transactional
+    public void cancelPost(Long postId, Long memberId) {
+
+        // 1. 기존 게시글 조회
+        Post post = findPost(postId);
+
+        // 2. 작성자 권한 확인
+        validateAuthor(post, memberId);
+
+        // 3. 모집 취소
+        try {
+            post.cancelPost();
+        }catch (IllegalStateException e){
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    e.getMessage()
+            );
+        }
+    }
+
+    // 게시글 논리 삭제 메서드
+    @Transactional
+    public void deletePost(Long postId, Long memberId) {
+
+        // 1. 기존 게시글 조회
+        Post post = findPost(postId);
+
+        // 2. 작성자 권한 확인
+        validateAuthor(post, memberId);
+
+        // 3. 게시글 논리 삭제
+        post.deletePost();
+    }
+
+}
