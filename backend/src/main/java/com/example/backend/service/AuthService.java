@@ -83,6 +83,18 @@ public class AuthService {
         }
     }
 
+    public void isExistsEmail(String email) {
+        if (memberRepository.existsByEmail(email)) {
+            throw new DuplicateMemberException("이미 존재하는 이메일 입니다.");
+        }
+    }
+
+    public void isExistNickname(String nickname) {
+        if (memberRepository.existsByNickname(nickname)) {
+            throw new DuplicateMemberException("이미 존재하는 닉네임 입니다.");
+        }
+    }
+
     @Transactional
     public TokenResult login(MemberLoginDto dto) {
 
