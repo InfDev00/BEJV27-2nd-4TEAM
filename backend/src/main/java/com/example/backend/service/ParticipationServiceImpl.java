@@ -109,7 +109,7 @@ public class ParticipationServiceImpl implements ParticipationService {
     @Transactional
     public ParticipationResponseDto accept(Long postId, Long participationId, Long memberId) {
 
-        // 수락이 동시에 들어와도 정원을 넘지 않도록 게시글을 먼저 자금다 (다른 조회보다 먼저 해야 한다)
+        // 수락이 동시에 들어와도 정원을 넘지 않도록 게시글을 먼저 잠근다 (다른 조회보다 먼저 해야 한다)
         findPostForUpdate(postId);
 
         Participation participation = findForHost(postId, participationId, memberId);
