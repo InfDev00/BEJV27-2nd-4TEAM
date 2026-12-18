@@ -1,6 +1,7 @@
 package com.example.backend.model.dto.chat;
 
 import com.example.backend.model.entity.ChatMessage;
+import com.example.backend.model.enums.ChatMessageType;
 
 import java.time.LocalDateTime;
 
@@ -9,6 +10,7 @@ public record ChatMessageResponseDto(Long messageId,
                                      Long senderId,
                                      String senderNickName,
                                      String content,
+                                     ChatMessageType messageType,
                                      LocalDateTime createdAt) {
 
     public static ChatMessageResponseDto from(ChatMessage message) {
@@ -18,6 +20,7 @@ public record ChatMessageResponseDto(Long messageId,
                 message.getSender().getId(),
                 message.getSender().getNickname(),
                 message.getContent(),
+                message.getMessageType(),
                 message.getCreatedAt()
         );
     }

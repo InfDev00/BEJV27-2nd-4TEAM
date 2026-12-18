@@ -78,17 +78,33 @@ public class ChatRoomService {
 
         chatRoomMemberRepository.saveAll(members);
 
+        ChatMessage introMessage = ChatMessage.builder()
+                .messageType(ChatMessageType.SYSTEM)
+                .content("채팅방이 생성되었습니다.")
+                .room(room)
+                .sender(post.getMember())
+                .build();
+        chatMessageRepository.save(introMessage);
         return new ChatRoomDto(room.getRoomId(), room.getRoomType(),
                 members.stream().map(ChatRoomDto.MemberDto::from).toList(), List.of());
     }
 
     @Transactional
-    public void leave(Long roomId, Long memberId) {
+    public ChatMessageResponseDto leave(Long roomId, Long memberId) {
         ChatRoomMember member = chatRoomMemberRepository
                 .findActiveByRoomIdAndMemberId(roomId, memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 id의 활성화된 사용자가 없습니다."));
 
         member.setLeftAt(LocalDateTime.now());
+
+        ChatMessage leaveMessage = chatMessageRepository.save(ChatMessage.builder()
+                .room(member.getRoom())
+                .sender(member.getMember())
+                .messageType(ChatMessageType.SYSTEM)
+                .content(member.getMember().getNickname() + "님이 나갔습니다.")
+                .build());
+
+        return ChatMessageResponseDto.from(leaveMessage);
     }
 
     @Transactional

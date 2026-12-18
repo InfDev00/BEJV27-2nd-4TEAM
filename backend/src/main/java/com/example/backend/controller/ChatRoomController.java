@@ -8,6 +8,7 @@ import com.example.backend.service.ChatRoomService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -17,10 +18,12 @@ import java.util.List;
 @RequestMapping("api/chatroom")
 public class ChatRoomController {
     private final ChatRoomService chatRoomService;
+    private final SimpMessagingTemplate messagingTemplate;
 
     @Autowired
-    public ChatRoomController(ChatRoomService chatRoomService) {
+    public ChatRoomController(ChatRoomService chatRoomService, SimpMessagingTemplate messagingTemplate) {
         this.chatRoomService = chatRoomService;
+        this.messagingTemplate = messagingTemplate;
     }
 
     @PostMapping("/posts/{postId}")
@@ -33,7 +36,9 @@ public class ChatRoomController {
     @DeleteMapping("/{roomId}/me")
     public ResponseEntity<ApiResponse<Void>> leave(@PathVariable Long roomId,
                                       @AuthenticationPrincipal Long memberId) {
-        chatRoomService.leave(roomId, memberId);
+        ChatMessageResponseDto leaveMessage = chatRoomService.leave(roomId, memberId);
+        messagingTemplate.convertAndSend("/topic/" + roomId, leaveMessage);
+
         return ResponseEntity.ok(ApiResponse.success("채팅방 나가기 성공", null));
     }
 
