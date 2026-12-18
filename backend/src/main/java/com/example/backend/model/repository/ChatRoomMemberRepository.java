@@ -13,6 +13,7 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
     @Query("""
             SELECT c FROM ChatRoomMember c
             JOIN FETCH c.room
+            JOIN FETCH c.member
             WHERE c.room.roomId = :roomId
               AND c.member.id = :memberId
               AND c.leftAt IS NULL

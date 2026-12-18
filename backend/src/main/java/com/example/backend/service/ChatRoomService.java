@@ -1,43 +1,43 @@
 package com.example.backend.service;
 
-import com.example.backend.model.dto.ChatRoomDto;
+import com.example.backend.model.dto.chat.ChatMessageResponseDto;
+import com.example.backend.model.dto.chat.ChatRoomDto;
+import com.example.backend.model.entity.ChatMessage;
 import com.example.backend.model.entity.ChatRoom;
 import com.example.backend.model.entity.ChatRoomMember;
 import com.example.backend.model.entity.Post;
+import com.example.backend.model.enums.ChatMessageType;
 import com.example.backend.model.enums.ChatRoomType;
 import com.example.backend.model.enums.ParticipationStatus;
 import com.example.backend.model.enums.PostStatus;
-import com.example.backend.model.repository.ChatRoomMemberRepository;
-import com.example.backend.model.repository.ChatRoomRepository;
-import com.example.backend.model.repository.ParticipationRepository;
-import com.example.backend.model.repository.PostRepository;
+import com.example.backend.model.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 @Service
 public class ChatRoomService {
     private final ChatRoomRepository chatRoomRepository;
     private final ChatRoomMemberRepository chatRoomMemberRepository;
+    private final ChatMessageRepository chatMessageRepository;
     private final PostRepository postRepository;
     private final ParticipationRepository participationRepository;
 
     @Autowired
     public ChatRoomService(ChatRoomRepository chatRoomRepository,
                            ChatRoomMemberRepository chatRoomMemberRepository,
+                           ChatMessageRepository chatMessageRepository,
                            PostRepository postRepository,
                            ParticipationRepository participationRepository) {
         this.chatRoomRepository = chatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
+        this.chatMessageRepository = chatMessageRepository;
         this.postRepository = postRepository;
         this.participationRepository = participationRepository;
     }
@@ -65,7 +65,7 @@ public class ChatRoomService {
         );
         // 참여자 추가
         participationRepository
-                .findGuestsByPostIdAndStatus(postId, ParticipationStatus.ACCEPTED)
+                .findByPost_IdAndHostFalseAndStatusOrderByCreatedAtAsc(postId, ParticipationStatus.ACCEPTED)
                 .stream()
                 .map(p -> ChatRoomMember
                         .builder()
@@ -87,5 +87,20 @@ public class ChatRoomService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 id의 활성화된 사용자가 없습니다."));
 
         member.setLeftAt(LocalDateTime.now());
+    }
+
+    @Transactional
+    public ChatMessageResponseDto send(Long roomId, Long memberId, String content) {
+        ChatRoomMember roomMember = chatRoomMemberRepository.findActiveByRoomIdAndMemberId(roomId, memberId)
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 멤버 아닙니다."));
+
+        ChatMessage message = ChatMessage.builder()
+                .room(roomMember.getRoom())
+                .sender(roomMember.getMember())
+                .messageType(ChatMessageType.TEXT)
+                .content(content).build();
+
+        ChatMessage saved = chatMessageRepository.save(message);
+        return ChatMessageResponseDto.from(saved);
     }
 }

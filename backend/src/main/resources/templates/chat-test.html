@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<!-- 테스트를 위한 임시 템플릿 — 실제 채팅 화면이 만들어지면 삭제 (ChatMessageController 의 chatTest() 와 함께) -->
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>채팅 테스트 (임시)</title>
+    <style>
+        :root {
+            --blue: #3182F6; --blue-dark: #1B64DA;
+            --bg: #F2F4F6; --surface: #FFFFFF;
+            --text: #191F28; --sub: #4E5968; --muted: #8B95A1; --line: #E5E8EB;
+        }
+        * { box-sizing: border-box; margin: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif;
+            background: var(--bg); color: var(--text);
+            height: 100dvh; display: flex; justify-content: center;
+        }
+        .app { width: 100%; max-width: 480px; height: 100%; display: flex; flex-direction: column; background: var(--surface); }
+
+        header { padding: 16px 20px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; }
+        header h1 { font-size: 17px; font-weight: 700; }
+        #status { font-size: 12px; color: var(--muted); }
+        #status.on { color: var(--blue); }
+        .header-right { display: flex; align-items: center; gap: 10px; }
+        #logout { height: 32px; padding: 0 12px; border: none; border-radius: 8px; background: var(--bg); color: var(--sub); font-size: 13px; font-weight: 600; cursor: pointer; }
+        #logout:hover { background: var(--line); }
+
+        /* 로그인 */
+        .login { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 24px; }
+        .login h2 { font-size: 22px; font-weight: 700; margin-bottom: 12px; }
+        .login input { height: 52px; padding: 0 16px; border: none; border-radius: 12px; background: var(--bg); font-size: 16px; color: var(--text); outline: none; }
+        .login input:focus { box-shadow: 0 0 0 2px var(--blue) inset; }
+        .login .error { color: #F04452; font-size: 13px; min-height: 18px; }
+        button.primary { height: 52px; border: none; border-radius: 12px; background: var(--blue); color: #fff; font-size: 16px; font-weight: 600; cursor: pointer; }
+        button.primary:hover { background: var(--blue-dark); }
+
+        /* 메시지 목록 */
+        #messages { flex: 1; overflow-y: auto; padding: 16px 12px; display: flex; flex-direction: column; gap: 4px; background: var(--surface); }
+        .row { display: flex; align-items: flex-end; gap: 6px; max-width: 100%; }
+        .row.mine { flex-direction: row-reverse; }
+        .row.first { margin-top: 10px; }
+        .avatar { width: 36px; height: 36px; border-radius: 14px; background: #E8F3FF; color: var(--blue); font-size: 13px; font-weight: 700;
+                  display: flex; align-items: center; justify-content: center; flex-shrink: 0; align-self: flex-start; }
+        .row:not(.first) .avatar { visibility: hidden; height: 0; }
+        .row.mine .avatar { display: none; }
+        .body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+        .name { font-size: 12px; color: var(--sub); padding-left: 2px; }
+        .row:not(.first) .name, .row.mine .name { display: none; }
+        .line { display: flex; align-items: flex-end; gap: 6px; }
+        .row.mine .line { flex-direction: row-reverse; }
+        .bubble { padding: 10px 14px; border-radius: 18px; font-size: 15px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; max-width: 260px;
+                  background: var(--bg); color: var(--text); }
+        .row.first:not(.mine) .bubble { border-top-left-radius: 6px; }
+        .row.mine .bubble { background: var(--blue); color: #fff; }
+        .row.mine.first .bubble { border-top-right-radius: 6px; }
+        .time { font-size: 11px; color: var(--muted); white-space: nowrap; }
+
+        /* 입력창 */
+        .composer { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); background: var(--surface); }
+        .composer input { flex: 1; height: 44px; padding: 0 16px; border: none; border-radius: 22px; background: var(--bg); font-size: 15px; outline: none; }
+        .composer button { width: 64px; height: 44px; border-radius: 22px; font-size: 15px; }
+        .composer button:disabled { background: #D1D6DB; cursor: default; }
+
+        [hidden] { display: none !important; }
+    </style>
+</head>
+<body>
+<div class="app">
+    <header>
+        <h1>채팅방 <span th:text="${roomId}"></span> <small style="color:var(--muted);font-weight:400">(테스트)</small></h1>
+        <div class="header-right">
+            <span id="status">미연결</span>
+            <button id="logout" type="button" th:hidden="${memberId == null}">로그아웃</button>
+        </div>
+    </header>
+
+    <!-- 로그인 페이지가 아직 없어서 여기서 로그인 → accessToken 쿠키 발급 후 새로고침 -->
+    <form class="login" id="loginForm" th:hidden="${memberId != null}">
+        <h2>로그인하고<br>채팅을 시작하세요</h2>
+        <input id="email" type="email" placeholder="이메일" value="host@chat.test" autocomplete="username">
+        <input id="password" type="password" placeholder="비밀번호" value="test1234" autocomplete="current-password">
+        <div class="error" id="loginError"></div>
+        <button class="primary" type="submit">로그인</button>
+    </form>
+
+    <div id="messages" th:hidden="${memberId == null}"></div>
+    <form class="composer" id="composer" th:hidden="${memberId == null}">
+        <input id="input" placeholder="메시지 입력" autocomplete="off">
+        <button class="primary" id="send" type="submit" disabled>전송</button>
+    </form>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/sockjs-client@1.6.1/dist/sockjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js"></script>
+<script th:inline="javascript">
+    const roomId = /*[[${roomId}]]*/ 0;
+    const myId = /*[[${memberId}]]*/ null;   // accessToken 쿠키가 httpOnly 라 서버에서 주입
+    const $ = (id) => document.getElementById(id);
+
+    const setStatus = (text, on = false) => { $('status').textContent = text; $('status').classList.toggle('on', on); };
+
+    // 로그인 → 쿠키 발급 → 새로고침하면 서버가 memberId 를 넣어 채팅 화면으로 렌더링
+    $('loginForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const res = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({email: $('email').value, password: $('password').value}),
+        });
+        if (!res.ok) return $('loginError').textContent = '이메일 또는 비밀번호를 확인해 주세요.';
+        location.reload();
+    };
+
+    let lastSender = null;
+    const formatTime = (iso) => {
+        const d = new Date(iso);
+        const h = d.getHours();
+        return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`;
+    };
+
+    function render(msg) {
+        const mine = msg.senderId === myId;
+        const row = document.createElement('div');
+        row.className = 'row' + (mine ? ' mine' : '') + (msg.senderId !== lastSender ? ' first' : '');
+        lastSender = msg.senderId;
+
+        const avatar = document.createElement('div');
+        avatar.className = 'avatar';
+        avatar.textContent = msg.senderNickName.charAt(0);   // 닉네임 첫 글자
+
+        const name = document.createElement('div');
+        name.className = 'name';
+        name.textContent = msg.senderNickName;
+
+        const bubble = document.createElement('div');
+        bubble.className = 'bubble';
+        bubble.textContent = msg.content;            // textContent 라 XSS 안전
+
+        const time = document.createElement('span');
+        time.className = 'time';
+        time.textContent = formatTime(msg.createdAt);
+
+        const line = document.createElement('div');
+        line.className = 'line';
+        line.append(bubble, time);
+
+        const body = document.createElement('div');
+        body.className = 'body';
+        body.append(name, line);
+
+        row.append(avatar, body);
+        $('messages').append(row);
+        $('messages').scrollTop = $('messages').scrollHeight;
+    }
+
+    if (myId !== null) {
+        const client = new StompJs.Client({
+            webSocketFactory: () => new SockJS('/chat'),   // 같은 origin 이라 accessToken 쿠키 자동 전송
+            reconnectDelay: 0,
+            onConnect: () => {
+                setStatus('연결됨', true);
+                $('send').disabled = false;
+                client.subscribe(`/topic/${roomId}`, (frame) => render(JSON.parse(frame.body)));
+            },
+            onStompError: (frame) => setStatus('에러: ' + frame.headers.message),
+            onWebSocketClose: () => {
+                setStatus('연결 끊김');
+                $('send').disabled = true;
+            },
+        });
+
+        // 로그아웃: 소켓 종료(DISCONNECT) → 쿠키 만료 → 새로고침하면 로그인 폼으로
+        $('logout').onclick = async () => {
+            await client.deactivate();
+            await fetch('/api/auth/logout', {method: 'POST'});
+            location.reload();
+        };
+        setStatus('연결 중…');
+        client.activate();
+
+        $('composer').onsubmit = (e) => {
+            e.preventDefault();
+            const content = $('input').value.trim();
+            if (!content || !client.connected) return;
+            client.publish({destination: `/app/${roomId}`, body: JSON.stringify({content})});
+            $('input').value = '';
+        };
+    }
+</script>
+</body>
+</html>

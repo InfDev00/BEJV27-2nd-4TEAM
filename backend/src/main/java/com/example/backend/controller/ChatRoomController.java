@@ -1,18 +1,14 @@
 package com.example.backend.controller;
 
-import com.example.backend.model.dto.ChatRoomDto;
-import com.example.backend.model.entity.ChatRoom;
+import com.example.backend.model.dto.chat.ChatRoomDto;
 import com.example.backend.model.enums.ChatRoomType;
 import com.example.backend.security.ApiResponse;
 import com.example.backend.service.ChatRoomService;
-import jakarta.websocket.server.PathParam;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("api/chatroom")

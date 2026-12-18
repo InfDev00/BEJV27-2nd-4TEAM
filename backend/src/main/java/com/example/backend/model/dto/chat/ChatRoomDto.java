@@ -1,4 +1,4 @@
-package com.example.backend.model.dto;
+package com.example.backend.model.dto.chat;
 
 import com.example.backend.model.entity.ChatRoomMember;
 import com.example.backend.model.enums.ChatRoomType;
