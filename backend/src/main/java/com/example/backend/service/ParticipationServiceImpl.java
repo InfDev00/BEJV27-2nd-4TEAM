@@ -6,6 +6,7 @@ import com.example.backend.model.dto.profile.ProfileResponseDto;
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.entity.Participation;
 import com.example.backend.model.entity.Post;
+import com.example.backend.model.enums.MatchType;
 import com.example.backend.model.enums.ParticipationStatus;
 import com.example.backend.model.enums.PostStatus;
 import com.example.backend.model.repository.MemberRepository;
@@ -201,6 +202,11 @@ public class ParticipationServiceImpl implements ParticipationService {
 
         long accepted = participationRepository.countByPost_IdAndHostFalseAndStatusAndMember_Gender(
                 post.getId(), ParticipationStatus.ACCEPTED, gender);
+
+        // 소개팅은 글쓴이도 참여하므로 글쓴이 자리 하나를 채운 것으로 센다
+        if (post.getMatchType() == MatchType.BLIND_DATE && gender.equals(post.getMember().getGender())) {
+            accepted++;
+        }
 
         if (accepted >= capacity) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "모집 인원이 다 찼습니다.");
