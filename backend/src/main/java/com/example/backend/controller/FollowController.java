@@ -1,5 +1,6 @@
 package com.example.backend.controller;
 
+import com.example.backend.model.dto.FollowMemberResponseDto;
 import com.example.backend.security.ApiResponse;
 import com.example.backend.service.FollowService;
 import lombok.RequiredArgsConstructor;
@@ -7,6 +8,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/follows")
@@ -34,5 +37,16 @@ public class FollowController {
     ) {
         followService.unfollow(loginMemberId, memberId);
         return ApiResponse.success("언팔로우 성공", null);
+    }
+
+    // 팔로워 목록 조회
+    @GetMapping("/{memberId}/followers")
+    public ApiResponse<List<FollowMemberResponseDto>> findFollowers(@PathVariable Long memberId){
+        return ApiResponse.success("팔로워 목록 조회 성공", followService.findFollowers(memberId));
+    }
+    // 팔로잉 목록 조회
+    @GetMapping("/{memberId}/followings")
+    public ApiResponse<List<FollowMemberResponseDto>> findFollowings(@PathVariable Long memberId){
+        return ApiResponse.success("팔로잉 목록 조회 성공", followService.findFollowings(memberId));
     }
 }
