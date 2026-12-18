@@ -23,6 +23,7 @@ DROP TABLE IF EXISTS subscriptions;
 DROP TABLE IF EXISTS subscription_plans;
 DROP TABLE IF EXISTS notifications;
 DROP TABLE IF EXISTS participations;
+DROP TABLE IF EXISTS post_likes;
 DROP TABLE IF EXISTS comments;
 DROP TABLE IF EXISTS posts;
 DROP TABLE IF EXISTS member_agreements;
@@ -197,6 +198,21 @@ CREATE TABLE comments (
                           CONSTRAINT fk_comment_member FOREIGN KEY (member_id) REFERENCES members (member_id),
                           CONSTRAINT fk_comment_parent FOREIGN KEY (parent_id) REFERENCES comments (comment_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '댓글, 대댓글';
+
+-- ---------------------------------------------------------------------
+-- PostLike (게시글 좋아요)
+-- ---------------------------------------------------------------------
+CREATE TABLE post_likes (
+                            post_like_id  BIGINT   NOT NULL AUTO_INCREMENT,
+                            post_id       BIGINT   NOT NULL,
+                            member_id     BIGINT   NOT NULL,
+                            created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                            PRIMARY KEY (post_like_id),
+                            UNIQUE KEY uk_post_like_post_member (post_id, member_id),
+                            CONSTRAINT fk_post_like_post   FOREIGN KEY (post_id)   REFERENCES posts (post_id),
+                            CONSTRAINT fk_post_like_member FOREIGN KEY (member_id) REFERENCES members (member_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '게시글 좋아요';
+
 
 -- ---------------------------------------------------------------------
 -- Participation (참여자 목록)
