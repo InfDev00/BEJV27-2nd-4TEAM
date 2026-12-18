@@ -5,6 +5,7 @@ import com.example.backend.exception.DuplicateMemberException;
 import com.example.backend.model.dto.member.MemberEditDto;
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.repository.MemberRepository;
+import com.example.backend.security.TokenManager;
 import com.example.backend.security.TokenResult;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -20,11 +21,13 @@ public class MemberService {
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthService authService;
+    private final TokenManager tokenManager;
 
-    public MemberService(MemberRepository memberRepository, PasswordEncoder passwordEncoder, AuthService authService) {
+    public MemberService(MemberRepository memberRepository, PasswordEncoder passwordEncoder, AuthService authService, TokenManager tokenManager) {
         this.memberRepository = memberRepository;
         this.passwordEncoder = passwordEncoder;
         this.authService = authService;
+        this.tokenManager = tokenManager;
     }
 
     @Transactional
@@ -54,7 +57,21 @@ public class MemberService {
 
         member.change(nickname, password);
 
-        return authService.issueTokens(member);
+        return tokenManager.issueTokens(member);
+    }
+
+    @Transactional
+    public void delete(String password, Long memberId, String accessToken) {
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회원이 존재하지 않습니다."));
+
+        if (!passwordEncoder.matches(password, member.getPassword())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "입력하신 비밀번호가 일치하지 않습니다.");
+        }
+
+        member.withdraw();
+        tokenManager.blacklistAccessToken(accessToken);
+        tokenManager.deleteRefreshToken(memberId);
     }
 
 }

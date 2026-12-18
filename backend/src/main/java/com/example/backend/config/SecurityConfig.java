@@ -3,11 +3,13 @@ package com.example.backend.config;
 
 import com.example.backend.security.JwtAuthenticationFilter;
 import com.example.backend.security.JwtProvider;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -17,6 +19,8 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 
 @EnableWebSecurity
 @Configuration
@@ -43,6 +47,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/", "/login", "/signup", "/api/auth/**", "/css/**", "/js/**", "/images/**",
                                 "/favicon.ico", "/error").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/posts/*/comment", "/api/tags").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/profiles").permitAll()
                         .anyRequest().authenticated())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex
@@ -50,7 +56,7 @@ public class SecurityConfig {
                             if (request.getRequestURI().startsWith("/api/")) {
                                 writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "로그인이 필요합니다.");
                             } else {
-                                response.sendRedirect("/login");
+                                response.sendRedirect(buildLoginRedirectUrl(request));
                             }
                         })
                         .accessDeniedHandler((request, response, e) -> {
@@ -65,6 +71,15 @@ public class SecurityConfig {
 
 
         return http.build();
+    }
+
+    private String buildLoginRedirectUrl(HttpServletRequest request) {
+        String target = request.getRequestURI();
+        String query = request.getQueryString();
+        if (query != null) {
+            target += "?" + query;
+        }
+        return "/login?redirect=" + URLEncoder.encode(target, StandardCharsets.UTF_8);
     }
 
     @Bean
