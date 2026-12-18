@@ -7,6 +7,7 @@ import com.example.backend.model.entity.Member;
 import com.example.backend.model.entity.Participation;
 import com.example.backend.model.entity.Post;
 import com.example.backend.model.enums.MatchType;
+import com.example.backend.model.enums.MemberStatus;
 import com.example.backend.model.enums.ParticipationStatus;
 import com.example.backend.model.enums.PostStatus;
 import com.example.backend.model.repository.MemberRepository;
@@ -241,6 +242,17 @@ public class ParticipationServiceImpl implements ParticipationService {
         }
     }
 
+    @Override
+    @Transactional
+    public void cancelAllByMember(Long memberId) {
+        List<Participation> participations = participationRepository.findByMember_IdAndStatusIn(
+                memberId, List.of(ParticipationStatus.APPLIED, ParticipationStatus.ACCEPTED));
+
+        for (Participation participation : participations) {
+            participation.setStatus(ParticipationStatus.CANCELLED);
+        }
+    }
+
     // 삭제된 게시글은 없는 글로 본다 (DB 에서 지우지 않고 deletedAt 만 채우기 때문)
     private Post findPost(Long postId) {
         return postRepository.findById(postId)
@@ -253,6 +265,10 @@ public class ParticipationServiceImpl implements ParticipationService {
     public ProfileResponseDto findApplicantProfile(Long postId, Long participationId, Long memberId) {
 
         Participation participation = findForHost(postId, participationId, memberId);
+
+        if (participation.getMember().getStatus() == MemberStatus.DELETED) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "탈퇴한 회원입니다.");
+        }
 
         return profileService.findByMemberId(participation.getMember().getId());
     }
