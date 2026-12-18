@@ -8,37 +8,54 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
 
-// 채팅 기능을 위한 임시 구현입니다.
 @Entity
 @Table(name = "participations")
 @NoArgsConstructor
-@AllArgsConstructor
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Getter
 @Setter
+@ToString
 @Builder
 public class Participation {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long participationId;
+    @Column(name = "participation_id")
+    private Long id;
+
+    // 어느 게시글에 신청했는지
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "post_id", nullable = false)
+    @ToString.Exclude
     private Post post;
+
+    // 누가 신청했는지
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "member_id", nullable = false)
+    @ToString.Exclude
     private Member member;
-    @Column(nullable = false)
-    private boolean isHost;
+
+    // 주선자 본인이면 true, 신청자는 false
+    @Column(name = "is_host", nullable = false)
+    private boolean host;
+
     @Column(length = 300)
     private String message;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     @Builder.Default
     private ParticipationStatus status = ParticipationStatus.APPLIED;
+
+    // 수락/거절한 시각 : 대기 중이면 null
     private LocalDateTime decidedAt;
+
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
     @UpdateTimestamp
     @Column(nullable = false)
     private LocalDateTime updatedAt;
+
+
 }

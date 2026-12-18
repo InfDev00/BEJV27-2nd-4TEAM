@@ -27,8 +27,7 @@ public class JwtProvider {
         this.accessExpirationMs = accessExpirationMs;
         this.refreshExpirationMs = refreshExpirationMs;
     }
-
-    //
+    
     public String createAccessToken(Member member) {
         Date now = new Date();
         return Jwts.builder()

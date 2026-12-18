@@ -4,10 +4,10 @@ package com.example.backend.controller;
 import com.example.backend.model.dto.member.MemberLoginDto;
 import com.example.backend.model.dto.member.MemberSignupDto;
 import com.example.backend.security.*;
+import com.example.backend.model.dto.*;
 import com.example.backend.service.AuthService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -21,12 +21,12 @@ public class AuthController {
     private static final String REFRESH_COOKIE = "refreshToken";
 
     private final AuthService authService;
-    private final JwtProvider jwtProvider;
+    private final CookieManager cookieManager;
 
     @Autowired
-    public AuthController(AuthService authService, JwtProvider jwtProvider) {
+    public AuthController(AuthService authService, CookieManager cookieManager) {
         this.authService = authService;
-        this.jwtProvider = jwtProvider;
+        this.cookieManager = cookieManager;
     }
 
     @PostMapping("/signup")
@@ -41,8 +41,8 @@ public class AuthController {
     public ResponseEntity<ApiResponse<Void>> login(@RequestBody MemberLoginDto dto) {
         TokenResult result = authService.login(dto);
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, accessCookie(result.accessToken()).toString())
-                .header(HttpHeaders.SET_COOKIE, refreshCookie(result.refreshToken()).toString())
+                .header(HttpHeaders.SET_COOKIE, cookieManager.accessCookie(result.accessToken()).toString())
+                .header(HttpHeaders.SET_COOKIE, cookieManager.refreshCookie(result.refreshToken()).toString())
                 .body(ApiResponse.success("로그인 성공", null));
     }
 
@@ -52,8 +52,8 @@ public class AuthController {
             @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken) {
         TokenResult result = authService.reissue(refreshToken);
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, accessCookie(result.accessToken()).toString())
-                .header(HttpHeaders.SET_COOKIE, refreshCookie(result.refreshToken()).toString())
+                .header(HttpHeaders.SET_COOKIE, cookieManager.accessCookie(result.accessToken()).toString())
+                .header(HttpHeaders.SET_COOKIE, cookieManager.refreshCookie(result.refreshToken()).toString())
                 .body(ApiResponse.success("토큰 재발급 성공", null));
     }
 
@@ -63,39 +63,8 @@ public class AuthController {
                                                     @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken) {
         authService.logout(accessToken, refreshToken);
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, expiredCookie(ACCESS_COOKIE, "/").toString())
-                .header(HttpHeaders.SET_COOKIE, expiredCookie(REFRESH_COOKIE, "/api/auth").toString())
+                .header(HttpHeaders.SET_COOKIE, cookieManager.expiredCookie(ACCESS_COOKIE, "/").toString())
+                .header(HttpHeaders.SET_COOKIE, cookieManager.expiredCookie(REFRESH_COOKIE, "/api/auth").toString())
                 .body(ApiResponse.success("로그아웃 성공", null));
-    }
-
-    private ResponseCookie accessCookie(String accessToken) {
-        return ResponseCookie.from(ACCESS_COOKIE, accessToken)
-                .httpOnly(true)
-                .secure(false)
-                .sameSite("Lax")
-                .path("/")
-                .maxAge(Duration.ofMillis(jwtProvider.getAccessExpirationMs()))
-                .build();
-    }
-
-    private ResponseCookie refreshCookie(String refreshToken) {
-        return ResponseCookie.from(REFRESH_COOKIE, refreshToken)
-                .httpOnly(true)
-                .secure(false)
-                .sameSite("Lax")
-                .path("/api/auth")
-                .maxAge(Duration.ofMillis(jwtProvider.getRefreshExpirationMs()))
-                .build();
-    }
-
-    // 로그아웃 혹은 쿠키의 삭제처리가 필요할 때 호출하여 해당 쿠키를 만료시킨다.
-    private ResponseCookie expiredCookie(String name, String path) {
-        return ResponseCookie.from(name, "")
-                .httpOnly(true)
-                .secure(false)
-                .sameSite("Lax")
-                .path(path)
-                .maxAge(0)
-                .build();
     }
 }
