@@ -5,10 +5,7 @@ import com.example.backend.model.entity.Profile;
 import com.example.backend.model.dto.profile.ProfileRequestDto;
 import com.example.backend.model.entity.Tag;
 import com.example.backend.model.enums.TagType;
-import com.example.backend.model.repository.MemberRepository;
-import com.example.backend.model.repository.MemberTagRepository;
-import com.example.backend.model.repository.ProfileRepository;
-import com.example.backend.model.repository.TagRepository;
+import com.example.backend.model.repository.*;
 import com.example.backend.model.dto.profile.ProfileResponseDto;
 import com.example.backend.model.dto.TagResponseDto;
 import com.example.backend.model.entity.Member;
@@ -38,6 +35,7 @@ public class ProfileService {
     private final TagRepository tagRepository;
     private final MemberRepository memberRepository;
     private final EntityManager entityManager;
+    private final FollowRepository followRepository;
 
     @Transactional
     public Long create(Long memberId, ProfileRequestDto request) {
@@ -77,7 +75,7 @@ public class ProfileService {
     }
 
     // 회원 번호로 프로필 조회 (내 프로필, 다른 회원 프로필 조회)
-    public ProfileResponseDto findByMemberId(Long memberId) {
+    public ProfileResponseDto findByMemberId(Long memberId, Long viewerId) {
         // 1. 회원 조회
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -106,12 +104,21 @@ public class ProfileService {
                 .filter(tag -> tag.tagType() == TagType.CHARM)
                 .toList();
 
+        // 6. 팔로우 정보
+        long followerCount = followRepository.countByFollowing_Id(memberId);
+        long followingCount = followRepository.countByFollower_Id(memberId);
+        boolean followedByMe = !memberId.equals(viewerId)
+                && followRepository.existsByFollower_IdAndFollowing_Id(viewerId, memberId);
+
         return new ProfileResponseDto(
                 member.getId(),
                 member.getNickname(),
                 profile.getIntroduction(),
                 interests,
-                charms
+                charms,
+                followerCount,
+                followingCount,
+                followedByMe
         );
     }
 
