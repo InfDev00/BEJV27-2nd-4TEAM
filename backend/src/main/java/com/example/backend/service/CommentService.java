@@ -55,6 +55,7 @@ public class CommentService {
     }
 
     public List<CommentDto> findAll(Long postId) {
+        postRepository.findById(postId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시물이 없음"));
         List<Comment> all = commentRepository.findByPostIdOrderByCreatedAtAscIdAsc(postId);
         Map<Long, List<CommentDto>> childMap = new HashMap<>();
         List<CommentDto> result = new ArrayList<>();
@@ -79,6 +80,7 @@ public class CommentService {
 
     @Transactional
     public CommentDto update(Long postId, Long commentId, Long memberId, CommentDto dto) {
+        postRepository.findById(postId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시물이 없음"));
         validateContent(dto.content());
         Comment comment = new Filter(commentId).isActive().isOwner(memberId).isPost(postId).get();
         comment.setContent(dto.content());
@@ -89,6 +91,7 @@ public class CommentService {
 
     @Transactional
     public void delete(Long postId, Long commentId, Long memberId) {
+        postRepository.findById(postId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시물이 없음"));
         Comment comment = new Filter(commentId).isActive().isOwner(memberId).isPost(postId).get();
         comment.setDeletedAt(LocalDateTime.now());
     }
