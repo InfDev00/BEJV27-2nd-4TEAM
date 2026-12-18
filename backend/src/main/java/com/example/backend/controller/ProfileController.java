@@ -39,6 +39,16 @@ public class ProfileController {
     ) {
         return ApiResponse.success("내 프로필 조회 성공", profileService.findByMemberId(memberId));
     }
+    
+    @PutMapping("/me")
+    public ApiResponse<ProfileResponseDto> updateMine(
+            @AuthenticationPrincipal Long memberId,
+            @RequestBody ProfileRequestDto request
+    ) {
+        profileService.update(memberId, request);
+        ProfileResponseDto updated = profileService.findByMemberId(memberId);
+        return ApiResponse.success("프로필 수정 완료", updated);
+    }
 
     @GetMapping("/{memberId}")
     public ApiResponse<ProfileResponseDto> findByMemberId(

@@ -53,9 +53,7 @@ public class ProfileService {
 
         // 3. 검증
         validateIntroduction(request.introduction());
-        List<Tag> tags= new ArrayList<>();
-        tags.addAll(findTags(request.interestTagIds(), TagType.INTEREST, MAX_INTEREST_COUNT));
-        tags.addAll(findTags(request.charmTagIds(), TagType.CHARM, MAX_CHARM_COUNT));
+        List<Tag> tags= findRequestTags(request);
 
         // 4. 회원 참조만 가져오기
         Member memberRef = entityManager.getReference(Member.class, memberId);
@@ -117,6 +115,34 @@ public class ProfileService {
         );
     }
 
+    @Transactional
+    public void update(Long memberId, ProfileRequestDto request) {
+        // 1. 프로필 조회 (영속성 컨텍스트)
+        Profile profile = profileRepository.findByMember_Id(memberId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "프로필이 등록되지 않은 회원입니다."));
+
+        // 2. 검증
+        validateIntroduction(request.introduction());
+        List<Tag> tags = findRequestTags(request);
+
+        // 3. 자기소개 수정
+        profile.setIntroduction(request.introduction().strip());
+
+        // 4. 기존 태그 삭제 -> 추가 저장
+        List<MemberTagDto> oldTags = memberTagRepository.findByMember_Id(memberId);
+        memberTagRepository.deleteAllInBatch(oldTags);
+
+        Member memberRef = memberRepository.getReferenceById(memberId);
+        List<MemberTagDto> newTags = tags.stream()
+                .map(tag -> MemberTagDto.builder()
+                        .member(memberRef)
+                        .tag(tag)
+                        .build())
+                .toList();
+        memberTagRepository.saveAll(newTags);
+    }
+
     // 자기소개
     private void validateIntroduction(String introduction) {
         if (introduction == null || introduction.isBlank()) {
@@ -125,6 +151,14 @@ public class ProfileService {
         if (introduction.strip().length() > MAX_INTRODUCTION_LENGTH) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "자기소개는 1000자까지만 가능합니다.");
         }
+    }
+
+    // 관심사, 매력 태그 검증 및 목록 합침
+    private List<Tag> findRequestTags(ProfileRequestDto request) {
+        List<Tag> tags = new ArrayList<>();
+        tags.addAll(findTags(request.interestTagIds(), TagType.INTEREST, MAX_INTEREST_COUNT));
+        tags.addAll(findTags(request.charmTagIds(), TagType.CHARM, MAX_CHARM_COUNT));
+        return tags;
     }
 
     // 태그 ID 목록 검증 후 실제 태그 엔티티로 변경해 반환
