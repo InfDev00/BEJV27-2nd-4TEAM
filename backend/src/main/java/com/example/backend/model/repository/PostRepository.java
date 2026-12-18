@@ -10,8 +10,10 @@ import com.example.backend.model.enums.PostStatus;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.query.Param;
-
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import java.util.Optional;
+
 
 public interface PostRepository extends JpaRepository<Post, Long> {
 
@@ -53,5 +55,14 @@ public interface PostRepository extends JpaRepository<Post, Long> {
         AND p.deletedAt IS NULL
         """)
     int increaseViewCount(@Param("id") Long id);
+
+    // 참여 수락 및 모집 정원 변경 시 동시성 제어를 위한 게시글 잠금 조회
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+    SELECT p FROM Post p
+    WHERE p.id = :postId
+    AND p.deletedAt IS NULL
+    """)
+    Optional<Post> findByIdForUpdate(@Param("postId") Long postId);
 
 }
