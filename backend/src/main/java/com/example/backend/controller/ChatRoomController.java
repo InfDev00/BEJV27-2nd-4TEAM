@@ -1,5 +1,6 @@
 package com.example.backend.controller;
 
+import com.example.backend.model.dto.chat.ChatMessageResponseDto;
 import com.example.backend.model.dto.chat.ChatRoomDto;
 import com.example.backend.model.enums.ChatRoomType;
 import com.example.backend.security.ApiResponse;
@@ -9,6 +10,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("api/chatroom")
@@ -39,5 +42,13 @@ public class ChatRoomController {
                                                                     @AuthenticationPrincipal Long memberId) {
         return ResponseEntity.ok(ApiResponse.success("채팅방 조회 성공",
                 chatRoomService.findById(roomId, memberId)));
+    }
+
+    @GetMapping("/{roomId}/messages")
+    public ResponseEntity<ApiResponse<List<ChatMessageResponseDto>>> getMessages(@PathVariable Long roomId,
+                                                                                 @RequestParam Long before,
+                                                                                 @AuthenticationPrincipal Long memberId) {
+        return ResponseEntity.ok(ApiResponse.success("이전 메시지 조회 성공",
+                chatRoomService.getMessages(roomId, memberId, before)));
     }
 }

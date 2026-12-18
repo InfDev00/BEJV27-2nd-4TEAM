@@ -23,6 +23,8 @@ import java.util.List;
 
 @Service
 public class ChatRoomService {
+    private final int MESSAGE_LIMIT = 50;
+
     private final ChatRoomRepository chatRoomRepository;
     private final ChatRoomMemberRepository chatRoomMemberRepository;
     private final ChatMessageRepository chatMessageRepository;
@@ -92,7 +94,7 @@ public class ChatRoomService {
     @Transactional
     public ChatMessageResponseDto send(Long roomId, Long memberId, String content) {
         ChatRoomMember roomMember = chatRoomMemberRepository.findActiveByRoomIdAndMemberId(roomId, memberId)
-                .orElseThrow(()->new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 멤버 아닙니다."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 멤버 아닙니다."));
 
         ChatMessage message = ChatMessage.builder()
                 .room(roomMember.getRoom())
@@ -114,10 +116,23 @@ public class ChatRoomService {
                 .stream()
                 .map(ChatRoomDto.MemberDto::from).toList();
 
-        List<ChatMessageResponseDto> chats = chatMessageRepository.findAllByRoomIdOrderById(roomId)
-                .stream()
-                .map(ChatMessageResponseDto::from).toList();
+        // 입장 시에 가장 최신 message만 로드하기 위해 before에 Long.MAX_VALUE 대입;
+        List<ChatMessageResponseDto> chats = loadPage(roomId, Long.MAX_VALUE);
 
         return new ChatRoomDto(room.getRoomId(), room.getRoomType(), members, chats);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ChatMessageResponseDto> getMessages(Long roomId, Long memberId, Long before) {
+        chatRoomMemberRepository.findActiveByRoomIdAndMemberId(roomId, memberId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 멤버 아닙니다."));
+        return loadPage(roomId, before);
+    }
+
+    private List<ChatMessageResponseDto> loadPage(Long roomId, Long before) {
+        // 페이징을 위해 DESC 로 읽은 걸 화면 순서(ASC)로 전환
+        return chatMessageRepository.findAllByRoomIdAndIdBefore(roomId, before, MESSAGE_LIMIT)
+                .stream().map(ChatMessageResponseDto::from)
+                .toList().reversed();
     }
 }

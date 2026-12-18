@@ -12,8 +12,9 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
     @Query("""
             SELECT c FROM ChatMessage c
             JOIN FETCH c.sender
-            WHERE c.room.roomId = :roomId
-            ORDER BY c.messageId ASC
+            WHERE c.room.roomId = :roomId AND c.messageId < :before
+            ORDER BY c.messageId DESC
+            LIMIT :limit
             """)
-    List<ChatMessage> findAllByRoomIdOrderById(Long roomId);
+    List<ChatMessage> findAllByRoomIdAndIdBefore(Long roomId, Long before, Integer limit);
 }

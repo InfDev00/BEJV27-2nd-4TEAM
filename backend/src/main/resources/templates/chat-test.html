@@ -120,11 +120,12 @@
         return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`;
     };
 
-    function render(msg) {
+    // prevSender: 바로 위 메시지의 보낸 사람. 다르면 'first' (아바타·이름 표시)
+    function buildRow(msg, prevSender) {
         const mine = msg.senderId === myId;
         const row = document.createElement('div');
-        row.className = 'row' + (mine ? ' mine' : '') + (msg.senderId !== lastSender ? ' first' : '');
-        lastSender = msg.senderId;
+        row.className = 'row' + (mine ? ' mine' : '') + (msg.senderId !== prevSender ? ' first' : '');
+        row.dataset.sender = msg.senderId;
 
         const avatar = document.createElement('div');
         avatar.className = 'avatar';
@@ -151,9 +152,54 @@
         body.append(name, line);
 
         row.append(avatar, body);
-        $('messages').append(row);
+        return row;
+    }
+
+    // 아래에 추가 (최신 메시지)
+    function render(msg) {
+        $('messages').append(buildRow(msg, lastSender));
+        lastSender = msg.senderId;
         $('messages').scrollTop = $('messages').scrollHeight;
     }
+
+    // 위에 추가 (이전 메시지 묶음, 오름차순)
+    function prepend(msgs) {
+        const box = $('messages');
+        const oldTop = box.firstElementChild;
+        const frag = document.createDocumentFragment();
+        let prev = null;
+        msgs.forEach((m) => { frag.append(buildRow(m, prev)); prev = m.senderId; });
+        // 경계: 묶음 마지막과 기존 맨 위가 같은 사람이면 기존 맨 위의 아바타·이름 숨김
+        if (oldTop && String(prev) === oldTop.dataset.sender) oldTop.classList.remove('first');
+
+        const prevHeight = box.scrollHeight;
+        box.prepend(frag);
+        box.scrollTop += box.scrollHeight - prevHeight;   // 보던 위치 유지
+    }
+
+    const PAGE_SIZE = 50;   // 서버 ChatRoomService.MESSAGE_LIMIT 와 동일해야 함
+    let oldestId = null, hasNext = false, loadingOlder = false;
+
+    async function loadOlder() {
+        if (loadingOlder || !hasNext) return;
+        loadingOlder = true;
+        try {
+            const res = await fetch(`/api/chatroom/${roomId}/messages?before=${oldestId}`);
+            if (!res.ok) return;
+            const {data} = await res.json();   // 오름차순 메시지 배열
+            if (data.length) {
+                prepend(data);
+                oldestId = data[0].messageId;
+            }
+            hasNext = data.length === PAGE_SIZE;
+        } finally {
+            loadingOlder = false;
+        }
+    }
+
+    $('messages').addEventListener('scroll', (e) => {
+        if (e.target.scrollTop < 50) loadOlder();
+    });
 
     if (myId !== null) {
         const client = new StompJs.Client({
@@ -174,10 +220,15 @@
                     buffer ? buffer.push(msg) : show(msg);
                 });
 
-                // 2) 전체 대화 기록
+                // 2) 최신 PAGE_SIZE 개. 그 이전은 위로 스크롤 시 loadOlder()
                 const res = await fetch(`/api/chatroom/${roomId}`);
-                if (res.ok) (await res.json()).data.chats.forEach(show);
-                else setStatus('기록 로딩 실패');
+                if (res.ok) {
+                    const chats = (await res.json()).data.chats;
+                    chats.forEach(show);
+                    oldestId = chats[0]?.messageId ?? null;
+                    // ponytail: 꽉 찼으면 더 있다고 추정. 정확히 PAGE_SIZE 개면 빈 요청 1번 낭비
+                    hasNext = chats.length === PAGE_SIZE;
+                } else setStatus('기록 로딩 실패');
 
                 // 3) 대기분 합치기 → 이후로는 실시간 바로 렌더링
                 buffer.forEach(show);
