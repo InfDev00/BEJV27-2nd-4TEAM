@@ -18,5 +18,6 @@ public class MemberSignupDto {
     private String gender;
     private LocalDate birthDate;
     private String phone;
+    private Boolean termsAgreed;
 
 }

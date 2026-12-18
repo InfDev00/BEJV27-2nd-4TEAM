@@ -18,15 +18,15 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional(readOnly = true)
 public class MemberService {
 
+    private final ParticipationService participationService;
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
-    private final AuthService authService;
     private final TokenManager tokenManager;
 
-    public MemberService(MemberRepository memberRepository, PasswordEncoder passwordEncoder, AuthService authService, TokenManager tokenManager) {
+    public MemberService(ParticipationService participationService, MemberRepository memberRepository, PasswordEncoder passwordEncoder, TokenManager tokenManager) {
+        this.participationService = participationService;
         this.memberRepository = memberRepository;
         this.passwordEncoder = passwordEncoder;
-        this.authService = authService;
         this.tokenManager = tokenManager;
     }
 
@@ -69,6 +69,7 @@ public class MemberService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "입력하신 비밀번호가 일치하지 않습니다.");
         }
 
+        participationService.cancelAllByMember(memberId);
         member.withdraw();
         tokenManager.blacklistAccessToken(accessToken);
         tokenManager.deleteRefreshToken(memberId);
