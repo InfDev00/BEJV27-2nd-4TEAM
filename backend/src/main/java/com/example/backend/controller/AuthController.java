@@ -17,9 +17,6 @@ import java.time.Duration;
 @RequestMapping("/api/auth")
 public class AuthController {
 
-    private static final String ACCESS_COOKIE = "accessToken";
-    private static final String REFRESH_COOKIE = "refreshToken";
-
     private final AuthService authService;
     private final CookieManager cookieManager;
 
@@ -49,7 +46,7 @@ public class AuthController {
     // Access Token이 만료되어 인증을 받지 못했다면 재발급을 받기 위해서 클라이언트는 해당 요청을 호출한다.
     @PostMapping("/reissue")
     public ResponseEntity<ApiResponse<Void>> reissue(
-            @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken) {
+            @CookieValue(name = CookieManager.REFRESH_COOKIE, required = false) String refreshToken) {
         TokenResult result = authService.reissue(refreshToken);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookieManager.accessCookie(result.accessToken()).toString())
@@ -59,12 +56,12 @@ public class AuthController {
 
     // 로그아웃 시 브라우저에 jwt 토큰 쿠키값을 지워줘서 로그인 시 새로 인증을 받아야만 서비스를 이용할 수 있게한다.
     @PostMapping("/logout")
-    public ResponseEntity<ApiResponse<Void>> logout(@CookieValue(name = ACCESS_COOKIE, required = false) String accessToken,
-                                                    @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken) {
+    public ResponseEntity<ApiResponse<Void>> logout(@CookieValue(name = CookieManager.ACCESS_COOKIE, required = false) String accessToken,
+                                                    @CookieValue(name = CookieManager.REFRESH_COOKIE, required = false) String refreshToken) {
         authService.logout(accessToken, refreshToken);
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, cookieManager.expiredCookie(ACCESS_COOKIE, "/").toString())
-                .header(HttpHeaders.SET_COOKIE, cookieManager.expiredCookie(REFRESH_COOKIE, "/api/auth").toString())
+                .header(HttpHeaders.SET_COOKIE, cookieManager.expiredCookie(CookieManager.ACCESS_COOKIE, "/").toString())
+                .header(HttpHeaders.SET_COOKIE, cookieManager.expiredCookie(CookieManager.REFRESH_COOKIE, "/api/auth").toString())
                 .body(ApiResponse.success("로그아웃 성공", null));
     }
 }

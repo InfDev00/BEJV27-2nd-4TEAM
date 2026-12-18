@@ -1,5 +1,6 @@
 package com.example.backend.security;
 
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
 
@@ -8,14 +9,14 @@ import java.time.Duration;
 @Component
 public class CookieManager {
 
+    public static final String ACCESS_COOKIE = "accessToken";
+    public static final String REFRESH_COOKIE = "refreshToken";
+
     private final JwtProvider jwtProvider;
 
     public CookieManager(JwtProvider jwtProvider) {
         this.jwtProvider = jwtProvider;
     }
-
-    private static final String ACCESS_COOKIE = "accessToken";
-    private static final String REFRESH_COOKIE = "refreshToken";
 
     public ResponseCookie accessCookie(String accessToken) {
         return ResponseCookie.from(ACCESS_COOKIE, accessToken)

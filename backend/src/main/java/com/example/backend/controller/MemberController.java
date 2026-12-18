@@ -20,5 +20,8 @@ public class MemberController {
     public String myPage() {return "mypage";}
 
     @GetMapping("/mypage/edit")
-    public String editMember() {return "editMember";}
+    public String editMember() {return "edit-member";}
+
+    @GetMapping("/mypage/user_delete")
+    public String userDelete() {return "user-delete";}
 }
