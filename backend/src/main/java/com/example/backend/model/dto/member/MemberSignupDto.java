@@ -5,6 +5,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
+import java.util.List;
 
 @Data
 @AllArgsConstructor
@@ -19,5 +20,8 @@ public class MemberSignupDto {
     private LocalDate birthDate;
     private String phone;
     private Boolean termsAgreed;
+    private String introduction;
+    private List<Long> interestTagIds;
+    private List<Long> charmTagIds;
 
 }

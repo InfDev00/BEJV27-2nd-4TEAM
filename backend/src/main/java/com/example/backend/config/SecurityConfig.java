@@ -48,7 +48,6 @@ public class SecurityConfig {
                         .requestMatchers("/", "/login", "/signup", "/api/auth/**", "/css/**", "/js/**", "/images/**",
                                 "/favicon.ico", "/error").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/posts/*/comment", "/api/tags", "/api/posts/*", "/api/posts/*/likes", "/api/posts").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/profiles").permitAll()
                         .anyRequest().authenticated())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex
