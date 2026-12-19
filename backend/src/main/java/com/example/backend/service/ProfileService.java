@@ -51,7 +51,7 @@ public class ProfileService {
 
         // 3. 검증
         validateIntroduction(request.introduction());
-        List<Tag> tags= findRequestTags(request);
+        List<Tag> tags = findRequestTags(request);
 
         // 4. 회원 참조만 가져오기
         Member memberRef = entityManager.getReference(Member.class, memberId);
@@ -71,6 +71,26 @@ public class ProfileService {
                 .toList();
         memberTagRepository.saveAll(memberTags);
 
+        return profile.getId();
+    }
+
+    // 회원 가입용 프로필 생성 함수
+    @Transactional
+    public Long createForSignup(Member member, ProfileRequestDto request) {
+        validateIntroduction(request.introduction());
+        List<Tag> tags = findRequestTags(request);
+        Profile profile = Profile.builder()
+                .member(member)
+                .introduction(request.introduction().strip())
+                .build();
+        profileRepository.save(profile);
+        List<MemberTag> memberTags = tags.stream()
+                .map(tag -> MemberTag.builder()
+                        .member(member)
+                        .tag(tag)
+                        .build())
+                .toList();
+        memberTagRepository.saveAll(memberTags);
         return profile.getId();
     }
 
@@ -137,12 +157,12 @@ public class ProfileService {
         profile.setIntroduction(request.introduction().strip());
 
         // 4. 기존 태그 삭제 -> 추가 저장
-        List<MemberTagDto> oldTags = memberTagRepository.findByMember_Id(memberId);
+        List<MemberTag> oldTags = memberTagRepository.findByMember_Id(memberId);
         memberTagRepository.deleteAllInBatch(oldTags);
 
         Member memberRef = memberRepository.getReferenceById(memberId);
-        List<MemberTagDto> newTags = tags.stream()
-                .map(tag -> MemberTagDto.builder()
+        List<MemberTag> newTags = tags.stream()
+                .map(tag -> MemberTag.builder()
                         .member(memberRef)
                         .tag(tag)
                         .build())
