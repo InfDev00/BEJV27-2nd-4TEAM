@@ -9,8 +9,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @RequestMapping("/report")
 public class ReportController {
 
+    // 신고 접수 페이지 이동
     @GetMapping
-    public String reportPage(){
+    public String reportPage() {
         return "report";
     }
 }
