@@ -53,10 +53,10 @@ public class ReportApiController {
 
     @PostMapping("/report")
     public ResponseEntity<ApiResponse<Void>> createReport(@RequestBody ReportDto dto,
-                                                          @AuthenticationPrincipal Long id) {
-        reportService.save(dto, id);
+                                                          @AuthenticationPrincipal Long userId) {
+        reportService.save(dto, userId);
 
         return ResponseEntity.ok()
-                .body(ApiResponse.success("신고 접수가 완료되었습니다..", null));
+                .body(ApiResponse.success("신고 접수가 완료되었습니다.", null));
     }
 }

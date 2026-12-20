@@ -6,7 +6,6 @@ import com.example.backend.model.entity.*;
 import com.example.backend.model.enums.ReportStatus;
 import com.example.backend.model.enums.ReportTargetType;
 import com.example.backend.model.repository.*;
-import org.apache.coyote.Response;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
@@ -40,22 +39,35 @@ public class ReportService {
         this.profileRepository = profileRepository;
     }
 
+    // 신고 저장 기능
     @Transactional
-    public void save(ReportDto dto, Long id) {
+    public void save(ReportDto dto, Long userId) {
 
         if (dto.targetType() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "타겟 타입의 정보를 받지 못했습니다.");
         if (!StringUtils.hasText(dto.targetId()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "타겟 Id 값을 받지 못했습니다.");
         if (!StringUtils.hasText(dto.reason()))
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "신고 사유를 입력해주세요");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "신고 사유를 입력해주세요.");
 
-        Member reportedMember = findReportedMemberByRequest(dto);
+        if (dto.reason().length() > 30)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "신고 사유는 30자까지만 가능합니다.");
+        if (dto.detail() != null && dto.detail().length() > 1000)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "상세 내용은 1000자까지만 가능합니다.");
+
+        Long targetId = parseTargetId(dto.targetId());
+
+        Member reportedMember = findReportedMemberByRequest(dto.targetType(), targetId);
         if (reportedMember == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "신고 접수에 실패하였습니다.");
 
-        Report findReport = reportRepository.findById()
+        if (reportedMember.getId().equals(userId))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "본인은 신고할 수 없습니다.");
+
+        if (reportRepository.existsByReporter_IdAndTargetTypeAndTargetId(userId, dto.targetType(), String.valueOf(targetId)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 신고한 대상입니다.");
+
 
         Report report = Report.builder()
-                .reporter(memberRepository.getReferenceById(id))
+                .reporter(memberRepository.getReferenceById(userId))
                 .reportedMember(reportedMember)
                 .detail(dto.detail())
                 .reason(dto.reason())
@@ -65,6 +77,7 @@ public class ReportService {
         reportRepository.save(report);
     }
 
+    // 신고 목록을 페이징하여 가져온다.
     public List<ReportResponseDto> getReports(int pageNumber, int pageSize) {
 
         if (pageNumber < 0) {
@@ -91,6 +104,7 @@ public class ReportService {
         return ReportResponseDto.from(report);
     }
 
+    // 신고 처리 상태를 업데이트
     @Transactional
     public void updateStatus(Long reportId, Long adminId, ReportStatus status) {
         Report report = reportRepository.findById(reportId).orElseThrow(
@@ -99,21 +113,36 @@ public class ReportService {
         report.change(admin, status);
     }
 
-    private Member findReportedMemberByRequest(ReportDto dto) {
-        switch (dto.targetType()) {
+    // 신고한 대상 타입에 따라 신고당한 회원의 정보를 가져온다.
+    private Member findReportedMemberByRequest(ReportTargetType targetType, Long targetId) {
+        switch (targetType) {
             case ReportTargetType.COMMENT -> {
-                Comment comment = commentRepository.findById(Long.valueOf(dto.targetId())).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 댓글이 존재하지 않습니다."));
+                Comment comment = commentRepository.findById(targetId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 댓글이 존재하지 않습니다."));
+                // 삭제된 댓글인지 까지 확인
+                if (comment.getDeletedAt() != null)
+                    throw new ResponseStatusException(HttpStatus.NOT_FOUND, "이미 삭제된 댓글입니다.");
                 return comment.getMember();
             }
             case ReportTargetType.POST -> {
-                Post post = postRepository.findById(Long.valueOf(dto.targetId())).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 게시글이 존재하지 않습니다."));
+                // 삭제된 게시글인지 까지 확인
+                Post post = postRepository.findByIdAndDeletedAtIsNull(targetId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 게시글이 존재하지 않습니다."));
                 return post.getMember();
             }
             case ReportTargetType.PROFILE -> {
-                Profile profile = profileRepository.findById(Long.valueOf(dto.targetId())).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 프로필이 존재하지 않습니다."));
+                // PROFILE의 targetId는 프로필 ID가 아니라 회원 ID
+                Profile profile = profileRepository.findByMember_Id(targetId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 프로필이 존재하지 않습니다."));
                 return profile.getMember();
             }
         }
         return null;
+    }
+
+    // targetId에서 정수를 추출해 반환하며 잘못된 문자열 값일경우 예외 발생
+    private Long parseTargetId(String targetId) {
+        try {
+            return Long.valueOf(targetId);
+        } catch (NumberFormatException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "신고 대상 ID가 올바르지 않습니다.");
+        }
     }
 }

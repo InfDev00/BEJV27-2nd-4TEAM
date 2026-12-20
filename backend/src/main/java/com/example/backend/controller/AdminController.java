@@ -29,6 +29,6 @@ public class AdminController {
     @GetMapping("/reports/{id}")
     public String reportDetailPage(@PathVariable(name = "id") Long id, Model model) {
         model.addAttribute("id", id);
-        return "reports/detail";
+        return "reports-detail";
     }
 }

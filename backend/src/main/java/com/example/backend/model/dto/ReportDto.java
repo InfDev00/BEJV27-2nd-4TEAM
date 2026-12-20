@@ -1,6 +1,5 @@
 package com.example.backend.model.dto;
 
-import com.example.backend.model.entity.Report;
 import com.example.backend.model.enums.ReportTargetType;
 
 public record ReportDto(ReportTargetType targetType, String targetId,
