@@ -257,6 +257,22 @@ public class ParticipationServiceImpl implements ParticipationService {
         }
     }
 
+    @Override
+    @Transactional
+    public void rejectAllByPost(Long postId) {
+        LocalDateTime now = LocalDateTime.now();
+
+        for (Participation participation :
+             participationRepository.findByPost_IdAndHostFalseOrderByCreatedAtAsc(postId)) {
+
+            if (participation.getStatus() == ParticipationStatus.APPLIED
+                || participation.getStatus() == ParticipationStatus.ACCEPTED) {
+                participation.setStatus(ParticipationStatus.REJECTED);
+                participation.setDecidedAt(now);
+            }
+        }
+    }
+
     // 삭제된 게시글은 없는 글로 본다 (DB 에서 지우지 않고 deletedAt 만 채우기 때문)
     private Post findPost(Long postId) {
         return postRepository.findById(postId)
