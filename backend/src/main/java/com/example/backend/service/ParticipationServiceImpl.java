@@ -282,6 +282,6 @@ public class ParticipationServiceImpl implements ParticipationService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "탈퇴한 회원입니다.");
         }
 
-        return profileService.findByMemberId(participation.getMember().getId());
+        return profileService.findByMemberId(participation.getMember().getId(), memberId);
     }
 }

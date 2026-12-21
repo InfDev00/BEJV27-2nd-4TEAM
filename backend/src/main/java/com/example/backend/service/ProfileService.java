@@ -137,12 +137,12 @@ public class ProfileService {
         profile.setIntroduction(request.introduction().strip());
 
         // 4. 기존 태그 삭제 -> 추가 저장
-        List<MemberTagDto> oldTags = memberTagRepository.findByMember_Id(memberId);
+        List<MemberTag> oldTags = memberTagRepository.findByMember_Id(memberId);
         memberTagRepository.deleteAllInBatch(oldTags);
 
         Member memberRef = memberRepository.getReferenceById(memberId);
-        List<MemberTagDto> newTags = tags.stream()
-                .map(tag -> MemberTagDto.builder()
+        List<MemberTag> newTags = tags.stream()
+                .map(tag -> MemberTag.builder()
                         .member(memberRef)
                         .tag(tag)
                         .build())
