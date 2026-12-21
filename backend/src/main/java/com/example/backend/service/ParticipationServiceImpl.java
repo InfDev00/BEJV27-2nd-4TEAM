@@ -193,7 +193,7 @@ public class ParticipationServiceImpl implements ParticipationService {
 
     // 대기 중인 신청만 수락 / 거절할 수 있다 (취소한 신청은 여기서 막힌다)
     private void checkApplied(Participation participation) {
-        if(participation.getStatus() != ParticipationStatus.APPLIED) {
+        if (participation.getStatus() != ParticipationStatus.APPLIED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "대기 중인 신청이 아닙니다.");
         }
     }
@@ -298,6 +298,6 @@ public class ParticipationServiceImpl implements ParticipationService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "탈퇴한 회원입니다.");
         }
 
-        return profileService.findByMemberId(participation.getMember().getId());
+        return profileService.findByMemberId(participation.getMember().getId(), memberId);
     }
 }

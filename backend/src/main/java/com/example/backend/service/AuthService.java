@@ -3,21 +3,16 @@ package com.example.backend.service;
 
 import com.example.backend.exception.DuplicateMemberException;
 import com.example.backend.exception.InvalidSignupException;
-import com.example.backend.exception.InvalidTokenException;
-import com.example.backend.model.entity.MemberAgreement;
+import com.example.backend.model.dto.profile.ProfileRequestDto;
+import com.example.backend.model.entity.*;
 import com.example.backend.model.enums.MemberStatus;
 import com.example.backend.model.enums.TermsType;
 import com.example.backend.model.repository.MemberAgreementRepository;
 import com.example.backend.security.*;
-import com.example.backend.model.entity.Member;
 import com.example.backend.model.dto.member.MemberLoginDto;
-import com.example.backend.model.dto.member.MemberResponseDto;
 import com.example.backend.model.dto.member.MemberSignupDto;
 import com.example.backend.model.repository.MemberRepository;
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.JwtException;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -25,7 +20,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.Period;
 
@@ -38,15 +32,17 @@ public class AuthService {
     private final MemberAgreementRepository memberAgreementRepository;
     private final JwtProvider jwtProvider;
     private final TokenManager tokenManager;
+    private final ProfileService profileService;
 
     @Autowired
     public AuthService(PasswordEncoder passwordEncoder, MemberRepository memberRepository, MemberAgreementRepository memberAgreementRepository,
-                       JwtProvider jwtProvider, TokenManager tokenManager) {
+                       JwtProvider jwtProvider, TokenManager tokenManager, ProfileService profileService) {
         this.passwordEncoder = passwordEncoder;
         this.memberRepository = memberRepository;
         this.memberAgreementRepository = memberAgreementRepository;
         this.jwtProvider = jwtProvider;
         this.tokenManager = tokenManager;
+        this.profileService = profileService;
     }
 
     @Transactional
@@ -80,6 +76,22 @@ public class AuthService {
         for (TermsType termsType : TermsType.values()) {
             MemberAgreement memberAgreement = MemberAgreement.create(member, termsType);
             memberAgreementRepository.save(memberAgreement);
+        }
+
+        ProfileRequestDto profileRequest = new ProfileRequestDto(
+                dto.getIntroduction(), dto.getInterestTagIds(), dto.getCharmTagIds());
+        profileService.createForSignup(member, profileRequest);
+    }
+
+    public void isExistsEmail(String email) {
+        if (memberRepository.existsByEmail(email)) {
+            throw new DuplicateMemberException("이미 존재하는 이메일 입니다.");
+        }
+    }
+
+    public void isExistNickname(String nickname) {
+        if (memberRepository.existsByNickname(nickname)) {
+            throw new DuplicateMemberException("이미 존재하는 닉네임 입니다.");
         }
     }
 

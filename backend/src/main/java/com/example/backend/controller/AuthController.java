@@ -3,9 +3,11 @@ package com.example.backend.controller;
 
 import com.example.backend.model.dto.member.MemberLoginDto;
 import com.example.backend.model.dto.member.MemberSignupDto;
+import com.example.backend.model.dto.profile.ProfileRequestDto;
 import com.example.backend.security.*;
 import com.example.backend.model.dto.*;
 import com.example.backend.service.AuthService;
+import com.example.backend.service.ProfileService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -31,6 +33,20 @@ public class AuthController {
         authService.signup(dto);
         return ResponseEntity.ok()
                 .body(ApiResponse.success("회원가입 성공", null));
+    }
+
+    @GetMapping("/duple_email")
+    public ResponseEntity<ApiResponse<Void>> dupleEmail(@RequestParam String email) {
+        authService.isExistsEmail(email);
+        return ResponseEntity.ok()
+                .body(ApiResponse.success("사용 가능한 이메일 입니다.", null));
+    }
+
+    @GetMapping("/duple_nickname")
+    public ResponseEntity<ApiResponse<Void>> dupleNickname(@RequestParam String nickname) {
+        authService.isExistNickname(nickname);
+        return ResponseEntity.ok()
+                .body(ApiResponse.success("사용 가능한 닉네임 입니다..", null));
     }
 
     // 로그인 시 jwt 토큰을 쿠키에 저장하도록 설정한다.
