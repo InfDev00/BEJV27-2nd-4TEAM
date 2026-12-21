@@ -1,0 +1,59 @@
+package com.example.backend.controller;
+
+import com.example.backend.model.dto.chat.ChatMessageResponseDto;
+import com.example.backend.model.dto.chat.ChatRoomDto;
+import com.example.backend.model.enums.ChatRoomType;
+import com.example.backend.security.ApiResponse;
+import com.example.backend.service.ChatRoomService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("api/chatroom")
+public class ChatRoomController {
+    private final ChatRoomService chatRoomService;
+    private final SimpMessagingTemplate messagingTemplate;
+
+    @Autowired
+    public ChatRoomController(ChatRoomService chatRoomService, SimpMessagingTemplate messagingTemplate) {
+        this.chatRoomService = chatRoomService;
+        this.messagingTemplate = messagingTemplate;
+    }
+
+    @PostMapping("/posts/{postId}")
+    public ResponseEntity<ApiResponse<ChatRoomDto>> createChatRoom(@PathVariable Long postId) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("채팅방 생성 성공",
+                        chatRoomService.create(postId, ChatRoomType.GROUP)));
+    }
+
+    @DeleteMapping("/{roomId}/me")
+    public ResponseEntity<ApiResponse<Void>> leave(@PathVariable Long roomId,
+                                      @AuthenticationPrincipal Long memberId) {
+        ChatMessageResponseDto leaveMessage = chatRoomService.leave(roomId, memberId);
+        messagingTemplate.convertAndSend("/topic/" + roomId, leaveMessage);
+
+        return ResponseEntity.ok(ApiResponse.success("채팅방 나가기 성공", null));
+    }
+
+    @GetMapping("/{roomId}")
+    public ResponseEntity<ApiResponse<ChatRoomDto>> findChatRoomDto(@PathVariable Long roomId,
+                                                                    @AuthenticationPrincipal Long memberId) {
+        return ResponseEntity.ok(ApiResponse.success("채팅방 조회 성공",
+                chatRoomService.findById(roomId, memberId)));
+    }
+
+    @GetMapping("/{roomId}/messages")
+    public ResponseEntity<ApiResponse<List<ChatMessageResponseDto>>> getMessages(@PathVariable Long roomId,
+                                                                                 @RequestParam Long before,
+                                                                                 @AuthenticationPrincipal Long memberId) {
+        return ResponseEntity.ok(ApiResponse.success("이전 메시지 조회 성공",
+                chatRoomService.getMessages(roomId, memberId, before)));
+    }
+}
