@@ -1,10 +1,22 @@
 package com.example.backend.controller.view;
 
+import com.example.backend.service.MemberService;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+
+import java.time.LocalDate;
+import java.time.Period;
 
 @Controller
 public class MemberController {
+
+    private final MemberService memberService;
+
+    public MemberController(MemberService memberService) {
+        this.memberService = memberService;
+    }
 
     @GetMapping("/login")
     public String login() {
@@ -17,7 +29,12 @@ public class MemberController {
     }
 
     @GetMapping("/mypage")
-    public String myPage() {return "mypage";}
+    public String myPage(@AuthenticationPrincipal Long memberId, Model model) {
+        if (memberId == null) return "redirect:/login?redirect=/mypage";
+        LocalDate birthDate = memberService.getMemberById(memberId).birthDate();
+        model.addAttribute("age", Period.between(birthDate, LocalDate.now()).getYears());
+        return "mypage";
+    }
 
     @GetMapping("/mypage/edit")
     public String editMember() {return "edit-member";}

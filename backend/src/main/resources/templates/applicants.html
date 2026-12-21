@@ -74,13 +74,7 @@
     let post, all = [], tab = '';
     const list = document.getElementById('list');
 
-    // TODO: 신청자 목록 응답에 성별·나이·관심사가 생기면 tempMeta 를 지우고 응답 값을 쓸 것 (지금은 화면 확인용 임의 값)
-    const tempMeta = (p) => ({
-        gender: p.memberId % 2 ? 'MALE' : 'FEMALE',
-        age: 22 + p.memberId % 15,
-        interests: [ ['와인', '맛집'], ['전시', '카페'], ['러닝'], [] ][p.memberId % 4]
-    });
-    const meta = (p) => META[p.memberId] ?? tempMeta(p);
+    const meta = (p) => META[p.memberId] ?? {};
     // TODO: 결제 기능이 생기면 payments(participation_id, status=PAID) 로 판단. 지금은 결제 데이터가 없어 항상 false
     const isPaid = (p) => false;
 
