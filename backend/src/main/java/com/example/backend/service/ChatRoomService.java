@@ -1,0 +1,188 @@
+package com.example.backend.service;
+
+import com.example.backend.model.dto.chat.ChatMessageResponseDto;
+import com.example.backend.model.dto.chat.ChatRoomDto;
+import com.example.backend.model.entity.ChatMessage;
+import com.example.backend.model.entity.ChatRoom;
+import com.example.backend.model.entity.ChatRoomMember;
+import com.example.backend.model.entity.Post;
+import com.example.backend.model.enums.ChatMessageType;
+import com.example.backend.model.enums.ChatRoomType;
+import com.example.backend.model.enums.ParticipationStatus;
+import com.example.backend.model.enums.PostStatus;
+import com.example.backend.model.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+@Service
+public class ChatRoomService {
+    private final int MESSAGE_LIMIT = 50;
+
+    private final ChatRoomRepository chatRoomRepository;
+    private final ChatRoomMemberRepository chatRoomMemberRepository;
+    private final ChatMessageRepository chatMessageRepository;
+    private final PostRepository postRepository;
+    private final ParticipationRepository participationRepository;
+    private final ApplicationEventPublisher eventPublisher;
+    private final SimpMessagingTemplate messagingTemplate;
+
+    @Autowired
+    public ChatRoomService(ChatRoomRepository chatRoomRepository,
+                           ChatRoomMemberRepository chatRoomMemberRepository,
+                           ChatMessageRepository chatMessageRepository,
+                           PostRepository postRepository,
+                           ParticipationRepository participationRepository,
+                           ApplicationEventPublisher eventPublisher,
+                           SimpMessagingTemplate messagingTemplate) {
+        this.chatRoomRepository = chatRoomRepository;
+        this.chatRoomMemberRepository = chatRoomMemberRepository;
+        this.chatMessageRepository = chatMessageRepository;
+        this.postRepository = postRepository;
+        this.participationRepository = participationRepository;
+        this.eventPublisher = eventPublisher;
+        this.messagingTemplate = messagingTemplate;
+    }
+
+    @Transactional
+    public ChatRoomDto create(Long postId, ChatRoomType roomType) {
+        Post post = postRepository.findByIdAndDeletedAtIsNull(postId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시물이 없습니다,"));
+
+        if (post.getStatus() != PostStatus.CLOSED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "모집 마감된 게시글만 채팅방을 만들 수 있습니다.");
+        }
+        ChatRoom room = chatRoomRepository.save(ChatRoom.builder()
+                .roomType(roomType)
+                .post(post)
+                .build());
+
+        List<ChatRoomMember> members = new ArrayList<>();
+        // 주선자 추가
+        members.add(
+                ChatRoomMember.builder()
+                        .room(room)
+                        .member(post.getMember())
+                        .build()
+        );
+        // 참여자 추가
+        participationRepository
+                .findByPost_IdAndHostFalseAndStatusOrderByCreatedAtAsc(postId, ParticipationStatus.ACCEPTED)
+                .stream()
+                .map(p -> ChatRoomMember
+                        .builder()
+                        .room(room)
+                        .member(p.getMember())
+                        .build())
+                .forEach(members::add);
+
+        chatRoomMemberRepository.saveAll(members);
+
+        ChatMessage introMessage = ChatMessage.builder()
+                .messageType(ChatMessageType.SYSTEM)
+                .content("채팅방이 생성되었습니다.")
+                .room(room)
+                .sender(post.getMember())
+                .build();
+        chatMessageRepository.save(introMessage);
+        return new ChatRoomDto(room.getRoomId(), room.getRoomType(),
+                members.stream().map(ChatRoomDto.MemberDto::from).toList(), List.of());
+    }
+
+    @Transactional
+    public void leave(Long roomId, Long memberId) {
+        ChatRoomMember member = chatRoomMemberRepository
+                .findActiveByRoomIdAndMemberId(roomId, memberId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 id의 활성화된 사용자가 없습니다."));
+
+        member.setLeftAt(LocalDateTime.now());
+
+        ChatMessage leaveMessage = chatMessageRepository.save(ChatMessage.builder()
+                .room(member.getRoom())
+                .sender(member.getMember())
+                .messageType(ChatMessageType.SYSTEM)
+                .content(member.getMember().getNickname() + "님이 나갔습니다.")
+                .build());
+
+        eventPublisher.publishEvent(ChatMessageResponseDto.from(leaveMessage));
+    }
+
+    @Transactional
+    public ChatMessageResponseDto send(Long roomId, Long memberId, String content) {
+        ChatRoomMember roomMember = chatRoomMemberRepository.findActiveByRoomIdAndMemberId(roomId, memberId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 멤버 아닙니다."));
+
+        ChatMessage message = ChatMessage.builder()
+                .room(roomMember.getRoom())
+                .sender(roomMember.getMember())
+                .messageType(ChatMessageType.TEXT)
+                .content(content).build();
+
+        ChatMessage saved = chatMessageRepository.save(message);
+        return ChatMessageResponseDto.from(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public ChatRoomDto findById(Long roomId, Long memberId) {
+        ChatRoom room = chatRoomMemberRepository.findActiveByRoomIdAndMemberId(roomId, memberId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 멤버 아닙니다."))
+                .getRoom();
+
+        List<ChatRoomDto.MemberDto> members = chatRoomMemberRepository.findActiveByRoomId(roomId)
+                .stream()
+                .map(ChatRoomDto.MemberDto::from).toList();
+
+        // 입장 시에 가장 최신 message만 로드하기 위해 before에 Long.MAX_VALUE 대입;
+        List<ChatMessageResponseDto> chats = loadPage(roomId, Long.MAX_VALUE);
+
+        return new ChatRoomDto(room.getRoomId(), room.getRoomType(), members, chats);
+    }
+
+
+    @Transactional
+    public void leaveAllByMemberId(Long memberId) {
+        List<ChatRoomMember> members = chatRoomMemberRepository.findAllByRoomMemberId(memberId);
+
+        LocalDateTime now = LocalDateTime.now();
+        members.stream()
+                .map(member -> {
+                    member.setLeftAt(now);
+                    return chatMessageRepository.save(ChatMessage.builder()
+                            .room(member.getRoom())
+                            .sender(member.getMember())
+                            .messageType(ChatMessageType.SYSTEM)
+                            .content(member.getMember().getNickname() + "님이 나갔습니다.")
+                            .build());
+                })
+                .map(ChatMessageResponseDto::from)
+                .forEach(eventPublisher::publishEvent);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ChatMessageResponseDto> getMessages(Long roomId, Long memberId, Long before) {
+        chatRoomMemberRepository.findActiveByRoomIdAndMemberId(roomId, memberId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 멤버 아닙니다."));
+        return loadPage(roomId, before);
+    }
+
+    @TransactionalEventListener
+    public void broadcast(ChatMessageResponseDto message) {
+        messagingTemplate.convertAndSend("/topic/" + message.roomId(), message);
+    }
+
+    private List<ChatMessageResponseDto> loadPage(Long roomId, Long before) {
+        // 페이징을 위해 DESC 로 읽은 걸 화면 순서(ASC)로 전환
+        return chatMessageRepository.findAllByRoomIdAndIdBefore(roomId, before, MESSAGE_LIMIT)
+                .stream().map(ChatMessageResponseDto::from)
+                .toList().reversed();
+    }
+}

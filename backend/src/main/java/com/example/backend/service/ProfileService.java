@@ -51,7 +51,7 @@ public class ProfileService {
 
         // 3. 검증
         validateIntroduction(request.introduction());
-        List<Tag> tags= findRequestTags(request);
+        List<Tag> tags = findRequestTags(request);
 
         // 4. 회원 참조만 가져오기
         Member memberRef = entityManager.getReference(Member.class, memberId);
@@ -78,6 +78,26 @@ public class ProfileService {
     // 다른 팀원 코드가 이미 인자 1개로 호출하고 있어서, 기존 호출이 깨지지 않게 남겨둠
     public ProfileResponseDto findByMemberId(Long memberId) {
         return findByMemberId(memberId, null);   // 보는 사람 없음 → 아래 메서드에서 followedByMe = false
+    }                                            // ← 내 메서드를 닫는 괄호 (새로 추가)
+
+    // 회원 가입용 프로필 생성 함수 (develop에서 온 코드, 그대로 유지)
+    @Transactional
+    public Long createForSignup(Member member, ProfileRequestDto request) {
+        validateIntroduction(request.introduction());
+        List<Tag> tags = findRequestTags(request);
+        Profile profile = Profile.builder()
+                .member(member)
+                .introduction(request.introduction().strip())
+                .build();
+        profileRepository.save(profile);
+        List<MemberTag> memberTags = tags.stream()
+                .map(tag -> MemberTag.builder()
+                        .member(member)
+                        .tag(tag)
+                        .build())
+                .toList();
+        memberTagRepository.saveAll(memberTags);
+        return profile.getId();
     }
 
     // 회원 번호로 프로필 조회 (내 프로필, 다른 회원 프로필 조회)

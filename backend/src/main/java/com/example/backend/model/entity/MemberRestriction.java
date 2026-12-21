@@ -1,0 +1,64 @@
+package com.example.backend.model.entity;
+
+
+import com.example.backend.model.enums.RestrictionType;
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.CreationTimestamp;
+
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "member_restrictions")
+@Getter
+@AllArgsConstructor
+@NoArgsConstructor
+@Builder
+public class MemberRestriction {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "restriction_id")
+    private Long id;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "restriction_type", nullable = false)
+    private RestrictionType restrictionType;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "member_id", nullable = false)
+    private Member member;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "report_id")
+    private Report report;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "admin_id", nullable = false)
+    private Member admin;
+
+    @Column(name = "reason", nullable = false, length = 300)
+    private String reason;
+
+    @Builder.Default
+    @Column(name = "start_at", nullable = false)
+    private LocalDateTime startAt = LocalDateTime.now();
+
+    @Column(name = "end_at")
+    private LocalDateTime endAt;
+
+    @CreationTimestamp
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    public void change(LocalDateTime startAt, LocalDateTime endAt) {
+        if (startAt != null)
+            this.startAt = startAt;
+        if (endAt != null)
+            this.endAt = endAt;
+    }
+
+}

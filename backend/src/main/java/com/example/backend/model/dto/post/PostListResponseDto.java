@@ -19,6 +19,8 @@ public record PostListResponseDto(
         int fee,
         int viewCount,
         LocalDateTime createdAt,
-        LocalDateTime closedAt
+        LocalDateTime closedAt,
+        long likeCount,
+        boolean liked
 ) {
 }

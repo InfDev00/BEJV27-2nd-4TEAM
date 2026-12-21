@@ -3,6 +3,7 @@ package com.example.backend.controller;
 
 import com.example.backend.model.dto.member.MemberDeleteDto;
 import com.example.backend.model.dto.member.MemberEditDto;
+import com.example.backend.model.dto.member.MemberResponseDto;
 import com.example.backend.security.ApiResponse;
 import com.example.backend.security.CookieManager;
 import com.example.backend.security.TokenResult;
@@ -12,6 +13,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api")

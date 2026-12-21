@@ -164,6 +164,9 @@ public class ParticipationServiceImpl implements ParticipationService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "주선자 본인은 변경할 수 없습니다.");
         }
 
+        // 마감 1시간 뒤에는 채팅방이 만들어지므로 그때부터는 취소할 수 없다
+        checkDecidable(participation.getPost());
+
         // 거절된 신청을 취소하면 다시 신청할 수 있게 되므로 막는다
         if (participation.getStatus() != ParticipationStatus.APPLIED
                 && participation.getStatus() != ParticipationStatus.ACCEPTED) {
@@ -193,7 +196,7 @@ public class ParticipationServiceImpl implements ParticipationService {
 
     // 대기 중인 신청만 수락 / 거절할 수 있다 (취소한 신청은 여기서 막힌다)
     private void checkApplied(Participation participation) {
-        if(participation.getStatus() != ParticipationStatus.APPLIED) {
+        if (participation.getStatus() != ParticipationStatus.APPLIED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "대기 중인 신청이 아닙니다.");
         }
     }
@@ -247,6 +250,13 @@ public class ParticipationServiceImpl implements ParticipationService {
     }
 
     @Override
+    public List<Long> findPostIdsForChatRoom() {
+        return participationRepository.findPostIdsWithoutChatRoom(
+                ParticipationStatus.ACCEPTED, PostStatus.CLOSED,
+                LocalDateTime.now().minusHours(DECISION_HOURS));
+    }
+
+    @Override
     @Transactional
     public void cancelAllByMember(Long memberId) {
         List<Participation> participations = participationRepository.findByMember_IdAndStatusIn(
@@ -254,6 +264,22 @@ public class ParticipationServiceImpl implements ParticipationService {
 
         for (Participation participation : participations) {
             participation.setStatus(ParticipationStatus.CANCELLED);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void rejectAllByPost(Long postId) {
+        LocalDateTime now = LocalDateTime.now();
+
+        for (Participation participation :
+             participationRepository.findByPost_IdAndHostFalseOrderByCreatedAtAsc(postId)) {
+
+            if (participation.getStatus() == ParticipationStatus.APPLIED
+                || participation.getStatus() == ParticipationStatus.ACCEPTED) {
+                participation.setStatus(ParticipationStatus.REJECTED);
+                participation.setDecidedAt(now);
+            }
         }
     }
 
@@ -282,6 +308,6 @@ public class ParticipationServiceImpl implements ParticipationService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "탈퇴한 회원입니다.");
         }
 
-        return profileService.findByMemberId(participation.getMember().getId());
+        return profileService.findByMemberId(participation.getMember().getId(), memberId);
     }
 }

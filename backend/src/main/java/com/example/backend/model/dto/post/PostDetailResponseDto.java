@@ -23,6 +23,8 @@ public record PostDetailResponseDto(
         int viewCount,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
-        LocalDateTime closedAt
+        LocalDateTime closedAt,
+        long likeCount,
+        boolean liked
 ) {
 }

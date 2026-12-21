@@ -330,6 +330,7 @@ CREATE TABLE chat_rooms (
                             post_id     BIGINT      NULL,
                             created_at  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
                             PRIMARY KEY (room_id),
+                            UNIQUE KEY uk_chat_room_post (post_id),
                             CONSTRAINT fk_chat_room_post FOREIGN KEY (post_id) REFERENCES posts (post_id) ON DELETE SET NULL
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '채팅 방';
 
