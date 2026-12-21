@@ -10,7 +10,8 @@ header nav a { padding: 8px 16px; border-radius: 6px; }
 header nav a.active { background: #ddd; font-weight: 700; }
 header .spacer, .spacer { flex: 1; }
 #search { flex: 1; padding: 10px 18px; border: 1px solid #bbb; border-radius: 999px; background: #f3f3f0; }
-.bell { font-size: 22px; background: none; border: 0; cursor: pointer; }
+.bell { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: #333; cursor: pointer; }
+.bell:hover { background: #f3f3f1; }
 .btn-gray { padding: 10px 16px; border-radius: 6px; background: #ddd; }
 
 /* 공통 컴포넌트 */
@@ -49,12 +50,24 @@ table.list th, table.list td { padding: 12px 10px; border-bottom: 1px solid #eee
 table.list th { color: #777; font-weight: 600; font-size: 14px; }
 
 /* 프로필 본문 (profileView) */
-.pf-top { display: flex; gap: 32px; margin-bottom: 40px; }
-.pf-photo { width: 220px; aspect-ratio: 1; border: 1px solid #ccc; border-radius: 10px; background: #f3f3f1; display: grid; place-items: center; color: #888; flex-shrink: 0; }
-.pf-nickname { margin: 8px 0 12px; font-size: 30px; font-weight: 800; }
-.pf-follow b { margin-right: 20px; }
-.pf-h { font-size: 17px; margin: 0 0 12px; }
-.pf-intro { padding: 20px 24px; border-radius: 10px; background: #f5f5f3; white-space: pre-wrap; margin-bottom: 32px; }
+.pf-top { display: flex; gap: 56px; margin-bottom: 48px; }
+.pf-photos { width: 280px; flex-shrink: 0; }
+.pf-photo { aspect-ratio: 1; border: 1px solid #ccc; border-radius: 12px; background: #f3f3f1; display: grid; place-items: center; color: #888; }
+.pf-thumbs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 12px; }
+.pf-thumb { aspect-ratio: 1; border: 1px solid #ccc; border-radius: 10px; background: #f3f3f1; }
+.pf-info { flex: 1; min-width: 0; }
+.pf-name-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.pf-nickname { flex: 1; font-size: 32px; font-weight: 800; }
+.pf-age { margin-left: 12px; font-size: 22px; font-weight: 400; color: #888; }
+.pf-follow { margin: 16px 0 24px; color: #555; }
+.pf-follow b { margin-right: 20px; color: #222; }
+.pf-h { font-size: 17px; margin: 0 0 14px; }
+.pf-intro { padding: 20px 24px; border-radius: 12px; background: #f5f5f3; margin-bottom: 14px; }
+.pf-tags-row { margin-top: 40px; }
+.pf-q { margin: 0 0 6px; font-size: 14px; color: #888; }
+.pf-a { margin: 0; font-size: 17px; white-space: pre-wrap; }
+.pf-tag { display: inline-block; padding: 10px 20px; border-radius: 999px; background: #eeeeea; }
+@media (max-width: 720px) { .pf-top { flex-direction: column; gap: 24px; } .pf-photos { width: 100%; } }
 
 /* 마이페이지 레이아웃 (fragments/mypage-nav) */
 .mp-layout { display: flex; gap: 64px; max-width: 1200px; margin: 0 auto; padding: 40px 48px; }
@@ -68,3 +81,17 @@ table.list th { color: #777; font-weight: 600; font-size: 14px; }
 .mp-nav #logout { color: #777; }
 .title-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
 .title-row h1 { margin: 0; font-size: 24px; }
+
+/* 프로필 사진 편집 (photoEditor) */
+.photos { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 12px; max-width: 560px; }
+.photo { position: relative; aspect-ratio: 1; border: 1px solid #ccc; border-radius: 10px; background: #f3f3f1; overflow: hidden; }
+.photo.main { grid-row: span 2; }
+.photo img { width: 100%; height: 100%; object-fit: cover; }
+.photo .badge { position: absolute; top: 8px; left: 8px; padding: 3px 10px; border-radius: 999px; background: #333; color: #fff; font-size: 12px; font-weight: 700; }
+.photo-add { width: 100%; height: 100%; border: 0; background: none; color: #888; font-size: 22px; cursor: pointer; }
+.photo.main .photo-add { font-size: 15px; }
+.photo-ops { position: absolute; right: 6px; bottom: 6px; display: flex; gap: 4px; }
+.photo-ops button { padding: 3px 8px; border: 1px solid #ccc; border-radius: 4px; background: #fff; font-size: 12px; cursor: pointer; }
+/* 질문형 자기소개 입력 */
+.question { display: block; margin: 20px 0 8px; color: #555; }
+.count { text-align: right; }

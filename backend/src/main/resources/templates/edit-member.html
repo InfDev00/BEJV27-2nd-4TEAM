@@ -6,6 +6,11 @@
     <title>회원정보 수정 - 취향저격</title>
     <link rel="stylesheet" href="/css/common.css">
     <script src="/js/common.js"></script>
+    <style>
+        .form { max-width: 640px; }
+        .input:read-only { background: #f3f3f1; color: #777; }
+        .withdraw { display: flex; justify-content: space-between; align-items: center; margin-top: 28px; padding-top: 24px; border-top: 1px solid #ddd; color: #777; font-size: 14px; }
+    </style>
 </head>
 <body>
 <header th:replace="~{fragments/header :: header(true, true)}"></header>
@@ -13,49 +18,69 @@
 <div class="mp-layout">
     <aside th:replace="~{fragments/mypage-nav :: nav('edit')}"></aside>
 
-    <section style="max-width: 560px">
+    <section class="form">
         <div class="title-row"><h1>회원정보 수정</h1></div>
         <form id="form" novalidate>
             <div class="field">
-                <label for="nickname">새 닉네임 <span class="muted">(변경할 때만)</span></label>
+                <label for="email">이메일</label>
+                <input class="input" id="email" type="email" th:value="${email}" readonly>
+            </div>
+            <div class="field">
+                <label for="nickname">닉네임</label>
                 <div class="inline">
-                    <input class="input" id="nickname" placeholder="새 닉네임">
+                    <input class="input" id="nickname" placeholder="불러오는 중…">
                     <button class="btn" type="button" id="checkNickname">중복 확인</button>
                 </div>
                 <p class="error" id="nicknameMsg"></p>
             </div>
+            <div class="field">
+                <label for="currentPassword">현재 비밀번호</label>
+                <input class="input" id="currentPassword" type="password" placeholder="본인 확인을 위해 입력해 주세요" autocomplete="current-password">
+            </div>
             <div class="grid2">
                 <div class="field">
-                    <label for="password">새 비밀번호 <span class="muted">(변경할 때만)</span></label>
-                    <input class="input" id="password" type="password" autocomplete="new-password">
+                    <label for="password">새 비밀번호</label>
+                    <input class="input" id="password" type="password" placeholder="새 비밀번호" autocomplete="new-password">
                 </div>
                 <div class="field">
                     <label for="password2">새 비밀번호 확인</label>
-                    <input class="input" id="password2" type="password" autocomplete="new-password">
+                    <input class="input" id="password2" type="password" placeholder="다시 입력" autocomplete="new-password">
                 </div>
             </div>
-            <div class="field">
-                <label for="currentPassword">현재 비밀번호 <span class="muted">(필수)</span></label>
-                <input class="input" id="currentPassword" type="password" autocomplete="current-password">
-            </div>
+            <p class="hint" style="margin: -8px 0 20px">비밀번호를 바꾸지 않으려면 비워 두세요.</p>
             <p class="error" id="error" role="alert"></p>
             <button class="btn dark block" type="submit" id="save">저장</button>
         </form>
 
-        <hr style="border: 0; border-top: 1px solid #ddd; margin: 40px 0 20px">
-        <a class="link" href="/mypage/user_delete">회원 탈퇴</a>
+        <div class="withdraw">
+            <span>더 이상 취향저격을 이용하지 않으시나요?</span>
+            <a class="link" href="/mypage/user_delete">회원 탈퇴</a>
+        </div>
     </section>
 </div>
 
 <script>
     const $ = (id) => document.getElementById(id);
+    let original = '';   // 지금 쓰는 닉네임 — 기존 GET /api/profiles/me 에서 받아 채운다
+
+    api('/api/profiles/me')
+        .then(p => { original = p.nickname; $('nickname').value = p.nickname; })
+        .catch(() => { $('nickname').placeholder = '닉네임'; });   // 프로필 미등록 등 — 비워 두면 닉네임은 바꾸지 않음
     let verifiedNickname = null;
+
+    $('nickname').oninput = () => {
+        const msg = $('nicknameMsg');
+        msg.className = 'error';
+        msg.textContent = $('nickname').value.trim() !== original && verifiedNickname !== $('nickname').value.trim()
+            ? '닉네임을 바꾸려면 중복 확인을 해 주세요.' : '';
+    };
 
     $('checkNickname').onclick = async () => {
         const v = $('nickname').value.trim();
         const msg = $('nicknameMsg');
         msg.className = 'error';
         if (!v) return msg.textContent = '닉네임을 입력해 주세요.';
+        if (v === original) return msg.textContent = '지금 쓰고 있는 닉네임이에요.';
         try {
             await api(`/api/auth/duple_nickname?nickname=${encodeURIComponent(v)}`);
             verifiedNickname = v;
@@ -70,10 +95,12 @@
     $('form').onsubmit = async (e) => {
         e.preventDefault();
         const nickname = $('nickname').value.trim();
+        const changedNickname = nickname !== '' && nickname !== original;
         const password = $('password').value;
         let err = '';
-        if (!nickname && !password) err = '변경할 닉네임 또는 비밀번호를 입력해 주세요.';
-        else if (nickname && nickname !== verifiedNickname) err = '닉네임 중복 확인을 해 주세요.';
+        if (!nickname && original) err = '닉네임을 입력해 주세요.';
+        else if (changedNickname && nickname !== verifiedNickname) err = '닉네임 중복 확인을 해 주세요.';
+        else if (!changedNickname && !password) err = '변경할 닉네임 또는 비밀번호를 입력해 주세요.';
         else if (password !== $('password2').value) err = '새 비밀번호가 일치하지 않아요.';
         else if (!$('currentPassword').value) err = '현재 비밀번호를 입력해 주세요.';
         $('error').textContent = err;
@@ -83,7 +110,7 @@
         try {
             await api('/api/members/me', { method: 'PATCH', body: {
                 currentPassword: $('currentPassword').value,
-                nickname: nickname || null,
+                nickname: changedNickname ? nickname : null,
                 password: password || null
             }});
             alert('회원정보가 수정되었습니다.');
