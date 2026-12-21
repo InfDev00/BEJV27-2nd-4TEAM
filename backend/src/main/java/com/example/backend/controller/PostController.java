@@ -112,6 +112,17 @@ public class PostController {
         return ResponseEntity.ok(ApiResponse.success("모집 마감 성공", null));
     }
 
+    // 5-2 게시글 모집 재개
+    @PatchMapping("/{postId}/reopen")
+    public ResponseEntity<ApiResponse<Void>> reopenPost(@PathVariable("postId") Long postId,
+                                                        @AuthenticationPrincipal Long memberId){
+        postService.reopenPost(postId,memberId);
+
+        return ResponseEntity.ok(
+                ApiResponse.success("모집 재개 성공",null)
+        );
+    }
+
     // 6. 게시글 모집 취소
     @PatchMapping("/{postId}/cancel")
     public ResponseEntity<ApiResponse<Void>> cancelPost(
