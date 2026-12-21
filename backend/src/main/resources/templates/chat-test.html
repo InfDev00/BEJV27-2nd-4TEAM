@@ -145,6 +145,16 @@
     const myId = /*[[${memberId}]]*/ null;   // accessToken 쿠키가 httpOnly 라 서버에서 주입
     const $ = (id) => document.getElementById(id);
 
+    // SecurityConfig 의 csrf.spa(): GET 이외 요청은 XSRF-TOKEN 쿠키 값을 X-XSRF-TOKEN 헤더로 보내야 403 이 안 난다
+    const _fetch = window.fetch;
+    window.fetch = (url, opt = {}) => {
+        if (opt.method && opt.method !== 'GET') {
+            const token = document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1];
+            opt.headers = {...opt.headers, 'X-XSRF-TOKEN': decodeURIComponent(token ?? '')};
+        }
+        return _fetch(url, opt);
+    };
+
     const setStatus = (text, on = false) => { $('status').textContent = text; $('status').classList.toggle('on', on); };
     const errorMessage = async (res) => (await res.json().catch(() => ({}))).message ?? `HTTP ${res.status}`;
 
