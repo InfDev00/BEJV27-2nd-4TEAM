@@ -13,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import java.util.Map;
 
 @Service
 @Transactional(readOnly = true)
@@ -20,12 +21,15 @@ public class PostService {
 
     private final PostRepository postRepository;
     private final MemberRepository memberRepository;
+    private final PostLikeService postLikeService;
 
 
     @Autowired
-    public PostService(PostRepository postRepository, MemberRepository memberRepository) {
+    public PostService(PostRepository postRepository, MemberRepository memberRepository,
+                       PostLikeService postLikeService) {
         this.postRepository = postRepository;
         this.memberRepository = memberRepository;
+        this.postLikeService = postLikeService;
     }
 
 
@@ -117,9 +121,11 @@ public class PostService {
     }
 
     // 게시글 조회 메서드
-    public Page<PostListResponseDto> getPosts(PostSearchRequestDto request, Pageable pageable){
+    public Page<PostListResponseDto> getPosts(PostSearchRequestDto request, Pageable pageable, Long memberId){
+
         String region = normalizeSearchText(request.region());
         String keyword = normalizeSearchText(request.keyword());
+
 
         Page<Post> posts = postRepository.searchPosts(
                 request.matchType(),
@@ -129,7 +135,18 @@ public class PostService {
                 pageable
         );
 
-        return posts.map(post -> toListResponseDto(post));
+        // 게시글별 좋아요 정보 일괄조회
+        Map<Long, PostLikeResponseDto> likeInfo =
+                postLikeService.getLikeInfoForPosts(
+                        posts.getContent()
+                                .stream()
+                                .map(Post::getId)
+                                .toList(),
+                        memberId
+                );
+
+
+        return posts.map(post -> toListResponseDto(post, likeInfo.get(post.getId())));
     }
 
     // 검색어를 처리하기 위한 메서드.
@@ -142,7 +159,7 @@ public class PostService {
     }
 
     // Entity를 DTO로 변환한다.
-    private PostListResponseDto toListResponseDto(Post post) {
+    private PostListResponseDto toListResponseDto(Post post, PostLikeResponseDto likeInfo) {
 
         return new PostListResponseDto(
                 post.getId(),
@@ -158,13 +175,15 @@ public class PostService {
                 post.getFee(),
                 post.getViewCount(),
                 post.getCreatedAt(),
-                post.getClosedAt()
+                post.getClosedAt(),
+                likeInfo.likeCount(),
+                likeInfo.liked()
         );
     }
 
     // 상세조회메서드
     @Transactional
-    public PostDetailResponseDto getPost(Long postId) {
+    public PostDetailResponseDto getPost(Long postId, Long memberId) {
 
         // 1. 조회수 증가
         int updatedRows = postRepository.increaseViewCount(postId);
@@ -180,8 +199,12 @@ public class PostService {
         // 3. 조회수가 반영된 게시글 조회
         Post post = findPost(postId);
 
-        // 4. 상세 응답 DTO로 변환
-        return toDetailResponseDto(post);
+        // 4. 좋아요 정보 조회
+        PostLikeResponseDto likeInfo = postLikeService.getLikeInfo(postId, memberId);
+
+
+        // 5. 상세 응답 DTO로 변환
+        return toDetailResponseDto(post, likeInfo);
     }
 
     private Post findPost(Long postId) {
@@ -194,7 +217,7 @@ public class PostService {
     }
 
 
-    private PostDetailResponseDto toDetailResponseDto(Post post) {
+    private PostDetailResponseDto toDetailResponseDto(Post post, PostLikeResponseDto likeInfo) {
 
         return new PostDetailResponseDto(
                 post.getId(),
@@ -214,7 +237,9 @@ public class PostService {
                 post.getViewCount(),
                 post.getCreatedAt(),
                 post.getUpdatedAt(),
-                post.getClosedAt()
+                post.getClosedAt(),
+                likeInfo.likeCount(),
+                likeInfo.liked()
         );
     }
 
