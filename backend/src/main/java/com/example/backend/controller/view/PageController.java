@@ -1,4 +1,4 @@
-package com.example.backend.controller;
+package com.example.backend.controller.view;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
@@ -11,9 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-// 화면(Thymeleaf) 주소 연결. 데이터는 각 화면 JS가 /api/** 로 가져온다.
-// API가 아직 없는 값은 아래 TEMP_ 임시 데이터로 채운다 — 해당 API가 생기면 화면이 그 API를 쓰도록 바꾸고 임시 데이터는 지운다.
-// (필요한 API 목록: "화면 구현을 위해 필요한 백엔드 기능 정리" 문서)
+
 @Controller
 public class PageController {
 

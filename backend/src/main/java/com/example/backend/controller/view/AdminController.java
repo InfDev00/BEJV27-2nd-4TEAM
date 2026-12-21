@@ -1,4 +1,4 @@
-package com.example.backend.controller;
+package com.example.backend.controller.view;
 
 
 import org.springframework.stereotype.Controller;
