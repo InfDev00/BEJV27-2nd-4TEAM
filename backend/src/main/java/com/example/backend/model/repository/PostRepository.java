@@ -1,5 +1,5 @@
 package com.example.backend.model.repository;
-
+import org.springframework.data.jpa.repository.EntityGraph;
 import com.example.backend.model.entity.Post;
 import com.example.backend.model.entity.Member;
 import org.springframework.data.domain.Page;
@@ -28,6 +28,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
             Member member, Pageable pageable);
 
     // 게시글 검색 및 필터링 (페이징)
+    @EntityGraph(attributePaths = "member")
     @Query("""
         SELECT p FROM Post p
         WHERE p.deletedAt IS NULL
