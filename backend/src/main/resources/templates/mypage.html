@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>마이페이지 - 취향저격</title>
+    <link rel="stylesheet" href="/css/common.css">
+    <script src="/js/common.js"></script>
+</head>
+<body>
+<header th:replace="~{fragments/header :: header(true, true)}"></header>
+
+<div class="mp-layout">
+    <aside th:replace="~{fragments/mypage-nav :: nav('profile')}"></aside>
+
+    <section>
+        <div class="title-row">
+            <h1 id="heading">내 프로필</h1>
+            <div id="headActions"></div>
+        </div>
+        <div id="root"><p class="msg">불러오는 중…</p></div>
+    </section>
+</div>
+
+<script>
+    const root = document.getElementById('root');
+    const headActions = document.getElementById('headActions');
+    let profile;
+
+    const button = (text, cls, onclick) => {
+        const b = el('button', cls, text);
+        b.type = 'button';
+        b.onclick = onclick;
+        return b;
+    };
+
+    function showView() {
+        document.getElementById('heading').textContent = '내 프로필';
+        headActions.replaceChildren(button('프로필 수정', 'btn', showEdit));
+        root.replaceChildren(profileView(profile));
+    }
+
+    // 프로필 수정 상태: 자기소개·관심사(5)·매력(3). 프로필 삭제는 없다.
+    async function showEdit() {
+        document.getElementById('heading').textContent = '프로필 수정';
+        const intro = el('textarea', 'input');
+        intro.maxLength = 500;
+        intro.value = profile.introduction ?? '';
+        const interests = el('div', 'tags');
+        const charms = el('div', 'tags');
+        const error = el('p', 'error');
+        error.role = 'alert';
+
+        const field = (label, node) => {
+            const f = el('div', 'field');
+            f.append(el('span', 'label', label), node);
+            return f;
+        };
+        root.replaceChildren(
+            field('자기소개', intro),
+            field('관심사 (최대 5개)', interests),
+            field('나의 매력 (최대 3개)', charms),
+            error);
+
+        let getInterests, getCharms;
+        try {
+            [getInterests, getCharms] = await Promise.all([
+                tagPicker(interests, 'INTEREST', 5, profile.interests.map(t => t.tagId)),
+                tagPicker(charms, 'CHARM', 3, profile.charms.map(t => t.tagId))
+            ]);
+        } catch (e) {
+            error.textContent = '태그 목록을 불러오지 못했어요. ' + e.message;
+        }
+
+        const save = button('저장', 'btn dark', async () => {
+            save.disabled = true;
+            try {
+                profile = await api('/api/profiles/me', { method: 'PUT', body: {
+                    introduction: intro.value.trim(),
+                    interestTagIds: getInterests?.() ?? profile.interests.map(t => t.tagId),
+                    charmTagIds: getCharms?.() ?? profile.charms.map(t => t.tagId)
+                }});
+                showView();
+            } catch (e) {
+                error.textContent = e.message;
+                save.disabled = false;
+            }
+        });
+        const actions = el('div', 'inline');
+        actions.append(button('취소', 'btn', showView), save);
+        headActions.replaceChildren(actions);
+    }
+
+    async function load() {
+        try {
+            profile = await api('/api/profiles/me');
+            showView();
+        } catch (e) {
+            const m = el('p', 'msg', e.message + ' ');
+            m.append(button('다시 시도', 'btn', load));
+            root.replaceChildren(m);
+        }
+    }
+
+    load();
+</script>
+</body>
+</html>

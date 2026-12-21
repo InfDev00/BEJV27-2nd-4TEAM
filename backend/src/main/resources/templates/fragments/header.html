@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<header th:fragment="header(loggedIn, search)">
+    <a class="logo" href="/">취향저격</a>
+    <nav>
+        <a class="active" href="/">만남</a>
+        <a href="/chat">채팅</a>
+    </nav>
+    <input th:if="${search}" id="search" type="search" placeholder="관심사, 지역, 제목으로 검색">
+    <span th:unless="${search}" class="spacer"></span>
+    <th:block th:if="${loggedIn}">
+        <button class="bell" type="button" title="알림" onclick="alert('알림 기능은 준비 중입니다.')">🔔</button>
+        <a class="btn-gray" href="/mypage">프로필</a>
+    </th:block>
+    <a th:unless="${loggedIn}" class="btn-gray" href="/login">로그인/회원가입</a>
+    <script th:if="${search}">
+        // 메인이 아닌 화면에서 검색하면 메인으로 넘긴다. 메인은 자체 핸들러를 쓴다.
+        if (location.pathname !== '/') {
+            document.getElementById('search').onkeydown = (e) => {
+                if (e.key === 'Enter') location.href = '/?keyword=' + encodeURIComponent(e.target.value.trim());
+            };
+        }
+    </script>
+</header>
+</body>
+</html>

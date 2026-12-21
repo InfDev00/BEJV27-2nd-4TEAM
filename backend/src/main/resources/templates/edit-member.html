@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>회원정보 수정 - 취향저격</title>
+    <link rel="stylesheet" href="/css/common.css">
+    <script src="/js/common.js"></script>
+</head>
+<body>
+<header th:replace="~{fragments/header :: header(true, true)}"></header>
+
+<div class="mp-layout">
+    <aside th:replace="~{fragments/mypage-nav :: nav('edit')}"></aside>
+
+    <section style="max-width: 560px">
+        <div class="title-row"><h1>회원정보 수정</h1></div>
+        <form id="form" novalidate>
+            <div class="field">
+                <label for="nickname">새 닉네임 <span class="muted">(변경할 때만)</span></label>
+                <div class="inline">
+                    <input class="input" id="nickname" placeholder="새 닉네임">
+                    <button class="btn" type="button" id="checkNickname">중복 확인</button>
+                </div>
+                <p class="error" id="nicknameMsg"></p>
+            </div>
+            <div class="grid2">
+                <div class="field">
+                    <label for="password">새 비밀번호 <span class="muted">(변경할 때만)</span></label>
+                    <input class="input" id="password" type="password" autocomplete="new-password">
+                </div>
+                <div class="field">
+                    <label for="password2">새 비밀번호 확인</label>
+                    <input class="input" id="password2" type="password" autocomplete="new-password">
+                </div>
+            </div>
+            <div class="field">
+                <label for="currentPassword">현재 비밀번호 <span class="muted">(필수)</span></label>
+                <input class="input" id="currentPassword" type="password" autocomplete="current-password">
+            </div>
+            <p class="error" id="error" role="alert"></p>
+            <button class="btn dark block" type="submit" id="save">저장</button>
+        </form>
+
+        <hr style="border: 0; border-top: 1px solid #ddd; margin: 40px 0 20px">
+        <a class="link" href="/mypage/user_delete">회원 탈퇴</a>
+    </section>
+</div>
+
+<script>
+    const $ = (id) => document.getElementById(id);
+    let verifiedNickname = null;
+
+    $('checkNickname').onclick = async () => {
+        const v = $('nickname').value.trim();
+        const msg = $('nicknameMsg');
+        msg.className = 'error';
+        if (!v) return msg.textContent = '닉네임을 입력해 주세요.';
+        try {
+            await api(`/api/auth/duple_nickname?nickname=${encodeURIComponent(v)}`);
+            verifiedNickname = v;
+            msg.className = 'error ok';
+            msg.textContent = '사용할 수 있어요.';
+        } catch (e) {
+            verifiedNickname = null;
+            msg.textContent = e.message;
+        }
+    };
+
+    $('form').onsubmit = async (e) => {
+        e.preventDefault();
+        const nickname = $('nickname').value.trim();
+        const password = $('password').value;
+        let err = '';
+        if (!nickname && !password) err = '변경할 닉네임 또는 비밀번호를 입력해 주세요.';
+        else if (nickname && nickname !== verifiedNickname) err = '닉네임 중복 확인을 해 주세요.';
+        else if (password !== $('password2').value) err = '새 비밀번호가 일치하지 않아요.';
+        else if (!$('currentPassword').value) err = '현재 비밀번호를 입력해 주세요.';
+        $('error').textContent = err;
+        if (err) return;
+
+        $('save').disabled = true;
+        try {
+            await api('/api/members/me', { method: 'PATCH', body: {
+                currentPassword: $('currentPassword').value,
+                nickname: nickname || null,
+                password: password || null
+            }});
+            alert('회원정보가 수정되었습니다.');
+            location.replace('/mypage');
+        } catch (ex) {
+            $('error').textContent = ex.message;
+            $('save').disabled = false;
+        }
+    };
+</script>
+</body>
+</html>
