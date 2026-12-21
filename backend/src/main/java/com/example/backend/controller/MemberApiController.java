@@ -29,6 +29,13 @@ public class MemberApiController {
         this.cookieManager = cookieManager;
     }
 
+    @GetMapping("/members/me")
+    public ResponseEntity<ApiResponse<MemberResponseDto>> getMe(@AuthenticationPrincipal Long memberId) {
+        MemberResponseDto member = memberService.getMemberById(memberId);
+        return ResponseEntity.ok()
+                .body(ApiResponse.success("내 정보를 성공적으로 가져왔습니다.", member));
+    }
+
     @PatchMapping("/members/me")
     public ResponseEntity<ApiResponse<Void>> editMember(@RequestBody MemberEditDto dto, @AuthenticationPrincipal Long memberId) {
         TokenResult result = memberService.update(dto, memberId);

@@ -8,7 +8,6 @@ import com.example.backend.service.ChatRoomService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -18,12 +17,10 @@ import java.util.List;
 @RequestMapping("api/chatroom")
 public class ChatRoomController {
     private final ChatRoomService chatRoomService;
-    private final SimpMessagingTemplate messagingTemplate;
 
     @Autowired
-    public ChatRoomController(ChatRoomService chatRoomService, SimpMessagingTemplate messagingTemplate) {
+    public ChatRoomController(ChatRoomService chatRoomService) {
         this.chatRoomService = chatRoomService;
-        this.messagingTemplate = messagingTemplate;
     }
 
 // 허용되지 않은 접근 제한 위해 제거
@@ -37,9 +34,7 @@ public class ChatRoomController {
     @DeleteMapping("/{roomId}/me")
     public ResponseEntity<ApiResponse<Void>> leave(@PathVariable Long roomId,
                                       @AuthenticationPrincipal Long memberId) {
-        ChatMessageResponseDto leaveMessage = chatRoomService.leave(roomId, memberId);
-        messagingTemplate.convertAndSend("/topic/" + roomId, leaveMessage);
-
+        chatRoomService.leave(roomId, memberId);
         return ResponseEntity.ok(ApiResponse.success("채팅방 나가기 성공", null));
     }
 
