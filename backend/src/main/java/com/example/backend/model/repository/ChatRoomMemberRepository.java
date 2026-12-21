@@ -26,4 +26,11 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
     WHERE c.room.roomId = :roomId AND c.leftAt IS NULL
 """)
     List<ChatRoomMember> findActiveByRoomId(Long roomId);
+
+    @Query("""
+                SELECT c FROM ChatRoomMember c
+            JOIN FETCH c.member
+            WHERE c.member.id = :memberId AND c.leftAt IS NULL
+            """)
+    List<ChatRoomMember> findAllByRoomMemberId(Long memberId);
 }

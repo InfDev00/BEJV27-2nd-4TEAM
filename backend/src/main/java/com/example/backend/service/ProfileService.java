@@ -74,7 +74,13 @@ public class ProfileService {
         return profile.getId();
     }
 
-    // 회원 가입용 프로필 생성 함수
+    // 보는 사람 정보 없이 프로필만 필요한 곳용 (예: 주선자의 신청자 프로필 확인)
+    // 다른 팀원 코드가 이미 인자 1개로 호출하고 있어서, 기존 호출이 깨지지 않게 남겨둠
+    public ProfileResponseDto findByMemberId(Long memberId) {
+        return findByMemberId(memberId, null);   // 보는 사람 없음 → 아래 메서드에서 followedByMe = false
+    }                                            // ← 내 메서드를 닫는 괄호 (새로 추가)
+
+    // 회원 가입용 프로필 생성 함수 (develop에서 온 코드, 그대로 유지)
     @Transactional
     public Long createForSignup(Member member, ProfileRequestDto request) {
         validateIntroduction(request.introduction());
@@ -127,7 +133,8 @@ public class ProfileService {
         // 6. 팔로우 정보
         long followerCount = followRepository.countByFollowing_Id(memberId);
         long followingCount = followRepository.countByFollower_Id(memberId);
-        boolean followedByMe = !memberId.equals(viewerId)
+        boolean followedByMe = viewerId !=null
+                && !memberId.equals(viewerId)
                 && followRepository.existsByFollower_IdAndFollowing_Id(viewerId, memberId);
 
         return new ProfileResponseDto(

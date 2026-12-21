@@ -1,5 +1,6 @@
 package com.example.backend.service;
 
+import com.example.backend.model.dto.FollowMemberResponseDto;
 import com.example.backend.model.entity.Follow;
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.repository.FollowRepository;
@@ -10,6 +11,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -48,5 +51,27 @@ public class FollowService {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "팔로우하지 않은 회원입니다."));
         followRepository.delete(follow);
+    }
+
+    // 팔로워 목록
+    public List<FollowMemberResponseDto> findFollowers(Long memberId) {
+        validateMemberExists(memberId);
+        return followRepository.findAllByFollowing_IdOrderByCreatedAtDesc(memberId).stream()
+                .map(follow -> FollowMemberResponseDto.from(follow.getFollower()))
+                .toList();
+    }
+    // 팔로잉 목록
+    public List<FollowMemberResponseDto> findFollowings(Long memberId) {
+        validateMemberExists(memberId);
+        return followRepository.findAllByFollower_IdOrderByCreatedAtDesc(memberId).stream()
+                .map(follow -> FollowMemberResponseDto.from(follow.getFollowing()))
+                .toList();
+    }
+
+    // 회원 확인
+    private void validateMemberExists(Long memberId) {
+        if (!memberRepository.existsById(memberId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 회원입니다.");
+        }
     }
 }

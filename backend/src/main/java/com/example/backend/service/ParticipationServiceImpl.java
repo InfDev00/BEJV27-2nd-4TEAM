@@ -164,6 +164,9 @@ public class ParticipationServiceImpl implements ParticipationService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "주선자 본인은 변경할 수 없습니다.");
         }
 
+        // 마감 1시간 뒤에는 채팅방이 만들어지므로 그때부터는 취소할 수 없다
+        checkDecidable(participation.getPost());
+
         // 거절된 신청을 취소하면 다시 신청할 수 있게 되므로 막는다
         if (participation.getStatus() != ParticipationStatus.APPLIED
                 && participation.getStatus() != ParticipationStatus.ACCEPTED) {
@@ -247,6 +250,13 @@ public class ParticipationServiceImpl implements ParticipationService {
     }
 
     @Override
+    public List<Long> findPostIdsForChatRoom() {
+        return participationRepository.findPostIdsWithoutChatRoom(
+                ParticipationStatus.ACCEPTED, PostStatus.CLOSED,
+                LocalDateTime.now().minusHours(DECISION_HOURS));
+    }
+
+    @Override
     @Transactional
     public void cancelAllByMember(Long memberId) {
         List<Participation> participations = participationRepository.findByMember_IdAndStatusIn(
@@ -254,6 +264,22 @@ public class ParticipationServiceImpl implements ParticipationService {
 
         for (Participation participation : participations) {
             participation.setStatus(ParticipationStatus.CANCELLED);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void rejectAllByPost(Long postId) {
+        LocalDateTime now = LocalDateTime.now();
+
+        for (Participation participation :
+             participationRepository.findByPost_IdAndHostFalseOrderByCreatedAtAsc(postId)) {
+
+            if (participation.getStatus() == ParticipationStatus.APPLIED
+                || participation.getStatus() == ParticipationStatus.ACCEPTED) {
+                participation.setStatus(ParticipationStatus.REJECTED);
+                participation.setDecidedAt(now);
+            }
         }
     }
 
