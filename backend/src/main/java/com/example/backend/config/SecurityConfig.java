@@ -41,7 +41,7 @@ public class SecurityConfig {
 
         http
                 .formLogin(form -> form.disable())
-                .csrf(csrf -> csrf.disable())
+                .csrf(csrf -> csrf.spa())
                 .httpBasic(basic -> basic.disable())
                 .logout(logout -> logout.disable())
                 .authorizeHttpRequests(auth -> auth
