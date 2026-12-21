@@ -120,7 +120,9 @@
 <script src="/js/common.js"></script>
 <script th:inline="javascript">
     const MY_ID = /*[[${myId}]]*/ 0;
-    const ROOMS = /*[[${rooms}]]*/ [];               // { roomId, type, title, partnerId, postId, memberCount, lastContent, lastAt, unread }
+    const ROOMS = /*[[${rooms}]]*/ [];               // { roomId, type, title, postId, memberCount, lastContent, lastAt }
+    // 안 읽은 수는 페이지를 연 뒤 소켓으로 받은 것만 센다 (서버 lastReadMessageId 갱신 API 생기면 서버 값으로)
+    ROOMS.forEach(r => r.unread = 0);
     const INITIAL_ROOM = /*[[${initialRoom}]]*/ null;
     const PAGE_SIZE = 50;                             // 서버 MESSAGE_LIMIT 과 같게
 
@@ -261,7 +263,7 @@
         if (isGroup && r.postId) title.href = `/posts/${r.postId}`;
         const sub = el('div', 'sub', isGroup ? `참여자 ${r.memberCount}명` : '1:1 대화');
         info.append(title, sub);
-        head.append(back, el('div', isGroup ? 'thumb' : 'thumb round'), info, roomMenu(r));
+        head.append(back, el('div', isGroup ? 'thumb' : 'thumb round'), info, roomMenu(r, null));
 
         // 단체 채팅: 게시글 정보로 부가정보 줄 + 상단 고정 공지 (미팅 일시·장소)
         const notice = el('div', 'notice');
@@ -314,6 +316,11 @@
             current.loaded = true;
             current.members = data.members;
             current.memberCount = data.members.length;
+            // 1:1 상대는 멤버 목록에서 구한다 (상대가 나갔으면 없음 → 프로필·신고 메뉴 숨김)
+            if (!isGroup) {
+                const partnerId = data.members.find(m => m.memberId !== MY_ID)?.memberId ?? null;
+                head.querySelector('.menu').replaceWith(roomMenu(r, partnerId));
+            }
             box.replaceChildren(...(chats.length ? buildNodes(chats, null) : [el('p', 'msg', '대화를 시작해 보세요.')]));
             box.scrollTop = box.scrollHeight;
             // 기록을 불러오는 사이 도착한 실시간 메시지
@@ -326,7 +333,7 @@
     }
 
     // ⋯ 메뉴: 단체 — 미팅 정보 · 참여자 목록 · 나가기 / 1:1 — 프로필 보기 · 신고하기 · 나가기
-    function roomMenu(r) {
+    function roomMenu(r, partnerId) {
         const wrap = el('div', 'menu');
         const list = el('div', 'menu-list');
         list.hidden = true;
@@ -339,9 +346,9 @@
         if (r.type === 'GROUP') {
             if (r.postId) list.append(item('미팅 정보 보기', () => location.href = `/posts/${r.postId}`));
             list.append(item('참여자 목록', showMembers));
-        } else if (r.partnerId) {
-            list.append(item('프로필 보기', () => location.href = `/profiles/${r.partnerId}`),
-                        item('신고하기', () => location.href = `/report?targetType=PROFILE&targetId=${r.partnerId}`));
+        } else if (partnerId) {
+            list.append(item('프로필 보기', () => location.href = `/profiles/${partnerId}`),
+                        item('신고하기', () => location.href = `/report?targetType=PROFILE&targetId=${partnerId}`));
         }
         list.append(item('채팅방 나가기', leaveRoom, 'danger'));
         const btn = el('button', 'menu-btn', '⋯');
