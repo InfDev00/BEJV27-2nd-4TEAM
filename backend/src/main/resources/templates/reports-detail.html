@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>신고 상세 - 취향저격</title>
+    <link rel="stylesheet" href="/css/common.css">
+    <style>
+        dl { display: grid; grid-template-columns: 120px 1fr; gap: 14px 12px; margin: 0 0 24px; }
+        dt { color: #888; }
+        dd { margin: 0; white-space: pre-wrap; }
+    </style>
+</head>
+<body>
+<header th:replace="~{fragments/header :: header(true, false)}"></header>
+<main class="narrow">
+    <a class="muted" href="/admin/reports">‹ 신고 목록</a>
+    <div class="title-row" style="margin-top: 12px"><h1 th:text="|신고 #${id}|">신고</h1></div>
+    <div class="box" id="root"><p class="msg">불러오는 중…</p></div>
+    <p class="error" id="error" role="alert"></p>
+    <div class="inline" id="actions" hidden>
+        <button class="btn" type="button" data-status="REJECTED">반려</button>
+        <button class="btn dark" type="button" data-status="RESOLVED">처리 완료</button>
+    </div>
+</main>
+
+<script src="/js/common.js"></script>
+<script th:inline="javascript">
+    const REPORT_ID = /*[[${id}]]*/ 0;
+    const TARGET = { POST: '게시글', COMMENT: '댓글', PROFILE: '프로필', MEETING: '미팅', TALK: '1:1 대화' };
+    const STATUS = { RECEIVED: '접수', RESOLVED: '처리 완료', REJECTED: '반려' };
+    const root = document.getElementById('root');
+    const error = document.getElementById('error');
+
+    // 신고 대상으로 이동할 링크 (화면이 있는 대상만)
+    function targetLink(r) {
+        const href = { POST: `/posts/${r.targetId}`, PROFILE: `/profiles/${r.targetId}` }[r.targetType];
+        const label = `${TARGET[r.targetType] ?? r.targetType} #${r.targetId}`;
+        if (!href) return el('span', null, label);
+        const a = el('a', 'link', label);
+        a.href = href;
+        return a;
+    }
+
+    async function load() {
+        let r;
+        try {
+            r = await api(`/api/admin/reports/${REPORT_ID}`);
+        } catch (e) {
+            root.replaceChildren(el('p', 'msg', e.message));
+            return;
+        }
+        const reported = el('a', 'link', `회원 #${r.reportedMemberId}`);
+        reported.href = `/profiles/${r.reportedMemberId}`;
+        const dl = el('dl');
+        for (const [k, v] of [
+            ['상태', STATUS[r.status] ?? r.status],
+            ['대상', targetLink(r)],
+            ['피신고자', reported],
+            ['신고자', `회원 #${r.reporterId}`],
+            ['사유', r.reason],
+            ['상세 내용', r.detail || '-'],
+            ['접수일', fmtDateTime(r.createdAt)],
+            ['처리일', r.handledAt ? fmtDateTime(r.handledAt) : '-']
+        ]) {
+            const dd = el('dd');
+            dd.append(v);
+            dl.append(el('dt', null, k), dd);
+        }
+        root.replaceChildren(dl);
+        document.getElementById('actions').hidden = r.status !== 'RECEIVED';
+    }
+
+    document.querySelectorAll('#actions button').forEach(b => b.onclick = async () => {
+        if (!confirm(`${b.textContent} 처리할까요?`)) return;
+        error.textContent = '';
+        try {
+            await api(`/api/admin/reports/${REPORT_ID}?status=${b.dataset.status}`, { method: 'PATCH' });
+            await load();
+        } catch (e) {
+            error.textContent = e.message;
+        }
+    });
+
+    load();
+</script>
+</body>
+</html>

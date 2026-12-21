@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>신고 관리 - 취향저격</title>
+    <link rel="stylesheet" href="/css/common.css">
+    <style>
+        tbody tr { cursor: pointer; }
+        tbody tr:hover { background: #f7f7f5; }
+    </style>
+</head>
+<body>
+<header th:replace="~{fragments/header :: header(true, false)}"></header>
+<main class="container">
+    <a class="muted" href="/admin">‹ 관리자 홈</a>
+    <div class="title-row"><h1>신고 관리</h1></div>
+    <table class="list">
+        <thead><tr><th>ID</th><th>대상</th><th>사유</th><th>신고자</th><th>피신고자</th><th>상태</th><th>접수일</th></tr></thead>
+        <tbody id="rows"></tbody>
+    </table>
+    <p class="error" id="error" role="alert"></p>
+    <div class="inline" style="justify-content: center; margin-top: 24px">
+        <button class="btn" id="prev" type="button">이전</button>
+        <span class="muted" id="pageNo" style="align-self: center"></span>
+        <button class="btn" id="next" type="button">다음</button>
+    </div>
+</main>
+
+<script src="/js/common.js"></script>
+<script>
+    const TARGET = { POST: '게시글', COMMENT: '댓글', PROFILE: '프로필', MEETING: '미팅', TALK: '1:1 대화' };
+    const STATUS = { RECEIVED: '접수', RESOLVED: '처리 완료', REJECTED: '반려' };
+    const SIZE = 20;
+    let page = 0;
+
+    async function load() {
+        const error = document.getElementById('error');
+        error.textContent = '';
+        let reports;
+        try {
+            reports = await api(`/api/admin/reports?pageNumber=${page}&pageSize=${SIZE}`);
+        } catch (e) {
+            error.textContent = e.message;
+            return;
+        }
+        const rows = document.getElementById('rows');
+        rows.replaceChildren(...reports.map(r => {
+            const tr = el('tr');
+            tr.onclick = () => location.href = `/admin/reports/${r.reportId}`;
+            tr.append(el('td', null, r.reportId), el('td', null, `${TARGET[r.targetType] ?? r.targetType} #${r.targetId}`),
+                el('td', null, r.reason), el('td', null, r.reporterId), el('td', null, r.reportedMemberId),
+                el('td', null, STATUS[r.status] ?? r.status), el('td', null, fmtDateTime(r.createdAt)));
+            return tr;
+        }));
+        if (!reports.length) {
+            const td = el('td', 'msg', '신고가 없어요.');
+            td.colSpan = 7;
+            const tr = el('tr');
+            tr.append(td);
+            rows.append(tr);
+        }
+        document.getElementById('pageNo').textContent = `${page + 1} 페이지`;
+        document.getElementById('prev').disabled = page === 0;
+        document.getElementById('next').disabled = reports.length < SIZE;
+    }
+
+    document.getElementById('prev').onclick = () => { page--; load(); };
+    document.getElementById('next').onclick = () => { page++; load(); };
+    load();
+</script>
+</body>
+</html>

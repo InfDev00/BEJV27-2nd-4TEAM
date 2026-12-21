@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>게시글 작성 - 취향저격</title>
+    <link rel="stylesheet" href="/css/common.css">
+    <style>
+        .types { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .types label { position: relative; }
+        .types input { position: absolute; opacity: 0; }
+        .types span { display: block; padding: 14px; border: 1px solid #ccc; border-radius: 8px; text-align: center; cursor: pointer; }
+        .types input:checked + span { background: #333; color: #fff; border-color: #333; font-weight: 700; }
+        .types input:disabled + span { cursor: not-allowed; opacity: .6; }
+        .types input:focus-visible + span { outline: 2px solid #333; outline-offset: 2px; }
+        .count { text-align: right; }
+        .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+    </style>
+</head>
+<body>
+<header th:replace="~{fragments/header :: header(true, true)}"></header>
+
+<main class="narrow">
+    <h1 class="page-title" id="heading">만남을 열어 볼까요?</h1>
+    <form id="form" novalidate>
+        <div class="field">
+            <span class="label">유형</span>
+            <div class="types">
+                <label><input type="radio" name="matchType" value="MEETING" checked><span>미팅</span></label>
+                <label><input type="radio" name="matchType" value="BLIND_DATE"><span>소개팅 1:1</span></label>
+            </div>
+            <p class="hint" id="typeHint"></p>
+        </div>
+
+        <div class="field">
+            <label for="title">제목</label>
+            <input class="input" id="title" maxlength="100" placeholder="어떤 만남인지 한 줄로 소개해 주세요">
+        </div>
+
+        <div class="field">
+            <label for="content">소개글</label>
+            <textarea class="input" id="content" maxlength="1000" placeholder="분위기, 진행 방식, 이런 분이면 좋아요 등"></textarea>
+            <p class="hint count"><span id="contentCount">0</span> / 1,000</p>
+        </div>
+
+        <div class="field">
+            <label for="meetingPurpose">모임 목적 <span class="muted">(선택)</span></label>
+            <input class="input" id="meetingPurpose" maxlength="20" placeholder="예: 와인, 전시, 러닝">
+        </div>
+
+        <div class="grid2">
+            <div class="field">
+                <label for="region">지역</label>
+                <select class="input" id="region">
+                    <option value="">선택</option>
+                    <option>서울</option><option>경기</option><option>인천</option><option>강원</option>
+                    <option>충북</option><option>충남</option><option>대전</option><option>세종</option>
+                    <option>전북</option><option>전남</option><option>광주</option><option>경북</option>
+                    <option>경남</option><option>대구</option><option>울산</option><option>부산</option><option>제주</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="meetAt">일시</label>
+                <input class="input" id="meetAt" type="datetime-local">
+            </div>
+        </div>
+
+        <div class="field">
+            <label for="place">장소</label>
+            <input class="input" id="place" maxlength="100" placeholder="예: 강남구 신논현역 인근">
+        </div>
+
+        <div class="grid3">
+            <div class="field">
+                <label for="maleCapacity">남자 모집</label>
+                <input class="input" id="maleCapacity" type="number" min="1" max="127" value="2">
+            </div>
+            <div class="field">
+                <label for="femaleCapacity">여자 모집</label>
+                <input class="input" id="femaleCapacity" type="number" min="1" max="127" value="2">
+            </div>
+            <div class="field">
+                <label for="fee">참가비(원)</label>
+                <input class="input" id="fee" type="number" min="0" step="1000" value="0">
+            </div>
+        </div>
+
+        <p class="error" id="error" role="alert"></p>
+        <button class="btn dark block" id="submit" type="submit">등록하기</button>
+    </form>
+</main>
+
+<script src="/js/common.js"></script>
+<script th:inline="javascript">
+    const POST_ID = /*[[${postId}]]*/ null;
+    const $ = (id) => document.getElementById(id);
+    const matchType = () => document.querySelector('[name=matchType]:checked').value;
+
+    // 지난 날짜 선택 불가
+    const pad = (n) => String(n).padStart(2, '0');
+    const now = new Date();
+    $('meetAt').min = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+    $('content').oninput = () => $('contentCount').textContent = $('content').value.length.toLocaleString();
+
+    // 소개팅은 남녀 각 1명 고정
+    function syncType() {
+        const blind = matchType() === 'BLIND_DATE';
+        for (const id of ['maleCapacity', 'femaleCapacity']) {
+            $(id).disabled = blind;
+            if (blind) $(id).value = 1;
+        }
+        $('typeHint').textContent = blind ? '소개팅은 남녀 각 1명으로 모집해요.' : '';
+    }
+    document.querySelectorAll('[name=matchType]').forEach(r => r.onchange = syncType);
+
+    function check() {
+        if (!$('title').value.trim()) return '제목을 입력해 주세요.';
+        if (!$('content').value.trim()) return '소개글을 입력해 주세요.';
+        if (!$('region').value) return '지역을 선택해 주세요.';
+        if (!$('meetAt').value) return '일시를 선택해 주세요.';
+        if ($('meetAt').value < $('meetAt').min) return '지난 일시는 선택할 수 없어요.';
+        if (!$('place').value.trim()) return '장소를 입력해 주세요.';
+        if (+$('maleCapacity').value < 1 || +$('femaleCapacity').value < 1) return '모집 인원은 성별마다 1명 이상이에요.';
+        if (+$('fee').value < 0) return '참가비는 0원 이상이에요.';
+        return '';
+    }
+
+    $('form').onsubmit = async (e) => {
+        e.preventDefault();
+        const err = check();
+        $('error').textContent = err;
+        if (err) return;
+
+        const body = {
+            title: $('title').value.trim(),
+            content: $('content').value.trim(),
+            meetingPurpose: $('meetingPurpose').value.trim() || null,
+            region: $('region').value,
+            place: $('place').value.trim(),
+            meetAt: $('meetAt').value,
+            maleCapacity: +$('maleCapacity').value,
+            femaleCapacity: +$('femaleCapacity').value,
+            fee: +$('fee').value
+        };
+        $('submit').disabled = true;
+        try {
+            if (POST_ID) {
+                await api(`/api/posts/${POST_ID}`, { method: 'PUT', body });
+                location.replace(`/posts/${POST_ID}`);
+            } else {
+                const id = await api('/api/posts', { method: 'POST', body: { ...body, matchType: matchType() } });
+                location.replace(`/posts/${id}`);
+            }
+        } catch (ex) {
+            $('error').textContent = ex.message;
+            $('submit').disabled = false;
+        }
+    };
+
+    // 수정 모드: 기존 값 채우기. 유형은 바꿀 수 없다(수정 API에 유형 없음).
+    async function loadForEdit() {
+        document.title = '게시글 수정 - 취향저격';
+        $('heading').textContent = '게시글 수정';
+        $('submit').textContent = '수정하기';
+        try {
+            const p = await api(`/api/posts/${POST_ID}`);
+            document.querySelector(`[name=matchType][value=${p.matchType}]`).checked = true;
+            document.querySelectorAll('[name=matchType]').forEach(r => r.disabled = true);
+            for (const k of ['title', 'content', 'region', 'place', 'maleCapacity', 'femaleCapacity', 'fee']) $(k).value = p[k];
+            $('meetingPurpose').value = p.meetingPurpose ?? '';
+            $('meetAt').value = p.meetAt?.slice(0, 16) ?? '';
+            $('content').oninput();
+            syncType();
+        } catch (ex) {
+            $('form').replaceChildren(el('p', 'msg', ex.message));
+        }
+    }
+
+    if (POST_ID) loadForEdit(); else syncType();
+</script>
+</body>
+</html>

@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>신청자 관리 - 취향저격</title>
+    <link rel="stylesheet" href="/css/common.css">
+    <style>
+        .layout { display: grid; grid-template-columns: 1fr 360px; gap: 48px; align-items: start; }
+        @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+        .back { color: #666; font-size: 14px; }
+        .title { display: flex; align-items: baseline; gap: 14px; margin: 12px 0 20px; }
+        .title h1 { margin: 0; font-size: 28px; }
+        .tabs { display: flex; border-bottom: 1px solid #ddd; }
+        .tabs button { padding: 12px 20px; border: 0; border-bottom: 2px solid transparent; background: none; color: #888; cursor: pointer; }
+        .tabs button.active { color: #222; font-weight: 700; border-bottom-color: #333; }
+        .row { display: flex; align-items: center; gap: 16px; padding: 20px 0; border-bottom: 1px solid #eee; }
+        .row .main { flex: 1; min-width: 0; }
+        .row .name { font-weight: 700; font-size: 17px; }
+        .row .appeal { margin: 6px 0; }
+        .row .ops { display: flex; align-items: center; gap: 10px; }
+        .detail { margin: -8px 0 12px 64px; padding: 16px; border-radius: 10px; background: #f5f5f3; }
+        .detail p { margin: 0 0 10px; white-space: pre-wrap; }
+        dl { display: grid; grid-template-columns: 1fr auto; gap: 12px; margin: 0 0 16px; }
+        dt { color: #888; }
+        dd { margin: 0; font-weight: 700; }
+        .status-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+        .status-head h2 { margin: 0; font-size: 18px; }
+        aside { display: grid; gap: 12px; }
+    </style>
+</head>
+<body>
+<header th:replace="~{fragments/header :: header(true, true)}"></header>
+
+<main class="container">
+    <div class="layout">
+        <section>
+            <a class="back" th:href="@{/posts/{id}(id=${postId})}">‹ 게시글로 돌아가기</a>
+            <div class="title"><h1>신청자 관리</h1><span class="muted" id="postTitle"></span></div>
+            <div class="tabs" id="tabs"></div>
+            <div id="list"><p class="msg">불러오는 중…</p></div>
+        </section>
+        <aside id="aside"></aside>
+    </div>
+</main>
+
+<script src="/js/common.js"></script>
+<script th:inline="javascript">
+    const POST_ID = /*[[${postId}]]*/ 0;
+    const STATUS = { APPLIED: '대기', ACCEPTED: '수락', REJECTED: '거절', CANCELLED: '신청 취소' };
+    const TABS = [ ['', '전체'], ['APPLIED', '대기'], ['ACCEPTED', '수락'], ['REJECTED', '거절'], ['CANCELLED', '취소']];
+    let post, all = [], tab = '';
+    const list = document.getElementById('list');
+
+    const button = (text, cls, onclick) => {
+        const b = el('button', cls, text);
+        b.type = 'button';
+        b.onclick = onclick;
+        return b;
+    };
+
+    async function change(p, action) {
+        try {
+            await api(`/api/posts/${POST_ID}/participations/${p.id}/${action}`, { method: 'PUT' });
+            await load();
+        } catch (e) {
+            alert(e.message);   // 정원 초과 등
+        }
+    }
+
+    async function toggleProfile(p, row) {
+        const open = row.nextElementSibling?.classList.contains('detail');
+        if (open) return row.nextElementSibling.remove();
+        const box = el('div', 'detail', '불러오는 중…');
+        row.after(box);
+        try {
+            const pr = await api(`/api/posts/${POST_ID}/participations/${p.id}/profile`);
+            const tags = el('div', 'tags');
+            tags.append(...[...pr.interests, ...pr.charms].map(t => el('span', 'pill', '#' + t.name)));
+            const link = el('a', 'link', '전체 프로필 보기');
+            link.href = `/profiles/${pr.memberId}`;
+            box.replaceChildren(el('p', null, pr.introduction || '자기소개가 없어요.'), tags, link);
+        } catch (e) {
+            box.textContent = e.message;
+        }
+    }
+
+    function row(p) {
+        const r = el('div', 'row');
+        const main = el('div', 'main');
+        const name = el('div');
+        name.append(el('span', 'name', p.nickname), ' ', el('span', 'muted', `· 신청 ${timeAgo(p.createdAt)}`));
+        main.append(name, el('p', 'appeal', p.message ? `“${p.message}”` : '(어필글 없음)'));
+
+        const ops = el('div', 'ops');
+        ops.append(button('프로필', 'link', () => toggleProfile(p, r)));
+        if (p.status === 'APPLIED') {
+            ops.append(button('거절', 'btn', () => change(p, 'reject')), button('수락', 'btn dark', () => change(p, 'accept')));
+        } else {
+            ops.append(el('span', p.status === 'ACCEPTED' ? 'pill dark' : 'pill', STATUS[p.status]));
+            if (p.status !== 'CANCELLED') ops.append(button('대기로 되돌리기', 'link', () => change(p, 'reset')));
+        }
+        r.append(el('div', 'avatar'), main, ops);
+        return r;
+    }
+
+    function render() {
+        const tabs = document.getElementById('tabs');
+        tabs.replaceChildren(...TABS.map(([v, label]) => {
+            const n = v ? all.filter(p => p.status === v).length : all.length;
+            const b = button(`${label} ${n}`, v === tab ? 'active' : '', () => { tab = v; render(); });
+            return b;
+        }));
+        const shown = tab ? all.filter(p => p.status === tab) : all;
+        list.replaceChildren(...(shown.length ? shown.map(row) : [el('p', 'msg', '신청자가 없어요.')]));
+    }
+
+    function renderAside() {
+        const accepted = all.filter(p => p.status === 'ACCEPTED').length;
+        const box = el('div', 'box');
+        const head = el('div', 'status-head');
+        head.append(el('h2', null, '모집 현황'), el('span', 'pill', POST_STATUS[post.status]));
+        const dl = el('dl');
+        for (const [k, v] of [
+            ['정원', `남 ${post.maleCapacity} · 여 ${post.femaleCapacity}`],
+            ['수락', `${accepted} / ${post.maleCapacity + post.femaleCapacity}명`],
+            ['일시', fmtDateTime(post.meetAt)],
+            ['참가비', post.fee ? `${post.fee.toLocaleString()}원` : '무료']
+        ]) dl.append(el('dt', null, k), el('dd', null, v));
+        box.append(head, dl, el('p', 'muted', '성별마다 정원이 차면 해당 성별은 더 수락할 수 없어요.'));
+
+        const aside = document.getElementById('aside');
+        aside.replaceChildren(box);
+        if (post.status === 'RECRUITING') {
+            aside.append(button(`${MATCH_TYPE[post.matchType]} 취소`, 'btn block', async () => {
+                if (!confirm('모집을 취소할까요?')) return;
+                try {
+                    await api(`/api/posts/${POST_ID}/cancel`, { method: 'PATCH' });
+                    await load();
+                } catch (e) { alert(e.message); }
+            }));
+        }
+    }
+
+    async function load() {
+        try {
+            [post, all] = await Promise.all([
+                api(`/api/posts/${POST_ID}`),
+                api(`/api/posts/${POST_ID}/participations`)
+            ]);
+        } catch (e) {
+            list.replaceChildren(el('p', 'msg', e.message));   // 주선자 아님(403) 등
+            return;
+        }
+        all = all.filter(p => p.memberId !== post.memberId);   // 주선자 본인 행 제외
+        document.getElementById('postTitle').textContent = post.title;
+        render();
+        renderAside();
+    }
+
+    load();
+</script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>프로필 - 취향저격</title>
+    <link rel="stylesheet" href="/css/common.css">
+    <style>
+        .follow-row { display: flex; align-items: center; gap: 16px; }
+    </style>
+</head>
+<body>
+<header th:replace="~{fragments/header :: header(true, true)}"></header>
+
+<main class="container" style="max-width: 960px">
+    <div class="title-row">
+        <h1>프로필</h1>
+        <button class="link" type="button" id="report">신고</button>
+    </div>
+    <div id="root"><p class="msg">불러오는 중…</p></div>
+</main>
+
+<script src="/js/common.js"></script>
+<script th:inline="javascript">
+    const MEMBER_ID = /*[[${memberId}]]*/ 0;
+    const root = document.getElementById('root');
+
+    document.getElementById('report').onclick = () => location.href = `/report?targetType=PROFILE&targetId=${MEMBER_ID}`;
+
+    async function load() {
+        let p;
+        try {
+            p = await api(`/api/profiles/${MEMBER_ID}`);
+        } catch (e) {
+            root.replaceChildren(el('p', 'msg', e.message));   // 탈퇴·미등록 회원
+            return;
+        }
+        document.title = `${p.nickname} - 취향저격`;
+
+        const followBtn = el('button', p.followedByMe ? 'btn' : 'btn dark', p.followedByMe ? '언팔로우' : '팔로우');
+        followBtn.type = 'button';
+        followBtn.onclick = async () => {
+            followBtn.disabled = true;
+            try {
+                await api(`/api/follows/${MEMBER_ID}`, { method: p.followedByMe ? 'DELETE' : 'POST' });
+                await load();
+            } catch (e) {
+                alert(e.message);
+                followBtn.disabled = false;
+            }
+        };
+        root.replaceChildren(profileView(p, followBtn));
+    }
+
+    load();
+</script>
+</body>
+</html>
