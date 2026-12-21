@@ -5,6 +5,7 @@ import com.example.backend.exception.DuplicateMemberException;
 import com.example.backend.model.dto.member.MemberEditDto;
 import com.example.backend.model.dto.member.MemberResponseDto;
 import com.example.backend.model.entity.Member;
+import com.example.backend.model.enums.MemberStatus;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.security.TokenManager;
 import com.example.backend.security.TokenResult;
@@ -39,6 +40,14 @@ public class MemberService {
         this.tokenManager = tokenManager;
     }
 
+    public MemberResponseDto getMemberById(Long memberId) {
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회원이 존재하지 않습니다."));
+        if (member.getStatus() != MemberStatus.ACTIVE)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "이미 탈퇴한 회원입니다.");
+        return MemberResponseDto.from(member);
+    }
+
     public List<MemberResponseDto> getMembers(int pageNumber, int pageSize) {
 
         if (pageNumber < 0) {
@@ -64,6 +73,9 @@ public class MemberService {
         String password = null;
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회원이 존재하지 않습니다."));
+
+        if (member.getStatus() != MemberStatus.ACTIVE)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "이미 탈퇴한 회원입니다.");
 
         if (!StringUtils.hasText(dto.getCurrentPassword()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "현재 비밀번호를 입력해주세요.");
@@ -92,6 +104,9 @@ public class MemberService {
     public void delete(String password, Long memberId, String accessToken) {
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회원이 존재하지 않습니다."));
+
+        if (member.getStatus() != MemberStatus.ACTIVE)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "이미 탈퇴한 회원입니다.");
 
         if (!passwordEncoder.matches(password, member.getPassword())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "입력하신 비밀번호가 일치하지 않습니다.");
