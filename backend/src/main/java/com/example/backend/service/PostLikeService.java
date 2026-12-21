@@ -94,24 +94,50 @@ public class PostLikeService {
     }
 
     // 개별 게시글 좋아요 정보 조회
+//    public PostLikeResponseDto getLikeInfo(Long postId, Long memberId) {
+//
+//        // 1. 삭제되지 않은 게시글인지 확인
+//        postRepository.findByIdAndDeletedAtIsNull(postId)
+//                .orElseThrow(PostLikeService::postNotFound);
+//
+//
+//        // 2. 좋아요 등록 여부 확인
+//        // 비회원은 false
+//        boolean liked = memberId != null
+//                && postLikeRepository
+//                .existsByPost_IdAndMember_Id(postId, memberId);
+//
+//        // 3. 전체 좋아요 개수 조회
+//        long likeCount = postLikeRepository.countByPost_Id(postId);
+//
+//        return new PostLikeResponseDto(postId, likeCount, liked);
+//    }
+
+
     public PostLikeResponseDto getLikeInfo(Long postId, Long memberId) {
 
         // 1. 삭제되지 않은 게시글인지 확인
-        postRepository.findByIdAndDeletedAtIsNull(postId)
+        Post post = postRepository.findByIdAndDeletedAtIsNull(postId)
                 .orElseThrow(PostLikeService::postNotFound);
 
 
-        // 2. 좋아요 등록 여부 확인
-        // 비회원은 false
-        boolean liked = memberId != null
-                && postLikeRepository
-                .existsByPost_IdAndMember_Id(postId, memberId);
+        return getLikeInfoForExistingPost(post, memberId);
+    }
 
-        // 3. 전체 좋아요 개수 조회
+    PostLikeResponseDto getLikeInfoForExistingPost(Post post, Long memberId){
+
+        Long postId = post.getId();
+
+        boolean liked = memberId != null && postLikeRepository.existsByPost_IdAndMember_Id(postId, memberId);
+
         long likeCount = postLikeRepository.countByPost_Id(postId);
 
         return new PostLikeResponseDto(postId, likeCount, liked);
+
     }
+
+
+
 
     //게시글 목록의 좋아요 정보 일괄 조회
     public Map<Long, PostLikeResponseDto> getLikeInfoForPosts(Collection<Long> postIds, Long memberId) {

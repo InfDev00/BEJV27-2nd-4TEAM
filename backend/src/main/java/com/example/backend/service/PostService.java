@@ -4,8 +4,11 @@ import com.example.backend.model.dto.post.*;
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.entity.Post;
 import com.example.backend.model.enums.MatchType;
+import com.example.backend.model.enums.ParticipationStatus;
+import com.example.backend.model.enums.PostStatus;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.PostRepository;
+import com.example.backend.model.repository.ParticipationRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -13,6 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+
 import java.util.Map;
 
 @Service
@@ -22,14 +26,19 @@ public class PostService {
     private final PostRepository postRepository;
     private final MemberRepository memberRepository;
     private final PostLikeService postLikeService;
+    private final ParticipationRepository participationRepository;
+    private final ParticipationService participationService;
 
 
     @Autowired
     public PostService(PostRepository postRepository, MemberRepository memberRepository,
-                       PostLikeService postLikeService) {
+                       PostLikeService postLikeService, ParticipationRepository participationRepository,
+                       ParticipationService participationService) {
         this.postRepository = postRepository;
         this.memberRepository = memberRepository;
         this.postLikeService = postLikeService;
+        this.participationRepository = participationRepository;
+        this.participationService = participationService;
     }
 
 
@@ -120,8 +129,37 @@ public class PostService {
         }
     }
 
+    private void validateAcceptedCapacity(Post post, byte maleCapacity, byte femaleCapacity) {
+
+        long maleAccepted = participationRepository.countByPost_IdAndHostFalseAndStatusAndMember_Gender(
+                post.getId(), ParticipationStatus.ACCEPTED, "MALE");
+
+        long femaleAccepted = participationRepository.countByPost_IdAndHostFalseAndStatusAndMember_Gender(
+                post.getId(), ParticipationStatus.ACCEPTED, "FEMALE");
+
+        // 소개팅은 작성자도 모집인원에 포함한다.
+        if (post.getMatchType() == MatchType.BLIND_DATE) {
+            String gender = post.getMember().getGender();
+
+            if ("MALE".equals(gender)) {
+                maleAccepted++;
+            } else if ("FEMALE".equals(gender)) {
+                femaleAccepted++;
+            }
+        }
+
+        // 수락한 인원보다 적은 정원으로 수정 불가
+        if (maleCapacity < maleAccepted || femaleCapacity < femaleAccepted) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "이미 수락한 인원보다 모집 정원을 줄일 수 없습니다."
+            );
+        }
+    }
+
+
     // 게시글 조회 메서드
-    public Page<PostListResponseDto> getPosts(PostSearchRequestDto request, Pageable pageable, Long memberId){
+    public Page<PostListResponseDto> getPosts(PostSearchRequestDto request, Pageable pageable, Long memberId) {
 
         String region = normalizeSearchText(request.region());
         String keyword = normalizeSearchText(request.keyword());
@@ -150,8 +188,8 @@ public class PostService {
     }
 
     // 검색어를 처리하기 위한 메서드.
-    private String normalizeSearchText(String value){
-        if (value == null || value.isBlank()){
+    private String normalizeSearchText(String value) {
+        if (value == null || value.isBlank()) {
             return null;
         }
 
@@ -200,7 +238,7 @@ public class PostService {
         Post post = findPost(postId);
 
         // 4. 좋아요 정보 조회
-        PostLikeResponseDto likeInfo = postLikeService.getLikeInfo(postId, memberId);
+        PostLikeResponseDto likeInfo = postLikeService.getLikeInfoForExistingPost(post, memberId);
 
 
         // 5. 상세 응답 DTO로 변환
@@ -213,6 +251,14 @@ public class PostService {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "게시글이 존재하지 않습니다."
+                ));
+    }
+
+    // 게시글 조회 및 잠금
+    private Post findPostForUpdate(Long postId) {
+        return postRepository.findByIdForUpdate(postId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "게시글이 존재하지 않습니다."
                 ));
     }
 
@@ -245,10 +291,10 @@ public class PostService {
 
     //게시글 수정 메서드
     @Transactional
-    public void updatePost(Long postId, Long memberId, PostUpdateRequestDto request){
+    public void updatePost(Long postId, Long memberId, PostUpdateRequestDto request) {
 
         // 1. 기존 게시글 조회
-        Post post = findPost(postId);
+        Post post = findPostForUpdate(postId);
 
         // 2. 작성자 권한 확인
         validateAuthor(post, memberId);
@@ -260,6 +306,9 @@ public class PostService {
         validateMatchCapacity(
                 post.getMatchType(), maleCapacity, femaleCapacity
         );
+        if (post.getMaleCapacity() != maleCapacity || post.getFemaleCapacity() != femaleCapacity) {
+            validateAcceptedCapacity(post, maleCapacity, femaleCapacity);
+        }
 
         // 4. 참가비 미입력 시 0원
         int fee = request.fee() == null ? 0 : request.fee();
@@ -304,7 +353,7 @@ public class PostService {
     public void closePost(Long postId, Long memberId) {
 
         // 1. 기존 게시글 조회
-        Post post = findPost(postId);
+        Post post = findPostForUpdate(postId);
 
         // 2. 작성자 권한 확인
         validateAuthor(post, memberId);
@@ -320,36 +369,68 @@ public class PostService {
         }
     }
 
+    @Transactional
+    public void reopenPost(Long postId, Long memberId){
+
+        // 1. 게시글 조회 및 잠금
+        Post post = findPostForUpdate(postId);
+
+        // 2. 작성자 권한 확인
+        validateAuthor(post, memberId);
+
+        // 3. 모집 재개 처리
+        try{
+            post.reopenPost();
+        } catch (IllegalStateException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, e.getMessage()
+            );
+        }
+    }
+
     // 게시글 모집 취소 메서드
     @Transactional
     public void cancelPost(Long postId, Long memberId) {
 
         // 1. 기존 게시글 조회
-        Post post = findPost(postId);
+        Post post = findPostForUpdate(postId);
 
         // 2. 작성자 권한 확인
         validateAuthor(post, memberId);
 
         // 3. 모집 취소
+        cancelRecruitment(post);
+    }
+
+    // 모집 취소 및 참여자 일괄 거절
+    private void cancelRecruitment(Post post){
         try {
             post.cancelPost();
-        }catch (IllegalStateException e){
+        } catch (IllegalStateException e){
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     e.getMessage()
             );
         }
+        participationService.rejectAllByPost(post.getId());
     }
+
+
 
     // 게시글 논리 삭제 메서드
     @Transactional
     public void deletePost(Long postId, Long memberId) {
 
         // 1. 기존 게시글 조회
-        Post post = findPost(postId);
+        Post post = findPostForUpdate(postId);
 
         // 2. 작성자 권한 확인
         validateAuthor(post, memberId);
+
+        // 아직 모집이 취소되지 않았다면 모집 취소 처리
+        if (post.getStatus() != PostStatus.CANCELLED) {
+            cancelRecruitment(post);
+        }
 
         // 3. 게시글 논리 삭제
         post.deletePost();
