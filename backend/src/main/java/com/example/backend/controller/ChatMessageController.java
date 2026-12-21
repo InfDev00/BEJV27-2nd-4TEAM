@@ -30,17 +30,6 @@ public class ChatMessageController {
                                        Principal principal) {
         return chatRoomService.send(roomId, Long.valueOf(principal.getName()), request.content());
     }
-
-    // 테스트를 위한 임시 템플릿 — 실제 채팅 화면이 만들어지면 삭제
-    // (templates/chat-test.html, SecurityConfig 의 "/chat-test/*" permitAll 도 같이 삭제)
-    @GetMapping("/chat-test/{roomId}")
-    public String chatTest(@PathVariable Long roomId,
-                           @AuthenticationPrincipal Long memberId,   // 비로그인이면 null
-                           Model model) {
-        model.addAttribute("roomId", roomId);
-        model.addAttribute("memberId", memberId);
-        return "chat-test";
-    }
 }
 /*
 1. 연결 검사

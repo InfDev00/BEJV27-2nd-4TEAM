@@ -26,12 +26,13 @@ public class ChatRoomController {
         this.messagingTemplate = messagingTemplate;
     }
 
-    @PostMapping("/posts/{postId}")
-    public ResponseEntity<ApiResponse<ChatRoomDto>> createChatRoom(@PathVariable Long postId) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("채팅방 생성 성공",
-                        chatRoomService.create(postId, ChatRoomType.GROUP)));
-    }
+// 허용되지 않은 접근 제한 위해 제거
+//    @PostMapping("/posts/{postId}")
+//    public ResponseEntity<ApiResponse<ChatRoomDto>> createChatRoom(@PathVariable Long postId) {
+//        return ResponseEntity.status(HttpStatus.CREATED)
+//                .body(ApiResponse.success("채팅방 생성 성공",
+//                        chatRoomService.create(postId, ChatRoomType.GROUP)));
+//    }
 
     @DeleteMapping("/{roomId}/me")
     public ResponseEntity<ApiResponse<Void>> leave(@PathVariable Long roomId,

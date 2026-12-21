@@ -50,8 +50,6 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/posts/*/comment", "/api/tags", "/api/posts/*", "/api/posts/*/likes", "/api/posts").permitAll()
                         .requestMatchers(HttpMethod.GET, "/posts/*").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/profiles").permitAll()
-                        // 테스트를 위한 임시 채팅 페이지 — ChatMessageController.chatTest() 삭제 시 같이 삭제
-                        .requestMatchers(HttpMethod.GET, "/chat-test/*").permitAll()
                         .anyRequest().authenticated())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex
