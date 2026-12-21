@@ -10,9 +10,12 @@ import com.example.backend.model.enums.ParticipationStatus;
 import com.example.backend.model.enums.PostStatus;
 import com.example.backend.model.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
@@ -29,18 +32,24 @@ public class ChatRoomService {
     private final ChatMessageRepository chatMessageRepository;
     private final PostRepository postRepository;
     private final ParticipationRepository participationRepository;
+    private final ApplicationEventPublisher eventPublisher;
+    private final SimpMessagingTemplate messagingTemplate;
 
     @Autowired
     public ChatRoomService(ChatRoomRepository chatRoomRepository,
                            ChatRoomMemberRepository chatRoomMemberRepository,
                            ChatMessageRepository chatMessageRepository,
                            PostRepository postRepository,
-                           ParticipationRepository participationRepository) {
+                           ParticipationRepository participationRepository,
+                           ApplicationEventPublisher eventPublisher,
+                           SimpMessagingTemplate messagingTemplate) {
         this.chatRoomRepository = chatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
         this.chatMessageRepository = chatMessageRepository;
         this.postRepository = postRepository;
         this.participationRepository = participationRepository;
+        this.eventPublisher = eventPublisher;
+        this.messagingTemplate = messagingTemplate;
     }
 
     @Transactional
@@ -89,7 +98,7 @@ public class ChatRoomService {
     }
 
     @Transactional
-    public ChatMessageResponseDto leave(Long roomId, Long memberId) {
+    public void leave(Long roomId, Long memberId) {
         ChatRoomMember member = chatRoomMemberRepository
                 .findActiveByRoomIdAndMemberId(roomId, memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 id의 활성화된 사용자가 없습니다."));
@@ -103,7 +112,7 @@ public class ChatRoomService {
                 .content(member.getMember().getNickname() + "님이 나갔습니다.")
                 .build());
 
-        return ChatMessageResponseDto.from(leaveMessage);
+        eventPublisher.publishEvent(ChatMessageResponseDto.from(leaveMessage));
     }
 
     @Transactional
@@ -135,6 +144,26 @@ public class ChatRoomService {
         List<ChatMessageResponseDto> chats = loadPage(roomId, Long.MAX_VALUE);
 
         return new ChatRoomDto(room.getRoomId(), room.getRoomType(), members, chats);
+    }
+
+
+    @Transactional
+    public void leaveAllByMemberId(Long memberId) {
+        List<ChatRoomMember> members = chatRoomMemberRepository.findAllByRoomMemberId(memberId);
+
+        LocalDateTime now = LocalDateTime.now();
+        members.stream()
+                .map(member -> {
+                    member.setLeftAt(now);
+                    return chatMessageRepository.save(ChatMessage.builder()
+                            .room(member.getRoom())
+                            .sender(member.getMember())
+                            .messageType(ChatMessageType.SYSTEM)
+                            .content(member.getMember().getNickname() + "님이 나갔습니다.")
+                            .build());
+                })
+                .map(ChatMessageResponseDto::from)
+                .forEach(eventPublisher::publishEvent);
     }
 
     @Transactional(readOnly = true)

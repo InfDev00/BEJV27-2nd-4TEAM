@@ -3,8 +3,10 @@ package com.example.backend.model.repository;
 import com.example.backend.model.entity.Participation;
 import com.example.backend.model.enums.ParticipationStatus;
 import com.example.backend.model.enums.PostStatus;
+import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -33,4 +35,18 @@ public interface ParticipationRepository extends JpaRepository<Participation, Lo
 
     // 이 회원의 신청 중 해당 상태인 것들 (회원 탈퇴 시 취소용)
     List<Participation> findByMember_IdAndStatusIn(Long memberId, List<ParticipationStatus> statuses);
+
+    // 수락 결과가 확정됐는데 아직 채팅방이 없는 게시글 번호 (수락된 사람이 없으면 빠진다)
+    @Query("""
+            SELECT DISTINCT p.post.id FROM Participation p
+            WHERE p.host = false
+            AND p.status = :status
+            AND p.post.status = :postStatus
+            AND p.post.closedAt <= :closedAt
+            AND p.post.deletedAt IS NULL 
+            AND NOT EXISTS (SELECT 1 FROM ChatRoom c where c.post = p.post)
+            """)
+    List<Long> findPostIdsWithoutChatRoom(@Param("status") ParticipationStatus status,
+                                          @Param("postStatus") PostStatus postStatus,
+                                          @Param("closedAt") LocalDateTime closedAt);
 }

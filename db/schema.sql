@@ -300,10 +300,11 @@ CREATE TABLE payments (
                           payment_type      VARCHAR(20)  NOT NULL,
                           subscription_id   BIGINT       NULL,
                           participation_id  BIGINT       NULL,
+                          plan_id           BIGINT       DEFAULT NULL,
                           order_no          VARCHAR(50)  NOT NULL,
-                          pg_tid            VARCHAR(100) NULL,
+                          pg_tid            VARCHAR(200) NULL,
                           amount            INT          NOT NULL,
-                          method            VARCHAR(20)  NOT NULL,
+                          method            VARCHAR(20)  NULL,
                           status            VARCHAR(20)  NOT NULL DEFAULT 'READY',
                           paid_at           DATETIME     NULL,
                           refunded_at       DATETIME     NULL,
@@ -316,6 +317,7 @@ CREATE TABLE payments (
                           CONSTRAINT fk_payment_member        FOREIGN KEY (member_id)        REFERENCES members (member_id),
                           CONSTRAINT fk_payment_subscription  FOREIGN KEY (subscription_id)  REFERENCES subscriptions (subscription_id),
                           CONSTRAINT fk_payment_participation FOREIGN KEY (participation_id) REFERENCES participations (participation_id),
+                          CONSTRAINT fk_payment_plan FOREIGN KEY (plan_id) REFERENCES subscription_plans (plan_id),
                           CONSTRAINT chk_payment_amount CHECK (amount >= 0)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '결제';
 
@@ -328,6 +330,7 @@ CREATE TABLE chat_rooms (
                             post_id     BIGINT      NULL,
                             created_at  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
                             PRIMARY KEY (room_id),
+                            UNIQUE KEY uk_chat_room_post (post_id),
                             CONSTRAINT fk_chat_room_post FOREIGN KEY (post_id) REFERENCES posts (post_id) ON DELETE SET NULL
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '채팅 방';
 

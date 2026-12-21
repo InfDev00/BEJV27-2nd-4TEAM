@@ -80,6 +80,8 @@ public class Post {
     @Column(nullable = true, name = "deleted_at")
     private LocalDateTime deletedAt;
 
+    private static final int REOPEN_LIMIT_HOURS = 1;
+
     @Builder
     public Post(Member member, MatchType matchType, String title, String content, String meetingPurpose, String region,
                 String place, LocalDateTime meetAt, byte maleCapacity, byte femaleCapacity, int fee) {
@@ -168,6 +170,11 @@ public class Post {
 
         if (this.status != PostStatus.CLOSED) {
             throw new IllegalStateException("모집 마감된 게시글만 재개할 수 있습니다.");
+        }
+
+        if (this.closedAt == null || !LocalDateTime.now().isBefore(
+                this.closedAt.plusHours(REOPEN_LIMIT_HOURS))) {
+            throw new IllegalStateException("모집 마감 후 1시간이 지나 모집을 재개할 수 없습니다.");
         }
 
         this.status = PostStatus.RECRUITING;
