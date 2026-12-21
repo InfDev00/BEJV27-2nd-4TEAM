@@ -31,6 +31,9 @@ public interface ParticipationService {
     // 회원 탈퇴 시 대기 / 수락 중인 신청을 모두 취소한다
     void cancelAllByMember(Long memberId);
 
+    // 게시글 모집 취소 시 대기 / 수락 참여자를 전부 거절로 바꾼다
+    void rejectAllByPost(Long postId);
+
     // 신청자 프로필 보기 (REQ-PST-010)
     ProfileResponseDto findApplicantProfile(Long postId, Long participationId, Long memberId);
 }
