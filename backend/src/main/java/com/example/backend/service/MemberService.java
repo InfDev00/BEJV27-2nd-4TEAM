@@ -3,10 +3,15 @@ package com.example.backend.service;
 
 import com.example.backend.exception.DuplicateMemberException;
 import com.example.backend.model.dto.member.MemberEditDto;
+import com.example.backend.model.dto.member.MemberResponseDto;
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.security.TokenManager;
 import com.example.backend.security.TokenResult;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -14,9 +19,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
+
 @Service
 @Transactional(readOnly = true)
 public class MemberService {
+
+    private static final int MAX_PAGE_SIZE = 100;
 
     private final ParticipationService participationService;
     private final MemberRepository memberRepository;
@@ -28,6 +37,25 @@ public class MemberService {
         this.memberRepository = memberRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenManager = tokenManager;
+    }
+
+    public List<MemberResponseDto> getMembers(int pageNumber, int pageSize) {
+
+        if (pageNumber < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "페이지 번호는 0보다 커야합니다.");
+        }
+
+        if (pageSize <= 0 || pageSize > MAX_PAGE_SIZE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "페이지 사이즈 크기의 범위는 1~100 사이여야 합니다.");
+        }
+
+        PageRequest pageRequest = PageRequest.of(pageNumber, pageSize, Sort.by("name").ascending().and(Sort.by("id").ascending()));
+        Slice<Member> page = memberRepository.findAllMembers(pageRequest);
+        List<Member> members = page.getContent();
+
+        return members.stream()
+                .map(member -> MemberResponseDto.from(member))
+                .toList();
     }
 
     @Transactional

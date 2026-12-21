@@ -3,9 +3,11 @@ package com.example.backend.controller;
 
 import com.example.backend.model.dto.member.MemberLoginDto;
 import com.example.backend.model.dto.member.MemberSignupDto;
+import com.example.backend.model.dto.profile.ProfileRequestDto;
 import com.example.backend.security.*;
 import com.example.backend.model.dto.*;
 import com.example.backend.service.AuthService;
+import com.example.backend.service.ProfileService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
