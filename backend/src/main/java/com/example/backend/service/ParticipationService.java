@@ -28,6 +28,9 @@ public interface ParticipationService {
     // 마감 후 1시간이 지나도 대기 중인 신청을 자동으로 거절
     void rejectExpired();
 
+    // 수락 결과가 확정돼서 채팅방을 만들어야 하는 게시글 번호 목록
+    List<Long> findPostIdsForChatRoom();
+
     // 회원 탈퇴 시 대기 / 수락 중인 신청을 모두 취소한다
     void cancelAllByMember(Long memberId);
 
