@@ -61,10 +61,11 @@ public class PostController {
                     size = DEFAULT_PAGE_SIZE,
                     sort = {"createdAt", "id"},
                     direction = Sort.Direction.DESC
-            ) Pageable pageable
+            ) Pageable pageable,
+            @AuthenticationPrincipal Long memberId
     ) {
         Page<PostListResponseDto> posts =
-                postService.getPosts(request, normalizePageable(pageable));
+                postService.getPosts(request, normalizePageable(pageable), memberId);
 
         Map<String, Object> data = Map.of(
                 "content", posts.getContent(),
@@ -80,9 +81,10 @@ public class PostController {
     // 3. 게시글 상세 조회
     @GetMapping("/{postId}")
     public ResponseEntity<ApiResponse<PostDetailResponseDto>> getPost(
-            @PathVariable("postId") Long postId
+            @PathVariable("postId") Long postId,
+            @AuthenticationPrincipal Long memberId
     ) {
-        PostDetailResponseDto post = postService.getPost(postId);
+        PostDetailResponseDto post = postService.getPost(postId, memberId);
 
         return ResponseEntity.ok(ApiResponse.success("게시글 상세 조회 성공", post));
     }
