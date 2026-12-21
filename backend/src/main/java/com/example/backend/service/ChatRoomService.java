@@ -2,10 +2,8 @@ package com.example.backend.service;
 
 import com.example.backend.model.dto.chat.ChatMessageResponseDto;
 import com.example.backend.model.dto.chat.ChatRoomDto;
-import com.example.backend.model.entity.ChatMessage;
-import com.example.backend.model.entity.ChatRoom;
-import com.example.backend.model.entity.ChatRoomMember;
-import com.example.backend.model.entity.Post;
+import com.example.backend.model.dto.chat.ChatRoomSummaryDto;
+import com.example.backend.model.entity.*;
 import com.example.backend.model.enums.ChatMessageType;
 import com.example.backend.model.enums.ChatRoomType;
 import com.example.backend.model.enums.ParticipationStatus;
@@ -20,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class ChatRoomService {
@@ -128,7 +127,7 @@ public class ChatRoomService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 멤버 아닙니다."))
                 .getRoom();
 
-        List<ChatRoomDto.MemberDto> members = chatRoomMemberRepository.findActiveByRoomId(roomId)
+        List<ChatRoomDto.MemberDto> members = chatRoomMemberRepository.findAllActiveByRoomId(roomId)
                 .stream()
                 .map(ChatRoomDto.MemberDto::from).toList();
 
@@ -143,6 +142,30 @@ public class ChatRoomService {
         chatRoomMemberRepository.findActiveByRoomIdAndMemberId(roomId, memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 멤버 아닙니다."));
         return loadPage(roomId, before);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ChatRoomSummaryDto> findAllSummaryByMemberId(Long memberId) {
+        return chatRoomRepository.findAllByMemberId(memberId)
+                .stream().map(room -> {
+                    ChatMessage lastMessage = chatMessageRepository
+                            .findLastByRoomId(room.getRoomId())
+                            .orElse(null);
+                    return switch (room.getRoomType()) {
+                        // 미팅방인 경우
+                        case GROUP -> ChatRoomSummaryDto.fromGroup(room,
+                                chatRoomMemberRepository.countAllActiveByRoomId(room.getRoomId()),
+                                lastMessage);
+                        // 소개팅인 경우
+                        case DIRECT -> {
+                            Member partner = chatRoomMemberRepository.findAllActiveByRoomId(room.getRoomId())
+                                    .stream().map(ChatRoomMember::getMember)
+                                    .filter(m -> !Objects.equals(m.getId(), memberId))
+                                    .findFirst().orElse(null);
+                            yield ChatRoomSummaryDto.fromDirect(room, partner, lastMessage);
+                        }
+                    };
+                }).toList();
     }
 
     private List<ChatMessageResponseDto> loadPage(Long roomId, Long before) {
