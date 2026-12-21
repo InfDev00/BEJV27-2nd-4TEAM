@@ -1,0 +1,34 @@
+package com.example.backend.service;
+
+import com.example.backend.model.dto.SubscriptionResponseDto;
+import com.example.backend.model.enums.PlanType;
+import com.example.backend.model.enums.SubscriptionStatus;
+import com.example.backend.model.repository.SubscriptionRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class SubscriptionService {
+
+    private final SubscriptionRepository subscriptionRepository;
+
+    public boolean hasActiveSubscription(Long memberId, PlanType planType) {
+        return subscriptionRepository.existsByMember_IdAndPlan_PlanTypeAndStatusAndEndAtAfter(
+                memberId, planType, SubscriptionStatus.ACTIVE, LocalDateTime.now());
+    }
+
+    // 이용중인 구독 목록 조회
+    public List<SubscriptionResponseDto> findMyActiveSubscriptions(Long memberId) {
+        return subscriptionRepository.findAllByMember_IdAndStatusAndEndAtAfterOrderByEndAtAsc(
+                        memberId, SubscriptionStatus.ACTIVE, LocalDateTime.now())
+                .stream()
+                .map(SubscriptionResponseDto::from)
+                .toList();
+    }
+}
