@@ -1,5 +1,7 @@
 package com.example.backend.controller;
 
+import com.example.backend.model.dto.SubscriptionResponseDto;
+import com.example.backend.model.dto.payment.PaymentConfirmRequestDto;
 import com.example.backend.model.dto.payment.PaymentOrderResponseDto;
 import com.example.backend.model.dto.payment.SubscriptionOrderRequestDto;
 import com.example.backend.security.ApiResponse;
@@ -32,5 +34,14 @@ public class PaymentController {
 
 
 
+    }
+
+    // 결제 승인 + 구독 등록
+    @PostMapping("/confirm")
+    public ApiResponse<SubscriptionResponseDto> confirm(
+            @AuthenticationPrincipal Long memberId,
+            @RequestBody PaymentConfirmRequestDto request
+            ) {
+        return ApiResponse.success("결제 완료", paymentService.confirmSubscription(memberId, request));
     }
 }

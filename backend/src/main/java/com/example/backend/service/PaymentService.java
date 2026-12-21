@@ -1,18 +1,25 @@
 package com.example.backend.service;
 
+import com.example.backend.client.TossPaymentsClient;
+import com.example.backend.model.dto.SubscriptionResponseDto;
+import com.example.backend.model.dto.payment.PaymentConfirmRequestDto;
 import com.example.backend.model.dto.payment.PaymentOrderResponseDto;
+import com.example.backend.model.dto.payment.TossConfirmResponseDto;
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.entity.Payment;
+import com.example.backend.model.entity.Subscription;
 import com.example.backend.model.entity.SubscriptionPlan;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.PaymentRepository;
 import com.example.backend.model.repository.SubscriptionPlanRepository;
+import com.example.backend.model.repository.SubscriptionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Service
@@ -26,6 +33,8 @@ public class PaymentService {
     private final SubscriptionPlanRepository subscriptionPlanRepository;
     private final MemberRepository memberRepository;
     private final SubscriptionService subscriptionService;
+    private final SubscriptionRepository subscriptionRepository;
+    private final TossPaymentsClient tossPaymentsClient;
 
     @Transactional
     public PaymentOrderResponseDto createSubscriptionOrder(Long memberId, Long planId) {
@@ -48,7 +57,59 @@ public class PaymentService {
         return PaymentOrderResponseDto.from(payment);
     }
 
+    @Transactional
+    public SubscriptionResponseDto confirmSubscription(Long memberId, PaymentConfirmRequestDto request) {
+        // 필수값 확인
+        if (request.paymentKey() == null || request.orderId() == null || request.amount() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "결제 정보가 올바르지 않습니다.");
+        }
+        // 1. 주문 조회, 동시 승인 방지
+        Payment payment = paymentRepository.findWithLockByOrderNo(request.orderId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "주문을 찾을 수 없습니다."));
+
+        // 2. 내 주문인지?
+        if (!payment.isOwnedBy(memberId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "본인의 주문만 결제할 수 있습니다.");
+        }
+
+        // 3. 이미 처리된 주문인지 (중복 방지)
+        if (!payment.isReady()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 처리된 주문입니다.");
+        }
+
+        // 4. 금액 대조
+        if (payment.getAmount() != request.amount()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "결제 금액이 일치하지 않습니다.");
+        }
+
+        // 5. 동시 승인 방지
+        if (subscriptionService.hasActiveSubscription(memberId, payment.getPlan().getPlanType())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 이용 중인 구독입니다.");
+        }
+
+        // 6. 토스 승인 요청
+        TossConfirmResponseDto toss = tossPaymentsClient.confirm(
+                request.paymentKey(), payment.getOrderNo(), payment.getAmount());
+
+        // 7. 금액 대조(토스)
+        if (!TOSS_STATUS_DONE.equals(toss.status()) || toss.totalAmount() != payment.getAmount()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "결제 승인 결과가 올바르지 않습니다.");
+        }
+
+        // 8. 결제 완료 -> 구독 생성 -> 연결
+        LocalDateTime now = LocalDateTime.now();
+        payment.markPaid(toss.paymentKey(), toss.method(), now);
+        Subscription subscription = new Subscription(payment.getMember(), payment.getPlan(), now);
+        subscriptionRepository.save(subscription);
+        payment.linkSubscription(subscription);
+
+        return SubscriptionResponseDto.from(subscription);
+
+
+    }
+
     private String createOrderNo() {
         return SUBSCRIPTION_ORDER_PREFIX + UUID.randomUUID().toString().replace("-", "");
     }
+    private static final String TOSS_STATUS_DONE = "DONT";
 }
