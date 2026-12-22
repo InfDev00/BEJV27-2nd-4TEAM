@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>내 활동 - 취향저격</title>
+    <link rel="stylesheet" href="/css/common.css">
+    <script src="/js/common.js"></script>
+    <style>
+        .tabs { display: flex; border-bottom: 1px solid #ddd; }
+        .tabs button { padding: 14px 28px; border: 0; border-bottom: 3px solid transparent; background: none; color: #888; font-size: 17px; cursor: pointer; }
+        .tabs button.active { color: #222; font-weight: 700; border-bottom-color: #333; }
+
+        .row { display: flex; align-items: center; gap: 20px; padding: 24px 0; border-bottom: 1px solid #eee; }
+        .row.dim .main { opacity: .45; }
+        .row .main { flex: 1; min-width: 0; }
+        .row .title { font-size: 18px; font-weight: 800; overflow-wrap: anywhere; }
+        .row .title:hover { text-decoration: underline; }
+        .row p { margin: 6px 0 0; overflow-wrap: anywhere; }
+        .row .ops { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+        @media (max-width: 720px) {
+            .tabs button { flex: 1; padding: 14px 8px; font-size: 16px; }
+            .row { flex-direction: column; align-items: stretch; gap: 12px; }
+            .row .ops { justify-content: space-between; }
+        }
+    </style>
+</head>
+<body>
+<header th:replace="~{fragments/header :: header(true, true)}"></header>
+
+<div class="mp-layout">
+    <aside th:replace="~{fragments/mypage-nav :: nav('activity')}"></aside>
+
+    <section>
+        <div class="title-row"><h1>내 활동</h1></div>
+        <div class="tabs" id="tabs" role="tablist"></div>
+        <div id="list" role="tabpanel"></div>
+    </section>
+</div>
+
+<script th:inline="javascript">
+    const MY_ID = /*[[${myId}]]*/ 0;
+    // TODO: 내 참여 신청 목록 API가 생기면 주소를 넣는다. 예: '/api/participations/me'
+    // 필요한 응답: [{ postId, title, matchType, region, meetAt, message, status, createdAt }] (주선자 본인 행 제외)
+    const MY_PARTICIPATIONS_URL = null;
+    const PARTICIPATION_STATUS = { APPLIED: '확인 중', ACCEPTED: '결제 대기', REJECTED: '거절', CANCELLED: '신청 취소' };
+    const list = document.getElementById('list');
+    let tab;
+
+    const button = (text, cls, onclick) => {
+        const b = el('button', cls, text);
+        b.type = 'button';
+        b.onclick = onclick;
+        return b;
+    };
+
+    // ponytail: 작성자 필터 API가 없어 전체 목록을 훑는다. 글이 많아지면 내 글 조회 API로 교체
+    async function fetchMyPosts() {
+        const mine = [];
+        for (let page = 0, total = 1; page < total; page++) {
+            const data = await api(`/api/posts?page=${page}&size=100`);
+            mine.push(...data.content.filter(p => p.memberId === MY_ID));
+            total = data.totalPages;
+        }
+        return mine;
+    }
+
+    // 공통 행: 제목(상세 링크) · 유형/지역/일시 · 추가 문구 | 상태 · 버튼
+    function row(p, { dim, note, state, active, action }) {
+        const title = el('a', 'title', p.title);
+        title.href = `/posts/${p.postId}`;
+        const main = el('div', 'main');
+        main.append(title,
+            el('p', 'muted', [MATCH_TYPE[p.matchType], p.region, fmtDateTime(p.meetAt)].filter(Boolean).join(' · ')));
+        if (note) main.append(el('p', null, note));
+        const ops = el('div', 'ops');
+        ops.append(el('span', 'pill' + (active ? ' dark' : ''), state));
+        if (action) ops.append(action);
+        const r = el('div', 'row' + (dim ? ' dim' : ''));
+        r.append(main, ops);
+        return r;
+    }
+
+    function postRow(p) {
+        const recruiting = p.status === 'RECRUITING';
+        return row(p, {
+            dim: p.status === 'CANCELLED',
+            state: POST_STATUS[p.status],
+            active: recruiting,
+            action: button('신청자 관리', 'btn', () => location.href = `/posts/${p.postId}/applicants`)
+        });
+    }
+
+    function participationRow(p) {
+        const cancellable = p.status === 'APPLIED' || p.status === 'ACCEPTED';
+        return row(p, {
+            dim: !cancellable,
+            note: p.message ? `“${p.message}”` : null,
+            state: PARTICIPATION_STATUS[p.status],
+            active: p.status === 'ACCEPTED',
+            action: cancellable && button('신청 취소', 'btn', async () => {
+                if (!confirm('신청을 취소할까요?')) return;
+                try {
+                    await api(`/api/posts/${p.postId}/participations/cancel`, { method: 'PUT' });
+                    show(TABS[1]);
+                } catch (e) { alert(e.message); }   // 마감 후 1시간 지남 등
+            })
+        });
+    }
+
+    const TABS = [
+        { label: '내가 쓴 글', load: fetchMyPosts, row: postRow, empty: '아직 작성한 글이 없어요.' },
+        { label: '참여 신청', load: MY_PARTICIPATIONS_URL && (() => api(MY_PARTICIPATIONS_URL)), row: participationRow, empty: '아직 참여 신청한 만남이 없어요.' }
+    ];
+
+    async function show(t) {
+        tab = t;
+        document.getElementById('tabs').replaceChildren(...TABS.map(x => {
+            const b = button(x.label, x === t ? 'active' : '', () => show(x));
+            b.setAttribute('role', 'tab');
+            b.setAttribute('aria-selected', String(x === t));
+            return b;
+        }));
+        if (!t.load) return list.replaceChildren(el('p', 'msg', '참여 신청 내역은 준비 중이에요.'));
+        list.replaceChildren(el('p', 'msg', '불러오는 중…'));
+        let nodes;
+        try {
+            const items = await t.load();
+            nodes = items.length ? items.map(t.row) : [el('p', 'msg', t.empty)];
+        } catch (e) {
+            const m = el('p', 'msg', '목록을 불러오지 못했어요. ');
+            m.append(button('다시 시도', 'btn', () => show(t)));
+            nodes = [m];
+        }
+        if (tab === t) list.replaceChildren(...nodes);   // 불러오는 동안 탭을 바꿨으면 버린다
+    }
+
+    show(TABS[0]);
+</script>
+</body>
+</html>

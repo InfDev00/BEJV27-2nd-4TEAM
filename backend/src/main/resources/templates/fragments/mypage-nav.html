@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <body>
-<!-- 마이페이지 좌측 메뉴. active: profile | edit -->
+<!-- 마이페이지 좌측 메뉴. active: profile | edit | activity -->
 <aside class="mp-nav" th:fragment="nav(active)">
     <h2>마이페이지</h2>
     <a href="/mypage" th:classappend="${active == 'profile'} ? 'active'">내 프로필</a>
     <a href="/mypage/edit" th:classappend="${active == 'edit'} ? 'active'">회원정보 수정</a>
-    <a class="soon" title="준비 중">내 활동</a>
+    <a href="/mypage/activity" th:classappend="${active == 'activity'} ? 'active'">내 활동</a>
     <a class="soon" title="준비 중">정기 결제</a>
     <a class="soon" title="준비 중">주선자 신청</a>
     <a class="soon" title="준비 중">차단 관리</a>
