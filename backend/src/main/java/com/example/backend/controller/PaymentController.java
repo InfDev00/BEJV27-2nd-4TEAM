@@ -1,17 +1,20 @@
 package com.example.backend.controller;
 
+import com.example.backend.model.dto.SubscriptionResponseDto;
+import com.example.backend.model.dto.payment.PaymentConfirmRequestDto;
+import com.example.backend.model.dto.payment.PaymentHistoryResponseDto;
 import com.example.backend.model.dto.payment.PaymentOrderResponseDto;
 import com.example.backend.model.dto.payment.SubscriptionOrderRequestDto;
+import com.example.backend.model.enums.PaymentType;
 import com.example.backend.security.ApiResponse;
 import com.example.backend.service.PaymentService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/payments")
@@ -32,5 +35,23 @@ public class PaymentController {
 
 
 
+    }
+
+    // 결제 승인 + 구독 등록
+    @PostMapping("/confirm")
+    public ApiResponse<SubscriptionResponseDto> confirm(
+            @AuthenticationPrincipal Long memberId,
+            @RequestBody PaymentConfirmRequestDto request
+            ) {
+        return ApiResponse.success("결제 완료", paymentService.confirmSubscription(memberId, request));
+    }
+
+    // 결제 내역, 결제 탭, 참가비 탭
+    @GetMapping("/me")
+    public ApiResponse<List<PaymentHistoryResponseDto>> findMine(
+            @AuthenticationPrincipal Long memberId,
+            @RequestParam(name = "type", required = false) PaymentType type // null -> 전체
+    ) {
+        return ApiResponse.success("결제 내역 조회 성공", paymentService.findMyPayments(memberId, type));
     }
 }

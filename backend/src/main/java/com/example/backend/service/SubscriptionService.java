@@ -31,4 +31,11 @@ public class SubscriptionService {
                 .map(SubscriptionResponseDto::from)
                 .toList();
     }
+
+    // 구독 일괄 만료 처리
+    @Transactional
+    public int expireOverdue(LocalDateTime now) {
+        return subscriptionRepository.expireOverdue(
+                SubscriptionStatus.ACTIVE, SubscriptionStatus.EXPIRED, now);
+    }
 }
