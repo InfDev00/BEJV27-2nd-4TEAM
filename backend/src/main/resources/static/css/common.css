@@ -12,6 +12,18 @@ header .spacer, .spacer { flex: 1; }
 #search { flex: 1; padding: 10px 18px; border: 1px solid #bbb; border-radius: 999px; background: #f3f3f0; }
 .bell { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: #333; cursor: pointer; }
 .bell:hover { background: #f3f3f1; }
+.noti { position: relative; }
+#noti-badge { position: absolute; top: 0; right: 0; min-width: 18px; padding: 0 5px; border-radius: 999px; background: #d33; color: #fff; font-size: 11px; line-height: 18px; }
+#noti-panel { position: absolute; top: 48px; right: 0; z-index: 100; width: 340px; max-height: 480px; overflow-y: auto; border: 1px solid #ccc; border-radius: 8px; background: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); }
+#noti-panel button { border: 0; background: none; color: #666; cursor: pointer; }
+.noti-head { display: flex; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid #eee; }
+#noti-msg { margin: 0 12px 0 auto; color: #2a7d46; font-size: 13px; }
+.noti-item { display: block; padding: 12px 16px; border-bottom: 1px solid #eee; font-size: 14px; }
+.noti-item:hover { background: #f7f7f3; }
+.noti-item time { display: block; margin-top: 4px; color: #888; font-size: 12px; }
+#noti-list:empty::before { content: '새 알림이 없습니다.'; display: block; padding: 40px 0; text-align: center; color: #888; }
+#noti-panel #noti-more { width: 100%; padding: 12px; }
+#noti-panel #noti-more[hidden] { display: none; }
 .btn-gray { padding: 10px 16px; border-radius: 6px; background: #ddd; }
 
 /* 공통 컴포넌트 */

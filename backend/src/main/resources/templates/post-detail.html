@@ -206,11 +206,8 @@
         const aside = el('aside');
         aside.append(info, host);
 
-        // 본문 위 한 줄: 뒤로가기 (이전 화면이 이 사이트가 아니면 메인으로)
-        const back = button('‹ 뒤로가기', 'back-btn', () => {
-            if (document.referrer.startsWith(location.origin)) history.back();
-            else location.href = '/';
-        });
+        // 본문 위 한 줄: 메인으로 가기
+        const back = button('‹ 메인으로 가기', 'back-btn', () => location.href = '/');
 
         const layout = el('div', 'layout');
         layout.append(main, aside);
@@ -341,7 +338,10 @@
         title.append(el('span', 'muted', count));
         section.replaceChildren(
             title,
-            commentForm(null, LOGGED_IN ? '궁금한 점을 남겨 주세요' : '로그인 후 댓글을 남길 수 있어요', () => loadComments(section)),
+            commentForm(null, LOGGED_IN ? '궁금한 점을 남겨 주세요' : '로그인 후 댓글을 남길 수 있어요', async () => {
+                await loadComments(section);   // 입력창이 새로 만들어지므로 커서를 다시 넣어 준다
+                section.querySelector(':scope > form input')?.focus();
+            }),
             ...list.map(c => commentItem(c, section, false)));
     }
 
