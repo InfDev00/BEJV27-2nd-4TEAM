@@ -12,7 +12,7 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Query("""
     UPDATE Notification n
     SET n.isRead = TRUE
-    WHERE n.receiver.id = :receiverId
+    WHERE n.receiver.id = :receiverId AND n.isRead = FALSE
 """)
     void readAll(Long receiverId);
 

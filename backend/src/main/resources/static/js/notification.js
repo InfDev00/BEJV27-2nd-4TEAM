@@ -12,8 +12,9 @@ function item(n) {
     a.append(el('time', null, timeAgo(n.createdAt)));
     a.onclick = async (e) => {
         e.preventDefault();
+        toggle(false);   // 열린 채 떠나면 뒤로가기 때 브라우저 캐시(bfcache)가 열린 창을 그대로 복원한다
         // 읽음 처리에 실패해도 이동은 한다
-        await api(`/api/notifications/${n.id}/read`, { method: 'PUT' }).catch(() => {});
+        await api(`/api/notifications/read/${n.id}`, { method: 'PATCH' }).catch(() => {});
         location.href = a.href;
     };
     return a;
@@ -39,7 +40,7 @@ function toggle(open) {
 
 bell.onclick = () => toggle(panel.hidden);
 more.onclick = () => { size += PAGE_SIZE; load().catch(e => alert(e.message)); };
-$('noti-read-all').onclick = () => api('/api/notifications/read-all', { method: 'PUT' }).then(load).catch(e => alert(e.message));
+$('noti-read-all').onclick = () => api('/api/notifications/read', { method: 'PATCH' }).then(load).catch(e => alert(e.message));
 document.addEventListener('click', (e) => { if (!panel.hidden && !e.target.closest('.noti')) toggle(false); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) { toggle(false); bell.focus(); } });
 
@@ -47,3 +48,5 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.h
 const source = new EventSource('/api/notifications/subscribe');
 source.onopen = () => load().catch(() => {});
 source.addEventListener('notification', () => load().catch(() => {}));
+// 뒤로가기로 캐시에서 복원된 화면은 목록·배지가 떠날 때 상태라 다시 조회한다
+window.addEventListener('pageshow', (e) => { if (e.persisted) load().catch(() => {}); });
