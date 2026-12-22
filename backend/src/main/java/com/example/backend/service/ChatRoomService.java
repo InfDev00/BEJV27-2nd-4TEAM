@@ -121,6 +121,8 @@ public class ChatRoomService {
 
     @Transactional
     public ChatMessageResponseDto send(Long roomId, Long memberId, String content) {
+        if(content == null || content.isBlank() || content.length() > 1000)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "문장 길이가 맞지 않습니다.");
         ChatRoomMember roomMember = chatRoomMemberRepository.findActiveByRoomIdAndMemberId(roomId, memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 멤버 아닙니다."));
 

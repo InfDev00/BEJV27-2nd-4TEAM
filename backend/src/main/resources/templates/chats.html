@@ -180,7 +180,7 @@
     }
     document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { tab = b.dataset.type; renderRooms(); });
 
-    // ── 메시지 그리기 (messageId 는 증가만 하므로 마지막 id 이하는 중복으로 보고 건너뜀)
+    // ── 메시지 그리기 (동시에 보낸 메시지는 id 순서대로 오지 않을 수 있어, 같은 id 만 중복으로 본다)
     function messageNode(m, prev) {
         if (m.messageType === 'SYSTEM') return el('div', 'system', m.content);
         const mine = m.senderId === MY_ID;
@@ -210,13 +210,20 @@
     }
 
     function appendLive(m) {
-        const last = current?.msgs.at(-1);
-        if (!current || (last && m.messageId <= last.messageId)) return;
+        if (!current || current.msgs.some(x => x.messageId === m.messageId)) return;
+        const last = current.msgs.at(-1);
         const box = document.getElementById('messages');
         const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
         box.querySelector('.msg')?.remove();                          // "대화를 시작해 보세요" 안내
-        box.append(...buildNodes([m], last));
         current.msgs.push(m);
+        if (last && m.messageId < last.messageId) {                   // 늦게 온 메시지는 제자리에 넣고 다시 그린다
+            const top = box.scrollTop;
+            current.msgs.sort((a, b) => a.messageId - b.messageId);
+            box.replaceChildren(...buildNodes(current.msgs, null));
+            box.scrollTop = top;
+        } else {
+            box.append(...buildNodes([m], last));
+        }
         if (nearBottom || m.senderId === MY_ID) box.scrollTop = box.scrollHeight;
     }
 
@@ -299,7 +306,7 @@
             input.value = '';
         };
 
-        const conn = el('div', 'conn', '연결이 끊겼어요. 새로고침해 주세요.');
+        const conn = el('div', 'conn', '서버에 연결하는 중이에요…');
         conn.hidden = client.connected;
         conn.id = 'conn';
         pane.replaceChildren(head, notice, conn, box, form);
@@ -382,7 +389,7 @@
 
     // 누가 나가면(SYSTEM 메시지) 멤버를 다시 받아 인원·참여자 목록·1:1 상대 정보만 갱신한다 (입력 중인 글과 스크롤은 유지)
     async function refreshMembers(r) {
-        const { members } = await api(`/api/chatroom/${r.roomId}`);
+        const { members, chats } = await api(`/api/chatroom/${r.roomId}`);
         r.memberCount = members.length;
         const partnerId = members.find(m => m.memberId !== MY_ID)?.memberId ?? null;
         if (r.type === 'DIRECT' && !partnerId) r.title = '알 수 없음';   // 서버 목록 조회와 같은 표시
@@ -399,6 +406,35 @@
             }
             if (document.getElementById('membersDialog').open) showMembers();   // 열려 있으면 내용만 다시 그린다
         }
+        renderRooms();
+        return chats;
+    }
+
+    // 받은 메시지를 목록 미리보기와 열린 방에 반영
+    function receive(r, m) {
+        if (m.messageId >= (r.lastId ?? 0)) {
+            r.lastId = m.messageId;
+            r.lastContent = m.content;
+            r.lastAt = m.createdAt;
+        }
+        if (current?.roomId !== r.roomId) return;
+        current.loaded ? appendLive(m) : (pending[r.roomId] ??= []).push(m);
+    }
+
+    // 연결 전·끊긴 동안 놓친 메시지를 채운다 (이미 있는 메시지는 appendLive 가 거른다)
+    async function syncCurrent() {
+        const room = current;
+        if (!room) return;
+        const r = roomById(room.roomId);
+        const chats = await refreshMembers(r);
+        if (current !== room) return;
+        const last = room.msgs.at(-1);
+        if (last && chats.length === PAGE_SIZE && chats[0].messageId > last.messageId) {   // 한 페이지 넘게 놓쳤으면 최신부터 다시
+            room.msgs = [];
+            room.hasMore = true;
+            document.getElementById('messages').replaceChildren();
+        }
+        chats.forEach(m => receive(r, m));
         renderRooms();
     }
 
@@ -424,23 +460,27 @@
     const pending = {};   // 방을 여는 중(기록 로딩 중) 도착한 메시지
     const client = new StompJs.Client({
         webSocketFactory: () => new SockJS('/chat'),   // 같은 origin → accessToken 쿠키로 인증
-        reconnectDelay: 0,
+        reconnectDelay: 3000,
+        beforeConnect: async () => {
+            try {   // 로그인이 만료됐으면 토큰을 재발급받고 연결한다. 그래도 401이면 api()가 로그인 화면으로 보낸다
+                if ((await fetch('/api/members/me')).status !== 401) return;
+                await fetch('/api/auth/reissue', { method: 'POST', headers: { 'X-XSRF-TOKEN': csrfToken() } });
+                await api('/api/members/me');
+            } catch { /* 서버가 꺼져 있으면 연결도 실패해 3초 뒤 다시 시도한다 */ }
+        },
         onConnect: () => {
             document.getElementById('conn')?.setAttribute('hidden', '');
             for (const r of ROOMS) {
                 client.subscribe(`/topic/${r.roomId}`, (frame) => {
                     const m = JSON.parse(frame.body);
-                    r.lastContent = m.content;
-                    r.lastAt = m.createdAt;
-                    if (current?.roomId === r.roomId) {
-                        current.loaded ? appendLive(m) : (pending[r.roomId] ??= []).push(m);
-                    } else if (m.senderId !== MY_ID && m.messageType !== 'SYSTEM') {
-                        r.unread++;
-                    }
+                    receive(r, m);
+                    if (current?.roomId !== r.roomId && m.senderId !== MY_ID && m.messageType !== 'SYSTEM') r.unread++;
                     renderRooms();
                     if (m.messageType === 'SYSTEM') refreshMembers(r).catch(() => {});   // 갱신에 실패해도 대화는 계속한다
                 });
             }
+            client.subscribe('/user/queue/error', (frame) => alert(JSON.parse(frame.body).message));   // 내 전송 실패
+            syncCurrent().catch(() => {});
         },
         onWebSocketClose: () => document.getElementById('conn')?.removeAttribute('hidden'),
     });
