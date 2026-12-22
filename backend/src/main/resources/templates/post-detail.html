@@ -206,11 +206,8 @@
         const aside = el('aside');
         aside.append(info, host);
 
-        // 본문 위 한 줄: 뒤로가기 (이전 화면이 이 사이트가 아니면 메인으로)
-        const back = button('‹ 뒤로가기', 'back-btn', () => {
-            if (document.referrer.startsWith(location.origin)) history.back();
-            else location.href = '/';
-        });
+        // 본문 위 한 줄: 메인으로 가기
+        const back = button('‹ 메인으로 가기', 'back-btn', () => location.href = '/');
 
         const layout = el('div', 'layout');
         layout.append(main, aside);

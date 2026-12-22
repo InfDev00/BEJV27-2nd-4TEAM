@@ -57,9 +57,8 @@ public class CommentService {
         CommentDto saved = CommentDto.from(commentRepository.saveAndFlush(comment));
 
         // 답글은 부모 댓글 작성자에게, 댓글은 게시글 작성자에게 알림
-        Long receiverId = parent != null ? parent.getMember().getId() : post.getMember().getId();
-        notificationService.notify(receiverId, memberId, NotificationType.COMMENT, NotificationTargetType.POST, postId,
-                saved.nickname() + "님이 '" + post.getTitle() + "'에 " + (parent != null ? "답글" : "댓글") + "을 남겼습니다.");
+        notificationService.notifyComment(parent != null ? parent.getMember() : post.getMember(),
+                memberRepository.getReferenceById(memberId), post);
         return saved;
     }
 

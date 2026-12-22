@@ -1,11 +1,15 @@
 package com.example.backend.service;
 
+import com.example.backend.model.dto.CommentDto;
 import com.example.backend.model.dto.NotificationDto;
+import com.example.backend.model.entity.Member;
 import com.example.backend.model.entity.Notification;
+import com.example.backend.model.entity.Post;
 import com.example.backend.model.enums.NotificationTargetType;
 import com.example.backend.model.enums.NotificationType;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.NotificationRepository;
+import com.example.backend.model.repository.PostRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -33,25 +37,55 @@ public class NotificationService {
     private final NotificationRepository notificationRepository;
     private final MemberRepository memberRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final PostRepository postRepository;
 
     @Autowired
     public NotificationService(NotificationRepository notificationRepository,
                                MemberRepository memberRepository,
+                               PostRepository postRepository,
                                ApplicationEventPublisher eventPublisher) {
         this.notificationRepository = notificationRepository;
         this.memberRepository = memberRepository;
+        this.postRepository = postRepository;
         this.eventPublisher = eventPublisher;
     }
 
-    // 저장은 호출측 트랜잭션에 합류, SSE 전송은 커밋 후 리스너에서 수행
     @Transactional
-    public void notify(Long receiverId, Long senderId, NotificationType type,
-                       NotificationTargetType targetType, Long targetId, String content) {
-        if(receiverId.equals(senderId)) return;
+    public void notifyComment(Member receiver, Member sender, Post post) {
+        notify(receiver, sender, NotificationType.COMMENT, NotificationTargetType.POST,
+                post.getId(), String.format("%s님이 '%s'에 댓글을 달았습니다.", sender.getNickname(), post.getTitle()));
+    }
+
+    @Transactional
+    public void notifyParticipate(Long memberId, Long senderId, Long postId, NotificationType type) {
+        notifyParticipate(
+                memberRepository.getReferenceById(memberId),
+                memberRepository.getReferenceById(senderId),
+                postRepository.findById(postId)
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시물이 없습니다.")),
+                type);
+    }
+
+    @Transactional
+    public void notifyParticipate(Member receiver, Member sender, Post post, NotificationType type) {
+        String content = switch (type) {
+            case APPLY -> String.format("%s님이 %s에 참여 신청했습니다.", sender.getNickname(), post.getTitle());
+            case ACCEPT -> String.format("%s 참여 신청이 수락되었습니다.", post.getTitle());
+            case REJECT -> String.format("%s 참여 신청이 거절되었습니다.", post.getTitle());
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "적절하지 않은 타입입니다.");
+        };
+
+        notify(receiver, sender, type, NotificationTargetType.POST, post.getId(), content);
+    }
+
+    // 저장은 호출측 트랜잭션에 합류, SSE 전송은 커밋 후 리스너에서 수행
+    private void notify(Member receiver, Member sender, NotificationType type,
+                        NotificationTargetType targetType, Long targetId, String content) {
+        if (receiver.getId().equals(sender.getId())) return;
 
         Notification saved = notificationRepository.save(Notification.builder()
-                .receiver(memberRepository.getReferenceById(receiverId))
-                .sender(senderId == null ? null : memberRepository.getReferenceById(senderId))
+                .receiver(receiver)
+                .sender(sender)
                 .notificationType(type)
                 .targetType(targetType)
                 .targetId(targetId)
@@ -101,7 +135,7 @@ public class NotificationService {
 
     @Transactional
     public void readAllByIds(Long memberId, List<Long> ids) {
-        if(ids.isEmpty()) return;
+        if (ids.isEmpty()) return;
         notificationRepository.readAllByIds(memberId, ids);
     }
 
