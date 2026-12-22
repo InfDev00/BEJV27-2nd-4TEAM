@@ -1,7 +1,7 @@
 package com.example.backend.service;
 
-import com.example.backend.model.dto.CommentDto;
 import com.example.backend.model.dto.NotificationDto;
+import com.example.backend.model.entity.ChatRoom;
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.entity.Notification;
 import com.example.backend.model.entity.Post;
@@ -48,6 +48,13 @@ public class NotificationService {
         this.memberRepository = memberRepository;
         this.postRepository = postRepository;
         this.eventPublisher = eventPublisher;
+    }
+
+    @Transactional
+    public void notifyChatRoomCreate(Member receiver, ChatRoom chatRoom) {
+        // sender를 비울 수 없어서 방장 대입.
+        notify(receiver, chatRoom.getPost().getMember(), NotificationType.SYSTEM, NotificationTargetType.CHAT_ROOM,
+                chatRoom.getRoomId(), String.format("%s 방에 초대되었습니다.", chatRoom.getPost().getTitle()));
     }
 
     @Transactional

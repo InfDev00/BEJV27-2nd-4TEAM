@@ -5,7 +5,10 @@ const bell = $('noti-bell'), badge = $('noti-badge'), panel = $('noti-panel'), l
 let size = PAGE_SIZE;
 let shownIds = [];   // 지금 창에 보이는 알림
 
-const urlOf = (n) => n.type === 'APPLY' ? `/posts/${n.targetId}/applicants` : `/posts/${n.targetId}`;
+const urlOf = (n) => {
+    if (n.targetType === 'CHAT_ROOM') return `/chats?room=${n.targetId}`;
+    return n.type === 'APPLY' ? `/posts/${n.targetId}/applicants` : `/posts/${n.targetId}`;
+};
 
 function item(n) {
     const a = el('a', 'noti-item', n.content);
