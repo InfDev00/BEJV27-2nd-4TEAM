@@ -1,10 +1,154 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
-    <title>Title</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>취향저격</title>
+    <link rel="stylesheet" href="/css/common.css">
+    <style>
+        main { max-width: 1200px; margin: 0 auto; padding: 24px 48px; }
+        .row { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+        .tab { padding: 8px 22px; border: 1px solid #888; border-radius: 999px; background: #fff; cursor: pointer; }
+        .tab.active { background: #333; color: #fff; border-color: #333; font-weight: 700; }
+        .write { padding: 10px 22px; border: 0; border-radius: 8px; background: #333; color: #fff; font-weight: 700; cursor: pointer; }
+        .chip { padding: 6px 14px; border: 1px dashed #999; border-radius: 999px; background: #f3f3f0; }
+        .chip:disabled { color: #aaa; cursor: not-allowed; }
+        #sort { border: 0; background: none; cursor: pointer; }
+
+        #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 32px 28px; }
+        .card { cursor: pointer; }
+        .card.closed { opacity: .5; }
+        .thumb { position: relative; aspect-ratio: 6 / 5; border: 1px dashed #999; border-radius: 8px; background: #eeeeea;
+                 display: grid; place-items: center; color: #777; }
+        .badge { position: absolute; top: 10px; left: 10px; padding: 4px 10px; border-radius: 999px; background: #333; color: #fff; font-size: 13px; font-weight: 700; }
+        .meta { margin: 10px 0 4px; font-size: 13px; color: #666; }
+        .title { margin: 0 0 4px; font-size: 17px; font-weight: 700; }
+        .msg { grid-column: 1 / -1; text-align: center; padding: 60px 0; color: #666; }
+        #more { display: block; margin: 32px auto; padding: 10px 28px; border: 1px solid #888; border-radius: 999px; background: #fff; cursor: pointer; }
+    </style>
 </head>
 <body>
+<header th:replace="~{fragments/header :: header(${loggedIn}, true)}"></header>
 
+<main>
+    <div class="row">
+        <button class="tab active" data-type="">전체</button>
+        <button class="tab" data-type="BLIND_DATE">소개팅</button>
+        <button class="tab" data-type="MEETING">미팅</button>
+        <span class="spacer"></span>
+        <button class="write" id="write">✎ 글쓰기</button>
+    </div>
+
+    <div class="row">
+        <button class="chip" disabled title="준비 중">날짜 ▾</button>
+        <select class="chip" id="region">
+            <option value="">지역 ▾</option>
+            <option>서울</option><option>경기</option><option>인천</option><option>강원</option>
+            <option>충북</option><option>충남</option><option>대전</option><option>세종</option>
+            <option>전북</option><option>전남</option><option>광주</option><option>경북</option>
+            <option>경남</option><option>대구</option><option>울산</option><option>부산</option><option>제주</option>
+        </select>
+        <button class="chip" disabled title="준비 중">카테고리 ▾</button>
+        <button class="chip" disabled title="준비 중">모집 인원 ▾</button>
+        <span class="spacer"></span>
+        <select id="sort">
+            <option value="createdAt,desc">최신순</option>
+            <option value="meetAt,asc">모임 임박순</option>
+            <option value="viewCount,desc">조회순</option>
+        </select>
+    </div>
+
+    <div id="list"></div>
+    <button id="more" hidden>더 보기</button>
+</main>
+
+<script th:inline="javascript">
+    const loggedIn = /*[[${loggedIn}]]*/ false;
+    const TYPE_LABEL = { MEETING: '미팅', BLIND_DATE: '소개팅' };
+    const state = { matchType: '', region: '', keyword: '', sort: 'createdAt,desc', page: 0 };
+    // 다른 화면 헤더에서 검색해 넘어온 경우
+    state.keyword = (new URLSearchParams(location.search).get('keyword') ?? '').trim();
+    document.getElementById('search').value = state.keyword;
+    const list = document.getElementById('list');
+    const more = document.getElementById('more');
+
+    const el = (tag, cls, text) => {
+        const e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text != null) e.textContent = text;
+        return e;
+    };
+
+    const fmtDate = (iso) => {
+        if (!iso) return '일시 미정';
+        const d = new Date(iso);
+        return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    };
+
+    function card(p) {
+        const c = el('div', 'card' + (p.status === 'RECRUITING' ? '' : ' closed'));
+        c.onclick = () => location.href = `/posts/${p.postId}`;
+        const thumb = el('div', 'thumb', '대표 이미지');
+        thumb.append(el('span', 'badge', TYPE_LABEL[p.matchType] ?? p.matchType));
+        c.append(
+            thumb,
+            el('p', 'meta', p.region ?? ''),
+            el('p', 'title', p.title),
+            el('p', 'meta', `${fmtDate(p.meetAt)} · 남 ${p.maleCapacity} · 여 ${p.femaleCapacity}${p.status === 'RECRUITING' ? '' : ' · 마감'}`)
+        );
+        return c;
+    }
+
+    function showMsg(text, retry) {
+        const m = el('div', 'msg', text);
+        if (retry) {
+            const b = el('button', 'tab', '다시 시도');
+            b.style.marginLeft = '12px';
+            b.onclick = () => load(state.page === 0);
+            m.append(b);
+        }
+        list.append(m);
+    }
+
+    async function load(reset = true) {
+        if (reset) { state.page = 0; list.replaceChildren(); }
+        more.hidden = true;
+        const params = new URLSearchParams({ page: state.page, sort: state.sort });
+        for (const k of ['matchType', 'region', 'keyword']) if (state[k]) params.set(k, state[k]);
+        try {
+            const res = await fetch(`/api/posts?${params}`);
+            if (!res.ok) throw new Error(res.status);
+            const { data } = await res.json();
+            list.querySelector('.msg')?.remove();
+            if (reset && data.content.length === 0) return showMsg('조건에 맞는 만남이 없어요.');
+            list.append(...data.content.map(card));
+            more.hidden = data.page >= data.totalPages - 1;
+        } catch (e) {
+            showMsg('목록을 불러오지 못했어요.', true);
+        }
+    }
+
+    document.querySelectorAll('.tab[data-type]').forEach(t => t.onclick = () => {
+        document.querySelector('.tab.active').classList.remove('active');
+        t.classList.add('active');
+        state.matchType = t.dataset.type;
+        load();
+    });
+    document.getElementById('region').onchange = (e) => { state.region = e.target.value; load(); };
+    document.getElementById('sort').onchange = (e) => { state.sort = e.target.value; load(); };
+    document.getElementById('search').onkeydown = (e) => {
+        if (e.key !== 'Enter') return;
+        state.keyword = e.target.value.trim();
+        load();
+    };
+    more.onclick = () => { state.page++; load(false); };
+    document.getElementById('write').onclick = () => {
+        if (loggedIn) return location.href = '/posts/new';
+        alert('로그인이 필요합니다.');
+        location.href = '/login';
+    };
+
+    load();
+</script>
 </body>
 </html>

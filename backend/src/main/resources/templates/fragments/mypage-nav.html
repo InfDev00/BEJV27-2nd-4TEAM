@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- 마이페이지 좌측 메뉴. active: profile | edit -->
+<aside class="mp-nav" th:fragment="nav(active)">
+    <h2>마이페이지</h2>
+    <a href="/mypage" th:classappend="${active == 'profile'} ? 'active'">내 프로필</a>
+    <a href="/mypage/edit" th:classappend="${active == 'edit'} ? 'active'">회원정보 수정</a>
+    <a class="soon" title="준비 중">내 활동</a>
+    <a class="soon" title="준비 중">정기 결제</a>
+    <a class="soon" title="준비 중">주선자 신청</a>
+    <a class="soon" title="준비 중">차단 관리</a>
+    <hr>
+    <button id="logout" type="button">로그아웃</button>
+    <script>
+        document.getElementById('logout').onclick = async () => {
+            try {
+                await api('/api/auth/logout', { method: 'POST' });
+                location.replace('/');
+            } catch (e) {
+                alert('로그아웃에 실패했습니다. ' + e.message);
+            }
+        };
+    </script>
+</aside>
+</body>
+</html>

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>마이페이지 - 취향저격</title>
+    <link rel="stylesheet" href="/css/common.css">
+    <script src="/js/common.js"></script>
+    <style>
+        .stat-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .stat-card { padding: 16px 20px; border: 1px solid #ddd; border-radius: 10px; }
+        .stat-label { margin: 0 0 6px; font-size: 13px; color: #888; }
+        .stat-value { margin: 0; font-size: 17px; font-weight: 700; }
+    </style>
+</head>
+<body>
+<header th:replace="~{fragments/header :: header(true, true)}"></header>
+
+<div class="mp-layout">
+    <aside th:replace="~{fragments/mypage-nav :: nav('profile')}"></aside>
+
+    <section>
+        <div class="title-row">
+            <h1 id="heading">내 프로필</h1>
+            <div id="headActions"></div>
+        </div>
+        <div id="root"><p class="msg">불러오는 중…</p></div>
+    </section>
+</div>
+
+<script th:inline="javascript">
+    const AGE = /*[[${age}]]*/ null;
+    const root = document.getElementById('root');
+    const headActions = document.getElementById('headActions');
+    let profile;
+
+    const button = (text, cls, onclick) => {
+        const b = el('button', cls, text);
+        b.type = 'button';
+        b.onclick = onclick;
+        return b;
+    };
+
+    // 정기 결제 · 참여 확정 미팅 카드 (설계서 SCR-PRF-003)
+    // TODO: 구독·참여 조회 API가 생기면 실제 값으로 교체. 지금은 틀만 — 결제 없음 / 0건
+    const MY_STATS = { subscription: null, confirmedMeetings: 0 };   // subscription 예: { name: 'Basic', endAt: '2026-12-31' }
+    function statCards() {
+        const card = (label, value) => {
+            const c = el('div', 'stat-card');
+            c.append(el('p', 'stat-label', label), el('p', 'stat-value', value));
+            return c;
+        };
+        const sub = MY_STATS.subscription;
+        const subText = sub
+            ? `${sub.name} · ${new Date(sub.endAt).getMonth() + 1}.${new Date(sub.endAt).getDate()} 만료`
+            : '없음';
+        const row = el('div', 'stat-cards');
+        row.append(card('이용 중인 정기 결제', subText), card('참여 확정 미팅', `${MY_STATS.confirmedMeetings}건`));
+        return row;
+    }
+
+    function showView() {
+        document.getElementById('heading').textContent = '내 프로필';
+        headActions.replaceChildren(button('프로필 수정', 'btn', showEdit));
+        root.replaceChildren(profileView(profile, statCards(), { age: AGE }));
+    }
+
+    // 프로필 수정 상태: 자기소개·관심사(5)·매력(3). 프로필 삭제는 없다.
+    // 프로필 수정 상태 (설계서 SCR-PRF-003 프로필 수정): 사진 · 질문형 자기소개 · 관심사(5) · 매력(3)
+    async function showEdit() {
+        document.getElementById('heading').textContent = '프로필 수정';
+        const error = el('p', 'error');
+        error.setAttribute('role', 'alert');
+
+        // 사진 (업로드 API가 없어 미리보기만, 저장에 포함되지 않음)
+        const photoGrid = el('div', 'photos');
+        const photoMsg = el('p', 'error');
+        photoEditor(photoGrid, photoMsg);
+
+        // 질문형 자기소개: 저장된 문자열을 질문별 답으로 나눠 채운다
+        const answers = splitIntro(profile.introduction);
+        const introFields = INTRO_QUESTIONS.map((q, i) => {
+            const id = `intro${i}`;
+            const label = el('label', 'question', q);
+            label.htmlFor = id;
+            const ta = el('textarea', 'input');
+            ta.id = id;
+            ta.maxLength = 100;
+            ta.value = answers[i];
+            const count = el('p', 'hint count', `${ta.value.length} / 100`);
+            ta.oninput = () => count.textContent = `${ta.value.length} / 100`;
+            return { ta, nodes: [label, ta, count] };
+        });
+
+        // 관심사·매력 + 선택 개수
+        const tagField = (title, max) => {
+            const countEl = el('span', null, '0');
+            const head = el('span', 'label');
+            const sub = el('span', 'muted');
+            sub.append(` 최대 ${max}개 · `, countEl, '개 선택됨');
+            head.append(title, sub);
+            const box = el('div', 'tags');
+            const f = el('div', 'field');
+            f.append(head, box);
+            return { f, box, countEl };
+        };
+        const interests = tagField('관심사', 5);
+        const charms = tagField('나의 매력', 3);
+
+        const section = (title, ...nodes) => {
+            const f = el('div', 'field');
+            f.append(el('span', 'label', title), ...nodes);
+            return f;
+        };
+        root.replaceChildren(
+            el('p', 'muted', '프로필은 삭제할 수 없고 내용 교체만 가능해요. 사진은 최소 1장이 필요해요.'),
+            section('프로필 사진', photoGrid, photoMsg),
+            section('자기소개', ...introFields.flatMap(x => x.nodes)),
+            interests.f, charms.f, error);
+
+        let getInterests, getCharms;
+        try {
+            [getInterests, getCharms] = await Promise.all([
+                tagPicker(interests.box, 'INTEREST', 5, profile.interests.map(t => t.tagId)),
+                tagPicker(charms.box, 'CHARM', 3, profile.charms.map(t => t.tagId))
+            ]);
+            const sync = () => {
+                interests.countEl.textContent = getInterests().length;
+                charms.countEl.textContent = getCharms().length;
+            };
+            interests.box.addEventListener('change', sync);
+            charms.box.addEventListener('change', sync);
+            sync();
+        } catch (e) {
+            error.textContent = '태그 목록을 불러오지 못했어요. ' + e.message;
+        }
+
+        const save = button('저장', 'btn dark', async () => {
+            save.disabled = true;
+            error.textContent = '';
+            try {
+                profile = await api('/api/profiles/me', { method: 'PUT', body: {
+                    introduction: joinIntro(introFields.map(x => x.ta.value)),
+                    interestTagIds: getInterests?.() ?? profile.interests.map(t => t.tagId),
+                    charmTagIds: getCharms?.() ?? profile.charms.map(t => t.tagId)
+                }});
+                showView();
+            } catch (e) {
+                error.textContent = e.message;
+                save.disabled = false;
+            }
+        });
+        const actions = el('div', 'inline');
+        actions.append(button('취소', 'btn', showView), save);
+        headActions.replaceChildren(actions);
+    }
+
+    async function load() {
+        try {
+            profile = await api('/api/profiles/me');
+            showView();
+        } catch (e) {
+            const m = el('p', 'msg', e.message + ' ');
+            m.append(button('다시 시도', 'btn', load));
+            root.replaceChildren(m);
+        }
+    }
+
+    load();
+</script>
+</body>
+</html>

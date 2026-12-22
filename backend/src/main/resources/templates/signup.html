@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>회원가입 - 취향저격</title>
+    <link rel="stylesheet" href="/css/common.css">
+    <style>
+        .narrow { max-width: 720px; }
+        .page-sub { text-align: center; color: #888; font-size: 14px; margin: -24px 0 32px; }
+        .gender { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .gender label { position: relative; }
+        .gender input { position: absolute; opacity: 0; }
+        .gender span { display: block; padding: 12px; border: 1px solid #ccc; border-radius: 6px; text-align: center; cursor: pointer; }
+        .gender input:checked + span { background: #333; color: #fff; border-color: #333; font-weight: 700; }
+        .gender input:focus-visible + span { outline: 2px solid #333; outline-offset: 2px; }
+        .terms label { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+        .terms .all { font-weight: 700; padding-bottom: 12px; border-bottom: 1px solid #ddd; margin-bottom: 8px; }
+
+        /* 프로필 단계 진행 표시 (1 / 2, 2 / 2) */
+        .progress { margin-bottom: 32px; }
+        .progress b { display: block; margin-bottom: 10px; }
+        .progress .bars { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .progress .bars span { height: 6px; border-radius: 999px; background: #e5e5e1; }
+        .progress .bars span.on { background: #333; }
+
+        .actions { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; margin-top: 12px; }
+    </style>
+</head>
+<body>
+<header th:replace="~{fragments/header :: header(false, false)}"></header>
+
+<main class="narrow">
+
+    <!-- 회원 정보 + 약관 (SCR-USR-002) -->
+    <form id="step1" novalidate>
+        <h1 class="page-title">회원 정보를 입력해 주세요</h1>
+
+        <div class="field">
+            <label for="email">이메일</label>
+            <div class="inline">
+                <input class="input" id="email" type="email" placeholder="이메일을 입력해 주세요" autocomplete="email">
+                <button class="btn" type="button" id="checkEmail">중복 확인</button>
+            </div>
+            <p class="error" id="emailMsg"></p>
+        </div>
+
+        <div class="grid2">
+            <div class="field">
+                <label for="password">비밀번호</label>
+                <input class="input" id="password" type="password" placeholder="비밀번호 입력" autocomplete="new-password">
+            </div>
+            <div class="field">
+                <label for="password2">비밀번호 확인</label>
+                <input class="input" id="password2" type="password" placeholder="비밀번호 다시 입력" autocomplete="new-password">
+                <p class="error" id="pwMsg"></p>
+            </div>
+        </div>
+
+        <div class="field">
+            <label for="nickname">닉네임</label>
+            <div class="inline">
+                <input class="input" id="nickname" placeholder="닉네임을 입력해 주세요">
+                <button class="btn" type="button" id="checkNickname">중복 확인</button>
+            </div>
+            <p class="error" id="nicknameMsg"></p>
+        </div>
+
+        <div class="grid2">
+            <div class="field">
+                <span class="label">성별</span>
+                <div class="gender">
+                    <label><input type="radio" name="gender" value="MALE"><span>남성</span></label>
+                    <label><input type="radio" name="gender" value="FEMALE"><span>여성</span></label>
+                </div>
+            </div>
+            <div class="field">
+                <label for="birthDate">생년월일</label>
+                <input class="input" id="birthDate" type="date">
+                <p class="hint">만 19세 미만, 만 40세 이상은 가입할 수 없어요</p>
+                <p class="error" id="birthMsg"></p>
+            </div>
+        </div>
+
+        <div class="field">
+            <label for="phone">전화번호</label>
+            <input class="input" id="phone" inputmode="numeric" placeholder="'-' 없이 숫자만 입력해 주세요" autocomplete="tel">
+        </div>
+
+        <div class="box terms field">
+            <label class="all"><input type="checkbox" id="agreeAll"> 전체 동의</label>
+            <label><input type="checkbox" class="agree"> 이용약관 동의 (필수)</label>
+            <label><input type="checkbox" class="agree"> 개인정보 수집·이용 동의 (필수)</label>
+        </div>
+
+        <button class="btn dark block" id="next1" type="submit" disabled>다음</button>
+    </form>
+
+    <!-- 프로필 1 / 2 : 사진 · 자기소개 (SCR-PRF-001) -->
+    <form id="step2" hidden novalidate>
+        <div class="progress"><b>1 / 2</b><div class="bars"><span class="on"></span><span></span></div></div>
+        <h1 class="page-title">나를 소개해 주세요</h1>
+        <p class="page-sub">나중에 마이페이지에서 바꿀 수 있어요</p>
+
+        <div class="field">
+            <span class="label">프로필 사진 <span class="muted">최소 1장, 최대 6장 · 첫 번째 사진이 대표 사진이에요</span></span>
+            <div class="photos" id="photos"></div>
+            <p class="error" id="photoMsg"></p>
+        </div>
+
+        <div class="field">
+            <span class="label">자기소개</span>
+            <p class="hint" style="margin: 0">질문에 답하며 나를 소개해 주세요</p>
+            <label class="question" for="q1">주말엔 주로 무엇을 하며 보내세요?</label>
+            <textarea class="input" id="q1" maxlength="100" placeholder="예: 동네 카페에서 책을 읽거나 한강을 걸어요"></textarea>
+            <p class="hint count"><span id="q1Count">0</span> / 100</p>
+            <label class="question" for="q2">어떤 만남을 기대하고 있나요?</label>
+            <textarea class="input" id="q2" maxlength="100" placeholder="예: 취향이 비슷해서 편하게 대화할 수 있는 사람"></textarea>
+            <p class="hint count"><span id="q2Count">0</span> / 100</p>
+        </div>
+
+        <button class="btn dark block" id="next2" type="submit" disabled>다음</button>
+    </form>
+
+    <!-- 프로필 2 / 2 : 관심사 · 매력 -->
+    <form id="step3" hidden novalidate>
+        <div class="progress"><b>2 / 2</b><div class="bars"><span class="on"></span><span class="on"></span></div></div>
+        <h1 class="page-title">어떤 취향을 가지고 있나요?</h1>
+        <p class="page-sub">나중에 마이페이지에서 바꿀 수 있어요</p>
+        <div class="field">
+            <span class="label">관심사 <span class="muted">최대 5개 · <span id="interestCount">0</span>개 선택됨</span></span>
+            <div class="tags" id="interests"></div>
+        </div>
+        <div class="field">
+            <span class="label">나의 매력 <span class="muted">최대 3개 · <span id="charmCount">0</span>개 선택됨</span></span>
+            <div class="tags" id="charms"></div>
+        </div>
+        <p class="error" id="submitMsg" role="alert"></p>
+        <div class="actions">
+            <button class="btn block" type="button" id="prev">이전</button>
+            <button class="btn dark block" type="submit" id="done">가입 완료</button>
+        </div>
+    </form>
+</main>
+
+<script src="/js/common.js"></script>
+<script>
+    const $ = (id) => document.getElementById(id);
+    const verified = { email: null, nickname: null };   // 중복 확인을 통과한 값
+    const agrees = [...document.querySelectorAll('.agree')];
+
+    const show = (id) => {
+        for (const s of ['step1', 'step2', 'step3']) $(s).hidden = s !== id;
+        window.scrollTo(0, 0);
+    };
+
+    const age = (birth) => {
+        const b = new Date(birth), now = new Date();
+        let a = now.getFullYear() - b.getFullYear();
+        if (now.getMonth() < b.getMonth() || (now.getMonth() === b.getMonth() && now.getDate() < b.getDate())) a--;
+        return a;
+    };
+
+    // ── 회원 정보
+    async function checkDup(field, url) {
+        const value = $(field).value.trim();
+        const msg = $(field + 'Msg');
+        msg.className = 'error';
+        if (!value) return msg.textContent = '값을 입력해 주세요.';
+        if (field === 'email' && !$(field).checkValidity()) return msg.textContent = '이메일 형식이 올바르지 않아요.';
+        try {
+            await api(`${url}?${field}=${encodeURIComponent(value)}`);
+            verified[field] = value;
+            msg.className = 'error ok';
+            msg.textContent = '사용할 수 있어요.';
+        } catch (e) {
+            verified[field] = null;
+            msg.textContent = e.message;
+        }
+        validate1();
+    }
+    $('checkEmail').onclick = () => checkDup('email', '/api/auth/duple_email');
+    $('checkNickname').onclick = () => checkDup('nickname', '/api/auth/duple_nickname');
+
+    // 전체 동의 ↔ 개별 동의 (체크하면 전부 체크, 해제하면 전부 해제)
+    $('agreeAll').addEventListener('change', (e) => agrees.forEach(a => a.checked = e.target.checked));
+    agrees.forEach(a => a.addEventListener('change', () => $('agreeAll').checked = agrees.every(x => x.checked)));
+
+    function validate1() {
+        // 값이 바뀌면 중복 확인을 다시 받아야 한다
+        for (const f of ['email', 'nickname']) {
+            if (verified[f] !== null && verified[f] !== $(f).value.trim()) {
+                verified[f] = null;
+                $(f + 'Msg').className = 'error';
+                $(f + 'Msg').textContent = '중복 확인을 다시 해 주세요.';
+            }
+        }
+        const pw = $('password').value, pw2 = $('password2').value;
+        $('pwMsg').textContent = pw2 && pw !== pw2 ? '비밀번호가 일치하지 않아요.' : '';
+
+        const birth = $('birthDate').value;
+        const ageOk = birth && age(birth) >= 19 && age(birth) < 40;
+        $('birthMsg').textContent = birth && !ageOk ? '가입할 수 없는 나이예요.' : '';
+
+        $('next1').disabled = !(verified.email && verified.nickname && pw && pw === pw2
+            && document.querySelector('[name=gender]:checked')
+            && ageOk && /^\d{10,11}$/.test($('phone').value) && agrees.every(a => a.checked));
+    }
+    // change 는 개별 리스너(전체 동의 등)가 먼저 끝난 뒤 버블링으로 들어온다
+    $('step1').addEventListener('input', validate1);
+    $('step1').addEventListener('change', validate1);
+    $('step1').onsubmit = (e) => { e.preventDefault(); show('step2'); };
+
+    // ── 프로필 1/2 : 사진 (공용 photoEditor — 미리보기만, 서버로 보내지 않는다)
+    let photoCount = 0;
+    photoEditor($('photos'), $('photoMsg'), (n) => { photoCount = n; validate2(); });
+
+    // ── 프로필 1/2 : 질문형 자기소개
+    for (const q of ['q1', 'q2']) {
+        $(q).addEventListener('input', () => { $(q + 'Count').textContent = $(q).value.length; validate2(); });
+    }
+    function validate2() {
+        $('next2').disabled = !(photoCount >= 1 && $('q1').value.trim() && $('q2').value.trim());
+    }
+
+    let getInterests, getCharms;
+    $('step2').onsubmit = async (e) => {
+        e.preventDefault();
+        show('step3');
+        if (getInterests) return;
+        try {
+            [getInterests, getCharms] = await Promise.all([
+                tagPicker($('interests'), 'INTEREST', 5),
+                tagPicker($('charms'), 'CHARM', 3)
+            ]);
+        } catch (err) {
+            $('submitMsg').textContent = '태그 목록을 불러오지 못했어요. ' + err.message;
+        }
+    };
+
+    // ── 프로필 2/2 : 선택 개수 표시 (tagPicker 의 최대 개수 검사 뒤에 실행된다)
+    $('interests').addEventListener('change', () => $('interestCount').textContent = getInterests().length);
+    $('charms').addEventListener('change', () => $('charmCount').textContent = getCharms().length);
+
+    $('prev').onclick = () => show('step2');
+
+    $('step3').onsubmit = async (e) => {
+        e.preventDefault();
+        $('done').disabled = true;
+        $('submitMsg').textContent = '';
+        const email = $('email').value.trim(), password = $('password').value;
+        const introduction = joinIntro([$('q1').value, $('q2').value]);   // 질문형 자기소개 → 한 문자열
+        try {
+            await api('/api/auth/signup', { method: 'POST', body: {
+                email, password,
+                nickname: $('nickname').value.trim(),
+                gender: document.querySelector('[name=gender]:checked').value,
+                birthDate: $('birthDate').value,
+                phone: $('phone').value,
+                termsAgreed: true,
+                introduction,
+                interestTagIds: getInterests?.() ?? [],
+                charmTagIds: getCharms?.() ?? []
+            }});
+        } catch (err) {
+            $('submitMsg').textContent = err.message;
+            $('done').disabled = false;
+            return;
+        }
+        // 가입 성공 → 자동 로그인 후 메인
+        try {
+            await api('/api/auth/login', { method: 'POST', body: { email, password } });
+            location.replace('/');
+        } catch {
+            location.replace('/login');
+        }
+    };
+
+</script>
+</body>
+</html>

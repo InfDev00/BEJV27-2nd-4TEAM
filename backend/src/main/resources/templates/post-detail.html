@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>게시글 - 취향저격</title>
+    <link rel="stylesheet" href="/css/common.css">
+    <style>
+        .layout { display: grid; grid-template-columns: 1fr 360px; gap: 48px; align-items: start; }
+        @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+        .thumb { aspect-ratio: 5 / 2; border: 1px solid #ccc; border-radius: 10px; background: #f3f3f1; display: grid; place-items: center; color: #888; }
+        .pills { display: flex; gap: 8px; margin: 16px 0; }
+        h1 { margin: 0 0 16px; font-size: 28px; }
+        .content { white-space: pre-wrap; line-height: 1.7; padding-bottom: 24px; border-bottom: 1px solid #ddd; }
+
+        aside { display: grid; gap: 16px; position: sticky; top: 16px; }
+        .info-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+        .info-head h2 { margin: 0; font-size: 18px; }
+        dl { display: grid; grid-template-columns: 80px 1fr; gap: 20px 8px; margin: 0 0 24px; }
+        dt { color: #888; }
+        dd { margin: 0; }
+        .sub { margin: 6px 0 0; font-size: 13px; color: #888; line-height: 1.5; }
+        .sub.center { text-align: center; margin-top: 16px; }
+        .cap { display: flex; justify-content: space-between; }
+        .cap + .cap { margin-top: 8px; }
+        .actions { display: grid; gap: 10px; }
+        .btn.big { padding: 18px; font-size: 17px; }
+        .info-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; padding-top: 12px; border-top: 1px solid #eee; }
+        .like { border: 0; background: none; cursor: pointer; font-size: 14px; padding: 0; color: #555; }
+
+        .back-btn { display: inline-block; margin-bottom: 16px; padding: 0; border: 0; background: none; color: #666; font-size: 14px; cursor: pointer; }
+        .back-btn:hover { color: #222; }
+
+        dialog { width: min(440px, 90vw); border: 0; border-radius: 14px; padding: 28px; }
+        dialog::backdrop { background: rgba(0, 0, 0, .4); }
+        dialog h2 { margin: 0 0 8px; font-size: 20px; }
+        dialog textarea.input { min-height: 90px; margin-top: 12px; }
+        .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+        .host { display: flex; align-items: center; gap: 14px; }
+        .host .name { flex: 1; font-weight: 700; font-size: 18px; }
+
+        .comments h3 { margin: 24px 0 12px; }
+        .comment { display: flex; gap: 12px; margin-top: 18px; }
+        .comment .body { flex: 1; }
+        .comment .meta b { margin-right: 8px; }
+        .comment p { margin: 4px 0; white-space: pre-wrap; }
+        .comment .deleted { color: #aaa; }
+        .comment .ops { display: flex; gap: 12px; margin-top: 4px; }
+        .replies { margin-left: 52px; }
+        /* 답글 입력: 댓글 입력보다 작게, 버튼과 간격을 두고 */
+        .reply-form { margin-top: 10px; }
+        .reply-form .input { padding: 8px 12px; font-size: 14px; }
+        .reply-form .btn { padding: 6px 16px; font-size: 14px; }
+        .avatar.sm { width: 40px; height: 40px; }
+    </style>
+</head>
+<body>
+<header th:replace="~{fragments/header :: header(${loggedIn}, true)}"></header>
+
+<main class="container">
+    <div id="root"><p class="msg">불러오는 중…</p></div>
+</main>
+
+<dialog id="applyDialog" aria-labelledby="applyTitle">
+    <form id="applyForm">
+        <h2 id="applyTitle">참여 신청</h2>
+        <label for="applyMessage" class="sub">주선자에게 보여질 한 줄 어필글을 남겨 주세요</label>
+        <textarea class="input" id="applyMessage" maxlength="100" placeholder="예: 와인 초보지만 대화는 자신 있어요!"></textarea>
+        <p class="error" id="applyError" role="alert"></p>
+        <div class="dialog-actions">
+            <button class="btn" type="button" id="applyClose">닫기</button>
+            <button class="btn dark" type="submit">신청하기</button>
+        </div>
+    </form>
+</dialog>
+
+<script src="/js/common.js"></script>
+<script th:inline="javascript">
+    const POST_ID = /*[[${postId}]]*/ 0;
+    const MY_ID = /*[[${myId}]]*/ null;
+    const LOGGED_IN = /*[[${loggedIn}]]*/ false;
+    const root = document.getElementById('root');
+
+    const requireLogin = () => {
+        if (LOGGED_IN) return true;
+        alert('로그인이 필요합니다.');
+        location.href = '/login?redirect=' + encodeURIComponent(location.pathname);
+        return false;
+    };
+
+    const button = (text, cls, onclick) => {
+        const b = el('button', cls, text);
+        b.type = 'button';
+        b.onclick = onclick;
+        return b;
+    };
+
+    // 실패 시 서버 메시지를 alert, 성공 시 then 실행
+    const run = (fn, then) => async () => {
+        try { await fn(); then?.(); } catch (e) { alert(e.message); }
+    };
+
+    async function load() {
+        let p;
+        try {
+            p = await api(`/api/posts/${POST_ID}`);
+        } catch (e) {
+            root.replaceChildren(el('p', 'msg', e.message));   // 삭제·없는 게시글
+            return;
+        }
+        document.title = `${p.title} - 취향저격`;
+        const isOwner = MY_ID != null && MY_ID === p.memberId;
+
+        // ── 본문
+        const pills = el('div', 'pills');
+        pills.append(el('span', 'pill dark', MATCH_TYPE[p.matchType]));
+        if (p.meetingPurpose) pills.append(el('span', 'pill', p.meetingPurpose));
+        pills.append(el('span', 'pill', p.region));
+        const comments = el('section', 'comments');
+        const main = el('div');
+        main.append(el('div', 'thumb', '대표 이미지'), pills, el('h1', null, p.title), el('div', 'content', p.content), comments);
+
+        // ── 우측: 모임 정보
+        const info = el('div', 'box');
+        const head = el('div', 'info-head');
+        head.append(el('h2', null, `${MATCH_TYPE[p.matchType]} 정보`), el('span', 'pill', POST_STATUS[p.status]));
+        // dd = 본문 + 회색 보조 문구 (설계서 SCR-PST-001)
+        const dd = (body, hint) => {
+            const d = el('dd');
+            d.append(body);
+            if (hint) d.append(el('p', 'sub', hint));
+            return d;
+        };
+        // TODO: 확정 인원 API가 생기면 교체. 지금은 화면 확인용 임의 값
+        const ACCEPTED_PLACEHOLDER = { male: 1, female: 1 };
+        const caps = el('div');
+        for (const [label, accepted, cap] of [
+            ['남자', ACCEPTED_PLACEHOLDER.male, p.maleCapacity],
+            ['여자', ACCEPTED_PLACEHOLDER.female, p.femaleCapacity]
+        ]) {
+            const r = el('div', 'cap');
+            r.append(el('span', null, label), el('span', null, `${Math.min(accepted, cap)} / ${cap}명`));
+            caps.append(r);
+        }
+        const dl = el('dl');
+        dl.append(
+            el('dt', null, '일시'), dd(fmtDateTime(p.meetAt)),
+            el('dt', null, '장소'), dd([p.region, p.place].filter(Boolean).join(' · '), '상세 장소는 참여 확정 후 안내'),
+            el('dt', null, '모집 인원'), dd(caps, '성별마다 정원이 차면 해당 성별은 마감돼요'),
+            el('dt', null, '참가비'), dd(p.fee ? `${p.fee.toLocaleString()}원` : '무료', p.fee ? '미팅 전까지 업체가 보관해요' : null));
+
+        const like = button(`${p.liked ? '♥' : '♡'} 찜 ${p.likeCount}`, 'like', null);
+        like.onclick = run(async () => {
+            if (!requireLogin()) return;
+            const r = await api(`/api/posts/${POST_ID}/likes`, { method: p.liked ? 'DELETE' : 'POST' });
+            p.liked = r.liked;
+            like.textContent = `${r.liked ? '♥' : '♡'} 찜 ${r.likeCount}`;
+        });
+
+        const actions = el('div', 'actions');
+        if (isOwner) {
+            actions.append(
+                button('신청자 관리', 'btn dark block', () => location.href = `/posts/${POST_ID}/applicants`),
+                button('수정', 'btn block', () => location.href = `/posts/${POST_ID}/edit`));
+            if (p.status === 'RECRUITING') {
+                actions.append(
+                    button('모집 마감', 'btn block', run(async () => {
+                        if (confirm('모집을 마감할까요?')) await api(`/api/posts/${POST_ID}/close`, { method: 'PATCH' });
+                    }, load)),
+                    button('모집 취소', 'btn block', run(async () => {
+                        if (confirm('모집을 취소할까요? 신청자에게 취소가 반영됩니다.')) await api(`/api/posts/${POST_ID}/cancel`, { method: 'PATCH' });
+                    }, load)));
+            }
+            actions.append(button('삭제', 'link', run(async () => {
+                if (!confirm('게시글을 삭제할까요?')) return;
+                await api(`/api/posts/${POST_ID}`, { method: 'DELETE' });
+                location.replace('/');
+            })));
+        } else if (p.status === 'RECRUITING') {
+            renderApply(actions, false);
+        } else {
+            const closed = button(POST_STATUS[p.status], 'btn block big', null);
+            closed.disabled = true;
+            actions.append(closed);
+        }
+
+        const foot = el('div', 'info-foot');
+        foot.append(like);
+        if (!isOwner) {
+            foot.append(button('신고', 'link', () => {
+                if (requireLogin()) location.href = `/report?targetType=POST&targetId=${POST_ID}`;
+            }));
+        }
+        info.append(head, dl, actions);
+        if (p.fee && !isOwner) info.append(el('p', 'sub center', '파토·취소 시 참가비는 환급돼요'));
+        info.append(foot);
+
+        // ── 우측: 주선자
+        const host = el('div', 'box host');
+        const who = el('div', 'name');
+        who.append(el('div', 'muted', '주선자'), p.nickname);
+        const profileLink = el('a', 'link', '프로필');
+        profileLink.href = `/profiles/${p.memberId}`;
+        host.append(el('div', 'avatar'), who, profileLink);
+
+        const aside = el('aside');
+        aside.append(info, host);
+
+        // 본문 위 한 줄: 뒤로가기 (이전 화면이 이 사이트가 아니면 메인으로)
+        const back = button('‹ 뒤로가기', 'back-btn', () => {
+            if (document.referrer.startsWith(location.origin)) history.back();
+            else location.href = '/';
+        });
+
+        const layout = el('div', 'layout');
+        layout.append(main, aside);
+        root.replaceChildren(back, layout);
+
+        loadComments(comments);
+    }
+
+    // ── 참여 신청 영역
+    // 내 신청 여부를 알려 주는 API가 없어서, 처음엔 [참여 신청]만 보여 준다.
+    // 신청 성공 또는 "이미 신청한 게시글" 응답을 받으면 신청 완료 상태 + [신청 취소]로 바꾼다.
+    function renderApply(box, applied, message) {
+        if (!applied) {
+            box.replaceChildren(button('참여 신청', 'btn dark block big', () => {
+                if (requireLogin()) openApplyDialog(box);
+            }));
+            return;
+        }
+        const done = el('div', 'box');
+        done.style.cssText = 'padding:16px;background:#f5f5f3;border:0';
+        done.append(el('strong', null, '신청 완료 · 주선자가 확인 중이에요'));
+        if (message) done.append(el('p', 'sub', `“${message}”`));
+        const cancel = button('신청 취소', 'btn block', run(async () => {
+            if (!confirm('신청을 취소할까요?')) return;
+            await api(`/api/posts/${POST_ID}/participations/cancel`, { method: 'PUT' });
+            renderApply(box, false);
+        }));
+        box.replaceChildren(done, cancel);
+    }
+
+    function openApplyDialog(box) {
+        const dialog = document.getElementById('applyDialog');
+        const msg = document.getElementById('applyMessage');
+        const error = document.getElementById('applyError');
+        msg.value = '';
+        error.textContent = '';
+        document.getElementById('applyClose').onclick = () => dialog.close();
+        document.getElementById('applyForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const message = msg.value.trim();
+            try {
+                await api(`/api/posts/${POST_ID}/participations`, { method: 'POST', body: { message } });
+                dialog.close();
+                renderApply(box, true, message);
+            } catch (ex) {
+                if (ex.message.includes('이미 신청한')) {   // 이전에 신청해 둔 경우 → 취소할 수 있게
+                    dialog.close();
+                    renderApply(box, true);
+                    return;
+                }
+                error.textContent = ex.message;   // 성별 마감, 모집 마감 등
+            }
+        };
+        dialog.showModal();
+        msg.focus();
+    }
+
+    // ── 댓글
+    function commentForm(parentId, placeholder, onDone) {
+        const form = el('form', parentId ? 'inline reply-form' : 'inline');
+        const input = el('input', 'input');
+        input.placeholder = placeholder;
+        input.maxLength = 500;
+        const submit = el('button', 'btn dark', '등록');
+        form.append(input, submit);
+        form.onsubmit = (e) => {
+            e.preventDefault();
+            if (!requireLogin()) return;
+            const content = input.value.trim();
+            if (!content) return;
+            run(() => api(`/api/posts/${POST_ID}/comment`, { method: 'POST', body: { content, parentId } }), onDone)();
+        };
+        return form;
+    }
+
+    function commentItem(c, section, isReply) {
+        const item = el('div', 'comment');
+        const body = el('div', 'body');
+        const meta = el('div', 'meta');
+        meta.append(el('b', null, c.nickname), el('span', 'muted', timeAgo(c.createdAt)));
+        const text = el('p', c.deleted ? 'deleted' : null, c.content);
+        const ops = el('div', 'ops');
+        body.append(meta, text, ops);
+
+        if (!c.deleted) {
+            if (!isReply) {
+                ops.append(button('답글 달기', 'link', () => {
+                    if (!requireLogin()) return;
+                    if (body.querySelector('form')) return;
+                    body.append(commentForm(c.id, '답글을 남겨 주세요', () => loadComments(section)));
+                }));
+            }
+            if (MY_ID === c.memberId) {
+                ops.append(
+                    button('수정', 'link', run(async () => {
+                        const content = prompt('댓글 수정', c.content)?.trim();
+                        if (content) await api(`/api/posts/${POST_ID}/comment/${c.id}`, { method: 'PUT', body: { content } });
+                    }, () => loadComments(section))),
+                    button('삭제', 'link', run(async () => {
+                        if (confirm('댓글을 삭제할까요?')) await api(`/api/posts/${POST_ID}/comment/${c.id}`, { method: 'DELETE' });
+                    }, () => loadComments(section))));
+            } else if (LOGGED_IN) {
+                ops.append(button('신고', 'link', () => location.href = `/report?targetType=COMMENT&targetId=${c.id}`));
+            }
+        }
+        item.append(el('div', 'avatar sm'), body);
+
+        const wrap = el('div');
+        wrap.append(item);
+        if (c.children?.length) {
+            const replies = el('div', 'replies');
+            replies.append(...c.children.map(r => commentItem(r, section, true)));
+            wrap.append(replies);
+        }
+        return wrap;
+    }
+
+    async function loadComments(section) {
+        let list;
+        try {
+            list = await api(`/api/posts/${POST_ID}/comment`);
+        } catch (e) {
+            section.replaceChildren(el('p', 'muted', '댓글을 불러오지 못했어요.'));
+            return;
+        }
+        const count = list.reduce((n, c) => n + 1 + (c.children?.length ?? 0), 0);
+        const title = el('h3', null, '댓글 ');
+        title.append(el('span', 'muted', count));
+        section.replaceChildren(
+            title,
+            commentForm(null, LOGGED_IN ? '궁금한 점을 남겨 주세요' : '로그인 후 댓글을 남길 수 있어요', () => loadComments(section)),
+            ...list.map(c => commentItem(c, section, false)));
+    }
+
+    load();
+</script>
+</body>
+</html>
