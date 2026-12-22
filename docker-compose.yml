@@ -24,7 +24,7 @@ services:
 
   app:
     build: ./backend
-    image: karrsiel/heartbit-backend
+    image: karrsiel/heartbit-backend:${TAG:-latest}
     ports:
       - "8080:8080"
     environment:
