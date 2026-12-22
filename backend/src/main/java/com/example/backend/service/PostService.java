@@ -165,7 +165,7 @@ public class PostService {
         String keyword = normalizeSearchText(request.keyword());
 
 
-        Page<Post> posts = postRepository.searchPosts(
+        Page<PostListQueryDto> posts = postRepository.searchPostList(
                 request.matchType(),
                 request.status(),
                 region,
@@ -178,13 +178,13 @@ public class PostService {
                 postLikeService.getLikeInfoForPosts(
                         posts.getContent()
                                 .stream()
-                                .map(Post::getId)
+                                .map(PostListQueryDto::postId)
                                 .toList(),
                         memberId
                 );
 
 
-        return posts.map(post -> toListResponseDto(post, likeInfo.get(post.getId())));
+        return posts.map(post -> toListResponseDto(post, likeInfo.get(post.postId())));
     }
 
     // 검색어를 처리하기 위한 메서드.
@@ -196,24 +196,26 @@ public class PostService {
         return value.trim();
     }
 
-    // Entity를 DTO로 변환한다.
-    private PostListResponseDto toListResponseDto(Post post, PostLikeResponseDto likeInfo) {
-
+    // 목록 조회 DTO와 좋아요 정보를 최종 응답 DTO로 변환한다.
+    private PostListResponseDto toListResponseDto(
+            PostListQueryDto post,
+            PostLikeResponseDto likeInfo
+    ) {
         return new PostListResponseDto(
-                post.getId(),
-                post.getMember().getId(),
-                post.getMember().getNickname(),
-                post.getMatchType(),
-                post.getTitle(),
-                post.getRegion(),
-                post.getMeetAt(),
-                post.getMaleCapacity(),
-                post.getFemaleCapacity(),
-                post.getStatus(),
-                post.getFee(),
-                post.getViewCount(),
-                post.getCreatedAt(),
-                post.getClosedAt(),
+                post.postId(),
+                post.memberId(),
+                post.nickname(),
+                post.matchType(),
+                post.title(),
+                post.region(),
+                post.meetAt(),
+                post.maleCapacity(),
+                post.femaleCapacity(),
+                post.status(),
+                post.fee(),
+                post.viewCount(),
+                post.createdAt(),
+                post.closedAt(),
                 likeInfo.likeCount(),
                 likeInfo.liked()
         );

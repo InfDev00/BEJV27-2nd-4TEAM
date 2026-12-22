@@ -1,10 +1,10 @@
 package com.example.backend.model.repository;
-import org.springframework.data.jpa.repository.EntityGraph;
 import com.example.backend.model.entity.Post;
 import com.example.backend.model.entity.Member;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import com.example.backend.model.dto.post.PostListQueryDto;
 import com.example.backend.model.enums.MatchType;
 import com.example.backend.model.enums.PostStatus;
 import org.springframework.data.jpa.repository.Query;
@@ -27,26 +27,6 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     Page<Post> findByMemberAndDeletedAtIsNull(
             Member member, Pageable pageable);
 
-    // 게시글 검색 및 필터링 (페이징)
-    @EntityGraph(attributePaths = "member")
-    @Query("""
-        SELECT p FROM Post p
-        WHERE p.deletedAt IS NULL
-        AND (:matchType IS NULL OR p.matchType = :matchType)
-        AND (:status IS NULL OR p.status = :status)
-        AND (:region IS NULL OR p.region = :region)
-        AND (:keyword IS NULL
-            OR p.title LIKE CONCAT('%', :keyword, '%')
-            OR p.content LIKE CONCAT('%', :keyword, '%'))
-        """)
-    Page<Post> searchPosts(
-            @Param("matchType") MatchType matchType,
-            @Param("status") PostStatus status,
-            @Param("region") String region,
-            @Param("keyword") String keyword,
-            Pageable pageable);
-
-
     // 동시 조회 시 조회수 누락을 방지하기 위한 원자적 증가
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
@@ -65,5 +45,55 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     AND p.deletedAt IS NULL
     """)
     Optional<Post> findByIdForUpdate(@Param("postId") Long postId);
+
+    // 게시글 목록 DTO Projection 조회
+    @Query(
+            value = """
+        SELECT new com.example.backend.model.dto.post.PostListQueryDto(
+            p.id,
+            m.id,
+            m.nickname,
+            p.matchType,
+            p.title,
+            p.region,
+            p.meetAt,
+            p.maleCapacity,
+            p.femaleCapacity,
+            p.status,
+            p.fee,
+            p.viewCount,
+            p.createdAt,
+            p.closedAt
+        )
+        FROM Post p
+        JOIN p.member m
+        WHERE p.deletedAt IS NULL
+        AND (:matchType IS NULL OR p.matchType = :matchType)
+        AND (:status IS NULL OR p.status = :status)
+        AND (:region IS NULL OR p.region = :region)
+        AND (:keyword IS NULL
+            OR p.title LIKE CONCAT('%', :keyword, '%')
+            OR p.content LIKE CONCAT('%', :keyword, '%'))
+        """,
+            countQuery = """
+        SELECT COUNT(p)
+        FROM Post p
+        JOIN p.member m
+        WHERE p.deletedAt IS NULL
+        AND (:matchType IS NULL OR p.matchType = :matchType)
+        AND (:status IS NULL OR p.status = :status)
+        AND (:region IS NULL OR p.region = :region)
+        AND (:keyword IS NULL
+            OR p.title LIKE CONCAT('%', :keyword, '%')
+            OR p.content LIKE CONCAT('%', :keyword, '%'))
+        """
+    )
+    Page<PostListQueryDto> searchPostList(
+            @Param("matchType") MatchType matchType,
+            @Param("status") PostStatus status,
+            @Param("region") String region,
+            @Param("keyword") String keyword,
+            Pageable pageable
+    );
 
 }
