@@ -12,10 +12,8 @@ import com.example.backend.model.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
@@ -32,8 +30,8 @@ public class ChatRoomService {
     private final ChatMessageRepository chatMessageRepository;
     private final PostRepository postRepository;
     private final ParticipationRepository participationRepository;
+    private final NotificationService notificationService;
     private final ApplicationEventPublisher eventPublisher;
-    private final SimpMessagingTemplate messagingTemplate;
 
     @Autowired
     public ChatRoomService(ChatRoomRepository chatRoomRepository,
@@ -41,15 +39,15 @@ public class ChatRoomService {
                            ChatMessageRepository chatMessageRepository,
                            PostRepository postRepository,
                            ParticipationRepository participationRepository,
-                           ApplicationEventPublisher eventPublisher,
-                           SimpMessagingTemplate messagingTemplate) {
+                           NotificationService notificationService,
+                           ApplicationEventPublisher eventPublisher) {
         this.chatRoomRepository = chatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
         this.chatMessageRepository = chatMessageRepository;
         this.postRepository = postRepository;
         this.participationRepository = participationRepository;
+        this.notificationService = notificationService;
         this.eventPublisher = eventPublisher;
-        this.messagingTemplate = messagingTemplate;
     }
 
     @Transactional
@@ -92,6 +90,10 @@ public class ChatRoomService {
                 .room(room)
                 .sender(post.getMember())
                 .build();
+
+        members.forEach(m ->
+                notificationService.notifyChatRoomCreate(m.getMember(), room));
+
         chatMessageRepository.save(introMessage);
         return new ChatRoomDto(room.getRoomId(), room.getRoomType(),
                 members.stream().map(ChatRoomDto.MemberDto::from).toList(), List.of());

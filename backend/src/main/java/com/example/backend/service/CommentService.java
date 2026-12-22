@@ -3,6 +3,8 @@ package com.example.backend.service;
 import com.example.backend.model.dto.CommentDto;
 import com.example.backend.model.entity.Comment;
 import com.example.backend.model.entity.Post;
+import com.example.backend.model.enums.NotificationTargetType;
+import com.example.backend.model.enums.NotificationType;
 import com.example.backend.model.repository.CommentRepository;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.PostRepository;
@@ -26,6 +28,7 @@ public class CommentService {
     private final CommentRepository commentRepository;
     private final PostRepository postRepository;
     private final MemberRepository memberRepository;
+    private final NotificationService notificationService;
 
     @Transactional
     public CommentDto create(Long postId, Long memberId, CommentDto dto) {
@@ -51,7 +54,12 @@ public class CommentService {
                 .parent(parent)
                 .content(dto.content())
                 .build();
-        return CommentDto.from(commentRepository.saveAndFlush(comment));
+        CommentDto saved = CommentDto.from(commentRepository.saveAndFlush(comment));
+
+        // 답글은 부모 댓글 작성자에게, 댓글은 게시글 작성자에게 알림
+        notificationService.notifyComment(parent != null ? parent.getMember() : post.getMember(),
+                memberRepository.getReferenceById(memberId), post);
+        return saved;
     }
 
     public List<CommentDto> findAll(Long postId) {

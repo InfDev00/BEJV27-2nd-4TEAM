@@ -6,10 +6,7 @@ import com.example.backend.model.dto.profile.ProfileResponseDto;
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.entity.Participation;
 import com.example.backend.model.entity.Post;
-import com.example.backend.model.enums.MatchType;
-import com.example.backend.model.enums.MemberStatus;
-import com.example.backend.model.enums.ParticipationStatus;
-import com.example.backend.model.enums.PostStatus;
+import com.example.backend.model.enums.*;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.ParticipationRepository;
 import com.example.backend.model.repository.PostRepository;
@@ -31,16 +28,19 @@ public class ParticipationServiceImpl implements ParticipationService {
     private final PostRepository postRepository;
     private final MemberRepository memberRepository;
     private final ProfileService profileService;
+    private final NotificationService notificationService;
 
     @Autowired
     public ParticipationServiceImpl(ParticipationRepository participationRepository,
                                     PostRepository postRepository,
                                     MemberRepository memberRepository,
-                                    ProfileService profileService) {
+                                    ProfileService profileService,
+                                    NotificationService notificationService) {
         this.participationRepository = participationRepository;
         this.postRepository = postRepository;
         this.memberRepository = memberRepository;
         this.profileService = profileService;
+        this.notificationService = notificationService;
     }
 
     @Override
@@ -67,8 +67,10 @@ public class ParticipationServiceImpl implements ParticipationService {
                     .member(member)
                     .message(request.message())
                     .build();
-            return
-                    ParticipationResponseDto.from(participationRepository.save(participation));
+            participationRepository.save(participation);
+
+            notificationService.notifyParticipate(post.getMember(), member, post, NotificationType.APPLY);
+            return ParticipationResponseDto.from(participation);
         }
 
         // 한 게시글에 한 사람은 한 줄만 저장 가능 (UNIQUE), 취소했던 신청은 다시 대기로 바꾼다
@@ -78,6 +80,8 @@ public class ParticipationServiceImpl implements ParticipationService {
         participation.setStatus(ParticipationStatus.APPLIED);
         participation.setMessage(request.message());
         participation.setDecidedAt(null);
+
+        notificationService.notifyParticipate(post.getMember(), member, post, NotificationType.APPLY);
         return ParticipationResponseDto.from(participation);
     }
 
@@ -120,6 +124,8 @@ public class ParticipationServiceImpl implements ParticipationService {
 
         participation.setStatus(ParticipationStatus.ACCEPTED);
         participation.setDecidedAt(LocalDateTime.now());
+
+        notificationService.notifyParticipate(participation.getMember().getId(), memberId, postId, NotificationType.ACCEPT);
         return ParticipationResponseDto.from(participation);
     }
 
@@ -133,6 +139,8 @@ public class ParticipationServiceImpl implements ParticipationService {
 
         participation.setStatus(ParticipationStatus.REJECTED);
         participation.setDecidedAt(LocalDateTime.now());
+
+        notificationService.notifyParticipate(participation.getMember().getId(), memberId, postId, NotificationType.REJECT);
         return ParticipationResponseDto.from(participation);
     }
 
