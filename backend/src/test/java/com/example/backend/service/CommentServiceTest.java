@@ -4,6 +4,8 @@ import com.example.backend.model.dto.CommentDto;
 import com.example.backend.model.entity.Comment;
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.entity.Post;
+import com.example.backend.model.enums.NotificationTargetType;
+import com.example.backend.model.enums.NotificationType;
 import com.example.backend.model.repository.CommentRepository;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.PostRepository;
@@ -25,7 +27,9 @@ class CommentServiceTest {
 
     CommentRepository commentRepository = mock(CommentRepository.class);
     PostRepository postRepository = mock(PostRepository.class);
-    CommentService service = new CommentService(commentRepository, postRepository, mock(MemberRepository.class));
+    MemberRepository memberRepository = mock(MemberRepository.class);
+    NotificationService notificationService = mock(NotificationService.class);
+    CommentService service = new CommentService(commentRepository, postRepository, memberRepository, notificationService);
 
     Post post = mock(Post.class);
     Member owner = mock(Member.class);
@@ -47,6 +51,27 @@ class CommentServiceTest {
     static HttpStatus statusOf(Runnable r) {
         ResponseStatusException e = assertThrows(ResponseStatusException.class, r::run);
         return HttpStatus.valueOf(e.getStatusCode().value());
+    }
+
+    // ---- create 알림 수신자 ----
+    @Test void create_댓글은_게시글작성자에게_알림() {
+        Member postOwner = mock(Member.class);
+        when(postOwner.getId()).thenReturn(30L);
+        when(post.getMember()).thenReturn(postOwner);
+        verifyNotified(body("댓글"), 30L);
+    }
+
+    @Test void create_답글은_부모댓글작성자에게_알림() {
+        verifyNotified(new CommentDto(null, COMMENT_ID, null, null, "답글", null, null, null, null), OWNER_ID);
+    }
+
+    void verifyNotified(CommentDto dto, Long receiverId) {
+        Member writer = mock(Member.class);
+        when(memberRepository.getReferenceById(OTHER_ID)).thenReturn(writer);
+        when(commentRepository.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+        service.create(POST_ID, OTHER_ID, dto);
+        verify(notificationService).notify(eq(receiverId), eq(OTHER_ID), eq(NotificationType.COMMENT),
+                eq(NotificationTargetType.POST), eq(POST_ID), anyString());
     }
 
     // ---- update ----

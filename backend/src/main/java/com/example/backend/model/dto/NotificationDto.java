@@ -4,13 +4,16 @@ import com.example.backend.model.entity.Notification;
 import com.example.backend.model.enums.NotificationTargetType;
 import com.example.backend.model.enums.NotificationType;
 
+import java.time.LocalDateTime;
+
 public record NotificationDto(Long id,
                               Long receiverId,
                               Long senderId,
                               NotificationType type,
                               NotificationTargetType targetType,
                               Long targetId,
-                              String content) {
+                              String content,
+                              LocalDateTime createdAt) {
     public static NotificationDto from(Notification n) {
         return new NotificationDto(n.getId(),
                 n.getReceiver().getId(),
@@ -18,6 +21,7 @@ public record NotificationDto(Long id,
                 n.getNotificationType(),
                 n.getTargetType(),
                 n.getTargetId(),
-                n.getContent());
+                n.getContent(),
+                n.getCreatedAt());
     }
 }

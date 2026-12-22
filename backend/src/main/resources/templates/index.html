@@ -62,6 +62,7 @@
     <button id="more" hidden>더 보기</button>
 </main>
 
+<script src="/js/common.js"></script>
 <script th:inline="javascript">
     const loggedIn = /*[[${loggedIn}]]*/ false;
     const TYPE_LABEL = { MEETING: '미팅', BLIND_DATE: '소개팅' };
@@ -71,13 +72,6 @@
     document.getElementById('search').value = state.keyword;
     const list = document.getElementById('list');
     const more = document.getElementById('more');
-
-    const el = (tag, cls, text) => {
-        const e = document.createElement(tag);
-        if (cls) e.className = cls;
-        if (text != null) e.textContent = text;
-        return e;
-    };
 
     const fmtDate = (iso) => {
         if (!iso) return '일시 미정';

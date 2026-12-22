@@ -29,7 +29,7 @@ public class Notification {
     private Member sender;
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
-    @Column(nullable = false, length = 30)
+    @Column(nullable = false, name = "noti_type", length = 30)
     private NotificationType notificationType;
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)

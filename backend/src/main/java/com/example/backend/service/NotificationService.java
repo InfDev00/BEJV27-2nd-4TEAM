@@ -8,6 +8,9 @@ import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.NotificationRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +47,8 @@ public class NotificationService {
     @Transactional
     public void notify(Long receiverId, Long senderId, NotificationType type,
                        NotificationTargetType targetType, Long targetId, String content) {
+        if(receiverId.equals(senderId)) return;
+
         Notification saved = notificationRepository.save(Notification.builder()
                 .receiver(memberRepository.getReferenceById(receiverId))
                 .sender(senderId == null ? null : memberRepository.getReferenceById(senderId))
@@ -66,7 +71,7 @@ public class NotificationService {
         emitter.onTimeout(remove);
         emitter.onError(e -> remove.run());
 
-        send(emitter, "connect", null);
+        send(emitter, "connect", "connected");
         return emitter;
     }
 
@@ -92,5 +97,17 @@ public class NotificationService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "알림 없음"));
 
         noty.setRead(true);
+    }
+
+    @Transactional
+    public void readAll(Long memberId) {
+        notificationRepository.readAll(memberId);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<NotificationDto> findUnread(Long memberId, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        return notificationRepository.findUnreadByReceiverId(memberId, pageable)
+                .map(NotificationDto::from);
     }
 }
