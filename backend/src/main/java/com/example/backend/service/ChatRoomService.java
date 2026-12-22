@@ -12,8 +12,10 @@ import com.example.backend.model.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
@@ -32,6 +34,7 @@ public class ChatRoomService {
     private final ParticipationRepository participationRepository;
     private final NotificationService notificationService;
     private final ApplicationEventPublisher eventPublisher;
+    private final SimpMessagingTemplate messagingTemplate;
 
     @Autowired
     public ChatRoomService(ChatRoomRepository chatRoomRepository,
@@ -40,7 +43,8 @@ public class ChatRoomService {
                            PostRepository postRepository,
                            ParticipationRepository participationRepository,
                            NotificationService notificationService,
-                           ApplicationEventPublisher eventPublisher) {
+                           ApplicationEventPublisher eventPublisher,
+                           SimpMessagingTemplate messagingTemplate) {
         this.chatRoomRepository = chatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
         this.chatMessageRepository = chatMessageRepository;
@@ -48,6 +52,7 @@ public class ChatRoomService {
         this.participationRepository = participationRepository;
         this.notificationService = notificationService;
         this.eventPublisher = eventPublisher;
+        this.messagingTemplate = messagingTemplate;
     }
 
     @Transactional
@@ -173,6 +178,11 @@ public class ChatRoomService {
         chatRoomMemberRepository.findActiveByRoomIdAndMemberId(roomId, memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 멤버 아닙니다."));
         return loadPage(roomId, before);
+    }
+
+    @TransactionalEventListener
+    public void broadcast(ChatMessageResponseDto message) {
+        messagingTemplate.convertAndSend("/topic/" + message.roomId(), message);
     }
 
     @Transactional(readOnly = true)
