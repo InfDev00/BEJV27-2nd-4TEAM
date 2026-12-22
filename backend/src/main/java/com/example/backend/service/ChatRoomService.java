@@ -15,7 +15,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
@@ -33,7 +32,6 @@ public class ChatRoomService {
     private final PostRepository postRepository;
     private final ParticipationRepository participationRepository;
     private final ApplicationEventPublisher eventPublisher;
-    private final SimpMessagingTemplate messagingTemplate;
 
     @Autowired
     public ChatRoomService(ChatRoomRepository chatRoomRepository,
@@ -49,7 +47,6 @@ public class ChatRoomService {
         this.postRepository = postRepository;
         this.participationRepository = participationRepository;
         this.eventPublisher = eventPublisher;
-        this.messagingTemplate = messagingTemplate;
     }
 
     @Transactional
