@@ -82,4 +82,26 @@ public class Payment {
         return payment;
     }
 
+    // 본인 결제 확인
+    public boolean isOwnedBy(Long memberId) {
+        return member.getId().equals(memberId);
+    }
+
+    // 승인 확인(전)
+    public boolean isReady() {
+        return status == PaymentStatus.READY;
+    }
+
+    // 토스에서 승인 완료 처리됐을 때
+    public void markPaid(String paymentKey, String method, LocalDateTime paidAt) {
+        this.pgTid = paymentKey;
+        this.method = method;
+        this.status = PaymentStatus.PAID;
+        this.paidAt = paidAt;
+    }
+
+    // 결제 -> 구독 프로세스
+    public void linkSubscription(Subscription subscription) {
+        this.subscription = subscription;
+    }
 }
