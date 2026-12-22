@@ -5,7 +5,12 @@ import com.example.backend.model.enums.PlanType;
 import com.example.backend.model.enums.SubscriptionStatus;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -19,4 +24,11 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, Long
     @EntityGraph(attributePaths = "plan")
     List<Subscription> findAllByMember_IdAndStatusAndEndAtAfterOrderByEndAtAsc(
             Long memberId, SubscriptionStatus status, LocalDateTime now);
+
+    // 기간이 지난 구독을 EXPIRED로 변경
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE Subscription s " + "SET s.status = :expired, s.updatedAt = :now " + "WHERE s.status = :active AND s.endAt <= :now")
+    int expireOverdue(@Param("active") SubscriptionStatus active,
+                      @Param("expired") SubscriptionStatus expired,
+                      @Param("now") LocalDateTime now);
 }
