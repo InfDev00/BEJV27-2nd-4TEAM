@@ -87,7 +87,7 @@
             dim: p.status === 'CANCELLED',
             state: POST_STATUS[p.status],
             active: recruiting,
-            action: button('신청자 관리', 'btn', () => location.href = `/posts/${p.postId}/applicants`)
+            action: p.status !== 'CANCELLED' && button('신청자 관리', 'btn', () => location.href = `/posts/${p.postId}/applicants`)
         });
     }
 

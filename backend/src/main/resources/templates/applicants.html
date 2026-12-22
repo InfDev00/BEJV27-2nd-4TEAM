@@ -196,7 +196,7 @@
 
         const aside = document.getElementById('aside');
         aside.replaceChildren(box);
-        if (post.status === 'RECRUITING') {
+        if (post.status !== 'CANCELLED') {
             aside.append(
                 button(`${MATCH_TYPE[post.matchType]} 취소`, 'btn block big', async () => {
                     if (!confirm('모집을 취소할까요? 대기·수락된 신청은 모두 거절 처리돼요.')) return;
