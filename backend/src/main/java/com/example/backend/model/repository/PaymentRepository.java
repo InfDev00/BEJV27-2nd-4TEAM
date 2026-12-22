@@ -1,10 +1,15 @@
 package com.example.backend.model.repository;
 
 import com.example.backend.model.entity.Payment;
+import com.example.backend.model.enums.PaymentStatus;
+import com.example.backend.model.enums.PaymentType;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
@@ -13,4 +18,14 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Payment> findWithLockByOrderNo(String orderNo);
+
+    // 내 결제내역
+    @EntityGraph(attributePaths = "plan")
+    List<Payment> findAllByMember_IdAndStatusInOrderByCreatedAtDesc(
+            Long memberId, Collection<PaymentStatus> statuses);
+
+    // 내 결제 내역중 구독/참가비 구분
+    @EntityGraph(attributePaths = "plan")
+    List<Payment> findAllByMember_IdAndPaymentTypeAndStatusInOrderByCreatedAtDesc(
+            Long memberId, PaymentType paymentType, Collection<PaymentStatus> statuses);
 }

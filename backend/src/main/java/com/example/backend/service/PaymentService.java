@@ -3,12 +3,15 @@ package com.example.backend.service;
 import com.example.backend.client.TossPaymentsClient;
 import com.example.backend.model.dto.SubscriptionResponseDto;
 import com.example.backend.model.dto.payment.PaymentConfirmRequestDto;
+import com.example.backend.model.dto.payment.PaymentHistoryResponseDto;
 import com.example.backend.model.dto.payment.PaymentOrderResponseDto;
 import com.example.backend.model.dto.payment.TossConfirmResponseDto;
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.entity.Payment;
 import com.example.backend.model.entity.Subscription;
 import com.example.backend.model.entity.SubscriptionPlan;
+import com.example.backend.model.enums.PaymentStatus;
+import com.example.backend.model.enums.PaymentType;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.PaymentRepository;
 import com.example.backend.model.repository.SubscriptionPlanRepository;
@@ -20,6 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -35,6 +40,7 @@ public class PaymentService {
     private final SubscriptionService subscriptionService;
     private final SubscriptionRepository subscriptionRepository;
     private final TossPaymentsClient tossPaymentsClient;
+    private static final Set<PaymentStatus> HISTORY_STATUSES = Set.of(PaymentStatus.PAID, PaymentStatus.REFUNDED);
 
     @Transactional
     public PaymentOrderResponseDto createSubscriptionOrder(Long memberId, Long planId) {
@@ -106,6 +112,17 @@ public class PaymentService {
         return SubscriptionResponseDto.from(subscription);
 
 
+    }
+
+    // 내 결제내역
+    public List<PaymentHistoryResponseDto> findMyPayments(Long memberId, PaymentType type) {
+        List<Payment> payments = (type == null)
+                ? paymentRepository.findAllByMember_IdAndStatusInOrderByCreatedAtDesc(memberId, HISTORY_STATUSES)
+                : paymentRepository.findAllByMember_IdAndPaymentTypeAndStatusInOrderByCreatedAtDesc(memberId, type, HISTORY_STATUSES);
+
+        return payments.stream()
+                .map(PaymentHistoryResponseDto::from)
+                .toList();
     }
 
     private String createOrderNo() {
