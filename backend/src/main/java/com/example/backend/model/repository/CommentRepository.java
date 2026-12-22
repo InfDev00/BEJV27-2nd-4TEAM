@@ -12,5 +12,5 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
 
     // member 를 fetch join 해서 닉네임 조회 시 N+1 방지
     @EntityGraph(attributePaths = "member")
-    List<Comment> findByPostIdOrderByCreatedAtAscIdAsc(Long postId);
+    List<Comment> findByPostIdOrderByCreatedAtDescIdDesc(Long postId);
 }

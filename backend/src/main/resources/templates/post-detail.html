@@ -34,7 +34,7 @@
         dialog { width: min(440px, 90vw); border: 0; border-radius: 14px; padding: 28px; }
         dialog::backdrop { background: rgba(0, 0, 0, .4); }
         dialog h2 { margin: 0 0 8px; font-size: 20px; }
-        dialog textarea.input { min-height: 90px; margin-top: 12px; }
+        dialog textarea.input { margin-top: 12px; }
         .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
         .host { display: flex; align-items: center; gap: 14px; }
         .host .name { flex: 1; font-weight: 700; font-size: 18px; }
@@ -159,23 +159,27 @@
 
         const actions = el('div', 'actions');
         if (isOwner) {
-            actions.append(
-                button('신청자 관리', 'btn dark block', () => location.href = `/posts/${POST_ID}/applicants`),
-                button('수정', 'btn block', () => location.href = `/posts/${POST_ID}/edit`));
-            if (p.status === 'RECRUITING') {
-                actions.append(
-                    button('모집 마감', 'btn block', run(async () => {
-                        if (confirm('모집을 마감할까요?')) await api(`/api/posts/${POST_ID}/close`, { method: 'PATCH' });
-                    }, load)),
-                    button('모집 취소', 'btn block', run(async () => {
-                        if (confirm('모집을 취소할까요? 신청자에게 취소가 반영됩니다.')) await api(`/api/posts/${POST_ID}/cancel`, { method: 'PATCH' });
-                    }, load)));
+            // 상태별 버튼 — 모집 중: 관리·수정·마감·취소 / 마감: 관리·재개(1시간 이내)·취소 / 취소: 삭제
+            const patch = (text, path, message) => button(text, 'btn block', run(async () => {
+                if (confirm(message)) await api(`/api/posts/${POST_ID}/${path}`, { method: 'PATCH' });
+            }, load));
+            if (p.status === 'CANCELLED') {
+                actions.append(button('삭제', 'btn block', run(async () => {
+                    if (!confirm('게시글을 삭제할까요? 삭제하면 신청자도 이 글을 볼 수 없어요.')) return;
+                    await api(`/api/posts/${POST_ID}`, { method: 'DELETE' });
+                    location.replace('/');
+                })));
+            } else {
+                actions.append(button('신청자 관리', 'btn dark block', () => location.href = `/posts/${POST_ID}/applicants`));
+                if (p.status === 'RECRUITING') {
+                    actions.append(
+                        button('수정', 'btn block', () => location.href = `/posts/${POST_ID}/edit`),
+                        patch('모집 마감', 'close', '모집을 마감할까요? 마감 후 1시간 안에는 다시 열 수 있어요.'));
+                } else if (Date.now() - new Date(p.closedAt) < 60 * 60 * 1000) {   // 서버 REOPEN_LIMIT_HOURS 와 같은 기준
+                    actions.append(patch('모집 재개', 'reopen', '모집을 다시 시작할까요?'));
+                }
+                actions.append(patch('모집 취소', 'cancel', '모집을 취소할까요? 대기·수락된 신청은 모두 거절 처리돼요.'));
             }
-            actions.append(button('삭제', 'link', run(async () => {
-                if (!confirm('게시글을 삭제할까요?')) return;
-                await api(`/api/posts/${POST_ID}`, { method: 'DELETE' });
-                location.replace('/');
-            })));
         } else if (p.status === 'RECRUITING') {
             renderApply(actions, false);
         } else {

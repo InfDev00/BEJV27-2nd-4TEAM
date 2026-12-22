@@ -76,15 +76,15 @@
             </div>
             <div class="field">
                 <label for="birthDate">생년월일</label>
-                <input class="input" id="birthDate" type="date">
-                <p class="hint">만 19세 미만, 만 40세 이상은 가입할 수 없어요</p>
+                <input class="input" id="birthDate" inputmode="numeric" placeholder="예: 19980315" autocomplete="bday" aria-describedby="birthHint birthMsg">
+                <p class="hint" id="birthHint">만 19세 미만, 만 40세 이상은 가입할 수 없어요</p>
                 <p class="error" id="birthMsg"></p>
             </div>
         </div>
 
         <div class="field">
             <label for="phone">전화번호</label>
-            <input class="input" id="phone" inputmode="numeric" placeholder="'-' 없이 숫자만 입력해 주세요" autocomplete="tel">
+            <input class="input" id="phone" inputmode="numeric" placeholder="예: 01012345678" autocomplete="tel">
         </div>
 
         <div class="box terms field">
@@ -161,6 +161,61 @@
         return a;
     };
 
+    // ── 입력하면 구분 기호를 자동으로 넣는다. cuts: 기호가 들어갈 자리(숫자 개수)
+    function autoFormat(id, digits, cuts, sep) {
+        const input = $(id);
+        let prev = '';
+        const format = (typing) => {
+            const d = digits(), [a, b] = cuts(d);
+            // 기호를 직접 친 경우 제자리면 남긴다. 지우는 중이면 남기지 않아야 계속 지울 수 있다
+            const typedSep = typing && (/\D$/.test(input.value) || prev.endsWith(sep)) && (d.length === a || d.length === b);
+            input.value = [d.slice(0, a), d.slice(a, b), d.slice(b)].filter(Boolean).join(sep) + (typedSep ? sep : '');
+            prev = input.value;
+        };
+        input.addEventListener('input', (e) => {
+            if (input.selectionStart === input.value.length) format(!e.inputType?.startsWith('delete'));   // 중간을 고치는 중이면 커서가 튀지 않게 둔다
+        });
+        input.addEventListener('blur', () => { format(false); validate1(); });
+    }
+
+    // 전화번호: 010-1234-5678 (서버에는 숫자만 보낸다)
+    const phoneDigits = () => $('phone').value.replace(/^\s*\+82[\s-]*0?/, '0').replace(/\D/g, '').slice(0, 11);
+    autoFormat('phone', phoneDigits, d => [3, d.startsWith('010') || d.length > 10 ? 7 : 6], '-');
+
+    // 생년월일: 1998 . 03 . 15
+    let birthLeft = false;   // 입력칸을 벗어난 뒤에만 '덜 입력했다'고 알린다
+    // 앞에서부터 읽은 숫자가 실제 날짜로 이어질 수 있는지 (13월, 2월 30일 등은 false)
+    const canBeDate = (d) => {
+        const y = d.slice(0, 4), m = d.slice(4, 6), day = d.slice(6);
+        const last = new Date(+y, +m, 0).getDate();   // 그 달의 마지막 날
+        return /^(1|2|(19|20)\d{0,2})?$/.test(y) && /^([01]?|0[1-9]|1[0-2])$/.test(m)
+            && (day.length < 2 ? day * 10 <= last : day >= 1 && day <= last);
+    };
+    // 월·일을 한 자리로 치면 0을 채우고(3 → 03, 1. → 01), 불가능해지는 숫자부터는 버린다
+    const birthDigits = () => {
+        let d = '';
+        for (const c of $('birthDate').value) {
+            if (/\D/.test(c)) {
+                if (/^\d{4}(\d\d)?[1-9]$/.test(d)) d = d.slice(0, -1) + '0' + d.slice(-1);
+            } else if (d.length === 8) break;
+            else if (canBeDate(d + c)) d += c;
+            else if ((d.length === 4 || d.length === 6) && canBeDate(d + '0' + c)) d += '0' + c;
+            else break;
+        }
+        return d;
+    };
+    $('birthDate').addEventListener('input', () => birthLeft = false);
+    $('birthDate').addEventListener('blur', () => {
+        birthLeft = true;
+        $('birthDate').value += '.';   // 한 자리로 끝낸 날짜도 0을 채운다 (점은 아래 autoFormat 이 정리)
+    });
+    autoFormat('birthDate', birthDigits, () => [4, 6], ' . ');
+    // 다 입력했으면 'YYYY-MM-DD', 아니면 null
+    const birthIso = () => {
+        const d = birthDigits();
+        return d.length === 8 ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : null;
+    };
+
     // ── 회원 정보
     async function checkDup(field, url) {
         const value = $(field).value.trim();
@@ -198,13 +253,14 @@
         const pw = $('password').value, pw2 = $('password2').value;
         $('pwMsg').textContent = pw2 && pw !== pw2 ? '비밀번호가 일치하지 않아요.' : '';
 
-        const birth = $('birthDate').value;
+        const birth = birthIso();
         const ageOk = birth && age(birth) >= 19 && age(birth) < 40;
-        $('birthMsg').textContent = birth && !ageOk ? '가입할 수 없는 나이예요.' : '';
+        $('birthMsg').textContent = birth ? (ageOk ? '' : '가입할 수 없는 나이예요.')
+            : birthLeft && birthDigits() ? '생년월일 8자리를 모두 입력해 주세요. 예: 19980315' : '';
 
         $('next1').disabled = !(verified.email && verified.nickname && pw && pw === pw2
             && document.querySelector('[name=gender]:checked')
-            && ageOk && /^\d{10,11}$/.test($('phone').value) && agrees.every(a => a.checked));
+            && ageOk && /^0\d{9,10}$/.test(phoneDigits()) && agrees.every(a => a.checked));
     }
     // change 는 개별 리스너(전체 동의 등)가 먼저 끝난 뒤 버블링으로 들어온다
     $('step1').addEventListener('input', validate1);
@@ -255,8 +311,8 @@
                 email, password,
                 nickname: $('nickname').value.trim(),
                 gender: document.querySelector('[name=gender]:checked').value,
-                birthDate: $('birthDate').value,
-                phone: $('phone').value,
+                birthDate: birthIso(),
+                phone: phoneDigits(),
                 termsAgreed: true,
                 introduction,
                 interestTagIds: getInterests?.() ?? [],

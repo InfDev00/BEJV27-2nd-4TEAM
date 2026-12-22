@@ -3,8 +3,6 @@ package com.example.backend.service;
 import com.example.backend.model.dto.CommentDto;
 import com.example.backend.model.entity.Comment;
 import com.example.backend.model.entity.Post;
-import com.example.backend.model.enums.NotificationTargetType;
-import com.example.backend.model.enums.NotificationType;
 import com.example.backend.model.repository.CommentRepository;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.PostRepository;
@@ -66,7 +64,7 @@ public class CommentService {
         postRepository.findById(postId)
                 .filter(p -> p.getDeletedAt() == null)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글 없음"));
-        List<Comment> all = commentRepository.findByPostIdOrderByCreatedAtAscIdAsc(postId);
+        List<Comment> all = commentRepository.findByPostIdOrderByCreatedAtDescIdDesc(postId);
         Map<Long, List<CommentDto>> childMap = new HashMap<>();
         List<CommentDto> result = new ArrayList<>();
 
