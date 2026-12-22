@@ -4,10 +4,7 @@ import com.example.backend.model.dto.chat.ChatMessageResponseDto;
 import com.example.backend.model.dto.chat.ChatRoomDto;
 import com.example.backend.model.dto.chat.ChatRoomSummaryDto;
 import com.example.backend.model.entity.*;
-import com.example.backend.model.enums.ChatMessageType;
-import com.example.backend.model.enums.ChatRoomType;
-import com.example.backend.model.enums.ParticipationStatus;
-import com.example.backend.model.enums.PostStatus;
+import com.example.backend.model.enums.*;
 import com.example.backend.model.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -56,7 +53,7 @@ public class ChatRoomService {
     }
 
     @Transactional
-    public ChatRoomDto create(Long postId, ChatRoomType roomType) {
+    public ChatRoomDto create(Long postId) {
         Post post = postRepository.findByIdAndDeletedAtIsNull(postId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시물이 없습니다,"));
 
@@ -64,7 +61,7 @@ public class ChatRoomService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "모집 마감된 게시글만 채팅방을 만들 수 있습니다.");
         }
         ChatRoom room = chatRoomRepository.save(ChatRoom.builder()
-                .roomType(roomType)
+                .roomType(post.getMatchType() == MatchType.MEETING ? ChatRoomType.GROUP : ChatRoomType.DIRECT)
                 .post(post)
                 .build());
 
