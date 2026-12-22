@@ -10,6 +10,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/notifications")
 public class NotificationController {
@@ -40,9 +42,11 @@ public class NotificationController {
         return ResponseEntity.ok(ApiResponse.success("읽기 처리 성공", null));
     }
 
+    // 알림을 페이징 처리했으므로 현재 보이는 알림만 처리할 수 있도록 처리
     @PatchMapping("/read")
-    public ResponseEntity<ApiResponse<Void>> readAll(@AuthenticationPrincipal Long memberId) {
-        notificationService.readAll(memberId);
+    public ResponseEntity<ApiResponse<Void>> readAllByIds(@AuthenticationPrincipal Long memberId,
+                                                          @RequestBody List<Long> ids) {
+        notificationService.readAllByIds(memberId, ids);
         return ResponseEntity.ok(ApiResponse.success("전부 읽기 처리 성공", null));
     }
 }

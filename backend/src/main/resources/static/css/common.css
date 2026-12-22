@@ -17,6 +17,7 @@ header .spacer, .spacer { flex: 1; }
 #noti-panel { position: absolute; top: 48px; right: 0; z-index: 100; width: 340px; max-height: 480px; overflow-y: auto; border: 1px solid #ccc; border-radius: 8px; background: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); }
 #noti-panel button { border: 0; background: none; color: #666; cursor: pointer; }
 .noti-head { display: flex; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid #eee; }
+#noti-msg { margin: 0 12px 0 auto; color: #2a7d46; font-size: 13px; }
 .noti-item { display: block; padding: 12px 16px; border-bottom: 1px solid #eee; font-size: 14px; }
 .noti-item:hover { background: #f7f7f3; }
 .noti-item time { display: block; margin-top: 4px; color: #888; font-size: 12px; }

@@ -100,8 +100,9 @@ public class NotificationService {
     }
 
     @Transactional
-    public void readAll(Long memberId) {
-        notificationRepository.readAll(memberId);
+    public void readAllByIds(Long memberId, List<Long> ids) {
+        if(ids.isEmpty()) return;
+        notificationRepository.readAllByIds(memberId, ids);
     }
 
     @Transactional(readOnly = true)

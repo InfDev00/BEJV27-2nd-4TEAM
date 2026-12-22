@@ -3,6 +3,7 @@ const PAGE_SIZE = 10;
 const $ = (id) => document.getElementById(id);
 const bell = $('noti-bell'), badge = $('noti-badge'), panel = $('noti-panel'), list = $('noti-list'), more = $('noti-more');
 let size = PAGE_SIZE;
+let shownIds = [];   // 지금 창에 보이는 알림
 
 const urlOf = (n) => n.type === 'APPLY' ? `/posts/${n.targetId}/applicants` : `/posts/${n.targetId}`;
 
@@ -25,6 +26,7 @@ function item(n) {
 async function load() {
     const { content, totalElements } = await api(`/api/notifications?size=${size}`);
     list.replaceChildren(...content.map(item));
+    shownIds = content.map(n => n.id);
     more.hidden = content.length >= totalElements;
     badge.textContent = totalElements > 99 ? '99+' : totalElements;
     badge.hidden = totalElements === 0;
@@ -40,7 +42,28 @@ function toggle(open) {
 
 bell.onclick = () => toggle(panel.hidden);
 more.onclick = () => { size += PAGE_SIZE; load().catch(e => alert(e.message)); };
-$('noti-read-all').onclick = () => api('/api/notifications/read', { method: 'PATCH' }).then(load).catch(e => alert(e.message));
+// 보이는 알림만 읽음 처리한다. 읽은 알림이 사라지는 효과를 준 뒤 남은 알림을 보여 준다
+$('noti-read-all').onclick = async () => {
+    const count = shownIds.length;
+    if (!count) return;
+    let fade;
+    try {
+        await api('/api/notifications/read', { method: 'PATCH', body: shownIds });
+        fade = list.animate({ opacity: [1, 0], transform: ['none', 'translateX(-24px)'] }, { duration: 300, fill: 'forwards' });
+        await fade.finished;
+        size = PAGE_SIZE;
+        await load();
+        showMessage(`${count}개를 읽었어요`);
+    } catch (e) { alert(e.message); }
+    fade?.cancel();   // 새 목록이 보이도록 효과를 푼다
+};
+
+let messageTimer;
+function showMessage(text) {
+    $('noti-msg').textContent = text;
+    clearTimeout(messageTimer);
+    messageTimer = setTimeout(() => $('noti-msg').textContent = '', 3000);
+}
 document.addEventListener('click', (e) => { if (!panel.hidden && !e.target.closest('.noti')) toggle(false); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) { toggle(false); bell.focus(); } });
 

@@ -341,7 +341,10 @@
         title.append(el('span', 'muted', count));
         section.replaceChildren(
             title,
-            commentForm(null, LOGGED_IN ? '궁금한 점을 남겨 주세요' : '로그인 후 댓글을 남길 수 있어요', () => loadComments(section)),
+            commentForm(null, LOGGED_IN ? '궁금한 점을 남겨 주세요' : '로그인 후 댓글을 남길 수 있어요', async () => {
+                await loadComments(section);   // 입력창이 새로 만들어지므로 커서를 다시 넣어 준다
+                section.querySelector(':scope > form input')?.focus();
+            }),
             ...list.map(c => commentItem(c, section, false)));
     }
 

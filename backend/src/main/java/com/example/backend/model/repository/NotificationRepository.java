@@ -7,14 +7,18 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
+import java.util.List;
+
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
     @Modifying
     @Query("""
     UPDATE Notification n
     SET n.isRead = TRUE
-    WHERE n.receiver.id = :receiverId AND n.isRead = FALSE
+    WHERE n.receiver.id = :receiverId
+    AND n.id IN :ids
+    AND n.isRead = FALSE
 """)
-    void readAll(Long receiverId);
+    void readAllByIds(Long receiverId, List<Long> ids);
 
     @Query("""
     SELECT n FROM Notification n
