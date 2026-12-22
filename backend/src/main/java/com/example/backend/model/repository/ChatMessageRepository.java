@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> {
@@ -17,4 +18,12 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
             LIMIT :limit
             """)
     List<ChatMessage> findAllByRoomIdAndIdBefore(Long roomId, Long before, Integer limit);
+
+    @Query("""
+                SELECT c FROM ChatMessage c
+                WHERE c.room.roomId = :roomId
+                ORDER BY c.messageId DESC
+                LIMIT 1
+            """)
+    Optional<ChatMessage> findLastByRoomId(Long roomId);
 }
