@@ -30,7 +30,7 @@ public class ParticipationScheduler {
     public void createChatRooms() {
         for (Long postId : service.findPostIdsForChatRoom()) {
             try {
-                chatRoomService.create(postId, ChatRoomType.GROUP);
+                chatRoomService.create(postId);
             } catch (RuntimeException e) {
                 // 한 게시글이 실패해도 나머지 채팅방은 계속 만든다
                 log.error("채팅방 자동 생성 실패 postId = {}", postId, e);

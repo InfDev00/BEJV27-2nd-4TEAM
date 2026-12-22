@@ -52,6 +52,7 @@ public class NotificationService {
 
     @Transactional
     public void notifyChatRoomCreate(Member receiver, ChatRoom chatRoom) {
+        if(receiver.getId().equals(chatRoom.getPost().getMember().getId())) return;
         // sender를 비울 수 없어서 방장 대입.
         notify(receiver, chatRoom.getPost().getMember(), NotificationType.SYSTEM, NotificationTargetType.CHAT_ROOM,
                 chatRoom.getRoomId(), String.format("%s 방에 초대되었습니다.", chatRoom.getPost().getTitle()));

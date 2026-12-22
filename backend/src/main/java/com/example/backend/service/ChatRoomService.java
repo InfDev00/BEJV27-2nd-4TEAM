@@ -4,16 +4,15 @@ import com.example.backend.model.dto.chat.ChatMessageResponseDto;
 import com.example.backend.model.dto.chat.ChatRoomDto;
 import com.example.backend.model.dto.chat.ChatRoomSummaryDto;
 import com.example.backend.model.entity.*;
-import com.example.backend.model.enums.ChatMessageType;
-import com.example.backend.model.enums.ChatRoomType;
-import com.example.backend.model.enums.ParticipationStatus;
-import com.example.backend.model.enums.PostStatus;
+import com.example.backend.model.enums.*;
 import com.example.backend.model.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
@@ -32,6 +31,7 @@ public class ChatRoomService {
     private final ParticipationRepository participationRepository;
     private final NotificationService notificationService;
     private final ApplicationEventPublisher eventPublisher;
+    private final SimpMessagingTemplate messagingTemplate;
 
     @Autowired
     public ChatRoomService(ChatRoomRepository chatRoomRepository,
@@ -40,7 +40,8 @@ public class ChatRoomService {
                            PostRepository postRepository,
                            ParticipationRepository participationRepository,
                            NotificationService notificationService,
-                           ApplicationEventPublisher eventPublisher) {
+                           ApplicationEventPublisher eventPublisher,
+                           SimpMessagingTemplate messagingTemplate) {
         this.chatRoomRepository = chatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
         this.chatMessageRepository = chatMessageRepository;
@@ -48,10 +49,11 @@ public class ChatRoomService {
         this.participationRepository = participationRepository;
         this.notificationService = notificationService;
         this.eventPublisher = eventPublisher;
+        this.messagingTemplate = messagingTemplate;
     }
 
     @Transactional
-    public ChatRoomDto create(Long postId, ChatRoomType roomType) {
+    public ChatRoomDto create(Long postId) {
         Post post = postRepository.findByIdAndDeletedAtIsNull(postId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시물이 없습니다,"));
 
@@ -59,7 +61,7 @@ public class ChatRoomService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "모집 마감된 게시글만 채팅방을 만들 수 있습니다.");
         }
         ChatRoom room = chatRoomRepository.save(ChatRoom.builder()
-                .roomType(roomType)
+                .roomType(post.getMatchType() == MatchType.MEETING ? ChatRoomType.GROUP : ChatRoomType.DIRECT)
                 .post(post)
                 .build());
 
@@ -119,6 +121,8 @@ public class ChatRoomService {
 
     @Transactional
     public ChatMessageResponseDto send(Long roomId, Long memberId, String content) {
+        if(content == null || content.isBlank() || content.length() > 1000)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "문장 길이가 맞지 않습니다.");
         ChatRoomMember roomMember = chatRoomMemberRepository.findActiveByRoomIdAndMemberId(roomId, memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 멤버 아닙니다."));
 
@@ -173,6 +177,11 @@ public class ChatRoomService {
         chatRoomMemberRepository.findActiveByRoomIdAndMemberId(roomId, memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 멤버 아닙니다."));
         return loadPage(roomId, before);
+    }
+
+    @TransactionalEventListener
+    public void broadcast(ChatMessageResponseDto message) {
+        messagingTemplate.convertAndSend("/topic/" + message.roomId(), message);
     }
 
     @Transactional(readOnly = true)

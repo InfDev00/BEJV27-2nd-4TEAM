@@ -2,16 +2,16 @@ package com.example.backend.controller;
 
 import com.example.backend.model.dto.chat.ChatMessageRequestDto;
 import com.example.backend.model.dto.chat.ChatMessageResponseDto;
+import com.example.backend.security.ApiResponse;
 import com.example.backend.service.ChatRoomService;
-import org.springframework.messaging.handler.annotation.DestinationVariable;
-import org.springframework.messaging.handler.annotation.MessageMapping;
-import org.springframework.messaging.handler.annotation.Payload;
-import org.springframework.messaging.handler.annotation.SendTo;
+import org.springframework.messaging.handler.annotation.*;
+import org.springframework.messaging.simp.annotation.SendToUser;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.security.Principal;
 
@@ -29,6 +29,13 @@ public class ChatMessageController {
                                        ChatMessageRequestDto request,
                                        Principal principal) {
         return chatRoomService.send(roomId, Long.valueOf(principal.getName()), request.content());
+    }
+
+    // 에러 발생 시 queue로 전달
+    @MessageExceptionHandler(ResponseStatusException.class)
+    @SendToUser(destinations = "/queue/error", broadcast = false)
+    public ApiResponse<Void> handleError(ResponseStatusException e) {
+        return ApiResponse.fail(e.getReason());
     }
 }
 /*
