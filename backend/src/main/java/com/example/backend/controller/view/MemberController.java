@@ -36,6 +36,12 @@ public class MemberController {
         return "mypage";
     }
 
+    @GetMapping("/mypage/activity")
+    public String activity(@AuthenticationPrincipal Long memberId, Model model) {
+        model.addAttribute("myId", memberId);
+        return "activity";
+    }
+
     @GetMapping("/mypage/edit")
     public String editMember() {return "edit-member";}
 
