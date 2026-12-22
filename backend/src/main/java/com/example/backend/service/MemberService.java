@@ -29,12 +29,16 @@ public class MemberService {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final ParticipationService participationService;
+    private final ChatRoomService chatRoomService;
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
     private final TokenManager tokenManager;
 
-    public MemberService(ParticipationService participationService, MemberRepository memberRepository, PasswordEncoder passwordEncoder, TokenManager tokenManager) {
+    public MemberService(ParticipationService participationService,
+                         ChatRoomService chatRoomService,
+                         MemberRepository memberRepository, PasswordEncoder passwordEncoder, TokenManager tokenManager) {
         this.participationService = participationService;
+        this.chatRoomService = chatRoomService;
         this.memberRepository = memberRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenManager = tokenManager;
@@ -113,6 +117,7 @@ public class MemberService {
         }
 
         participationService.cancelAllByMember(memberId);
+        chatRoomService.leaveAllByMemberId(memberId);
         member.withdraw();
         tokenManager.blacklistAccessToken(accessToken);
         tokenManager.deleteRefreshToken(memberId);
