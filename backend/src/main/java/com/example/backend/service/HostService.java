@@ -1,0 +1,114 @@
+package com.example.backend.service;
+
+import com.example.backend.model.dto.HostApplicationDto;
+import com.example.backend.model.entity.HostApplication;
+import com.example.backend.model.entity.Member;
+import com.example.backend.model.enums.HostApplicationStatus;
+import com.example.backend.model.repository.HostRepository;
+import com.example.backend.model.repository.MemberRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalDateTime;
+import java.util.Optional;
+
+@Service
+public class HostService {
+    private final HostRepository hostRepository;
+    private final MemberRepository memberRepository;
+
+    public HostService(HostRepository hostRepository,
+                       MemberRepository memberRepository) {
+        this.hostRepository = hostRepository;
+        this.memberRepository = memberRepository;
+    }
+
+    @Transactional
+    public HostApplicationDto apply(Long memberId, String introduction) {
+        if (introduction != null && introduction.length() > 1000)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "소개글은 1000자까지만 가능합니다.");
+
+        Optional<HostApplication> existing = hostRepository.findByMemberId(memberId);
+        if (existing.isPresent()) {
+            HostApplication application = existing.get();
+            if (application.getStatus() != HostApplicationStatus.REJECTED)
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 신청된 계정입니다.");
+
+            application.updater()
+                    .introduction(introduction)
+                    .status(HostApplicationStatus.PENDING)
+                    .reviewer(null)
+                    .rejectReason(null)
+                    .reviewedAt(null);
+            return HostApplicationDto.from(application);
+        }
+
+        // 기존에 없던 경우
+        HostApplication application = HostApplication.builder()
+                .member(memberRepository.getReferenceById(memberId))
+                .introduction(introduction)
+                .status(HostApplicationStatus.PENDING).build();
+
+        hostRepository.save(application);
+
+        return HostApplicationDto.from(application);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<HostApplicationDto> findAll(int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        return hostRepository.findAll(pageable).map(HostApplicationDto::from);
+    }
+
+    @Transactional(readOnly = true)
+    public HostApplicationDto findById(Long applicationId) {
+        HostApplication application = hostRepository.findById(applicationId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 신청은 없습니다."));
+        return HostApplicationDto.from(application);
+    }
+
+    @Transactional(readOnly = true)
+    public HostApplicationDto findByMemberId(Long memberId) {
+        HostApplication application = hostRepository.findByMemberId(memberId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 사용자의 신청이 없습니다."));
+        return HostApplicationDto.from(application);
+    }
+
+    @Transactional
+    public HostApplicationDto approve(Long applicationId, Long reviewerId) {
+        return review(applicationId, reviewerId, HostApplicationStatus.APPROVED, null);
+    }
+
+    @Transactional
+    public HostApplicationDto reject(Long applicationId, Long reviewerId, String rejectReason) {
+        if (!StringUtils.hasText(rejectReason) || rejectReason.length() > 300)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "거절 사유를 적절하게 입력해주세요.");
+
+        return review(applicationId, reviewerId, HostApplicationStatus.REJECTED, rejectReason);
+    }
+
+    private HostApplicationDto review(Long applicationId, Long reviewerId,
+                                      HostApplicationStatus status, String rejectReason) {
+        HostApplication application = hostRepository.findById(applicationId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 신청은 없습니다."));
+
+        if (application.getStatus() != HostApplicationStatus.PENDING)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "대기 상태의 요청만 리뷰 가능합니다.");
+
+        Member reviewer = memberRepository.findById(reviewerId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "리뷰어가 존재하지 않습니다."));
+        application.updater()
+                .reviewer(reviewer)
+                .status(status)
+                .reviewedAt(LocalDateTime.now())
+                .rejectReason(rejectReason);
+
+        return HostApplicationDto.from(application);
+    }
+}

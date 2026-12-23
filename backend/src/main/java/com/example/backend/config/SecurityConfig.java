@@ -50,6 +50,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/posts/*/comment", "/api/tags", "/api/posts/*", "/api/posts/*/likes", "/api/posts").permitAll()
                         .requestMatchers(HttpMethod.GET, "/posts/*").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/profiles").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/hosts").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/hosts/me").authenticated()
+                        .requestMatchers("/api/hosts/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex

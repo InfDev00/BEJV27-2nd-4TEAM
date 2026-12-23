@@ -1,0 +1,63 @@
+package com.example.backend.controller;
+
+import com.example.backend.model.dto.HostApplicationDto;
+import com.example.backend.security.ApiResponse;
+import com.example.backend.service.HostService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("api/hosts")
+public class HostApiController {
+
+    private final HostService hostService;
+
+    @Autowired
+    public HostApiController(HostService hostService) {
+        this.hostService = hostService;
+    }
+
+    @PostMapping
+    public ResponseEntity<ApiResponse<HostApplicationDto>> apply(@AuthenticationPrincipal Long memberId,
+                                                   @RequestBody HostApplicationDto request) {
+        return ResponseEntity.ok(ApiResponse.success("주선자 신청 성공",
+                hostService.apply(memberId, request.introduction())));
+    }
+
+    @GetMapping
+    public ResponseEntity<ApiResponse<Page<HostApplicationDto>>> findAll(@RequestParam(defaultValue = "0") int page,
+                                                                         @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(ApiResponse.success("전체 신청 탐색 성공",
+                hostService.findAll(page, size)));
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<ApiResponse<HostApplicationDto>> findMine(@AuthenticationPrincipal Long memberId) {
+        return ResponseEntity.ok(ApiResponse.success("내 신청 조회 성공",
+                hostService.findByMemberId(memberId)));
+    }
+
+    @GetMapping("/{applicationId}")
+    public ResponseEntity<ApiResponse<HostApplicationDto>> findById(@PathVariable Long applicationId) {
+        return ResponseEntity.ok(ApiResponse.success("해당 신청 탐색 성공",
+                hostService.findById(applicationId)));
+    }
+
+    @PatchMapping("/{applicationId}/approve")
+    public ResponseEntity<ApiResponse<HostApplicationDto>> approve(@PathVariable Long applicationId,
+                                                                  @AuthenticationPrincipal Long memberId) {
+        return ResponseEntity.ok(ApiResponse.success("신청 수락 성공",
+                hostService.approve(applicationId, memberId)));
+    }
+
+    @PatchMapping("/{applicationId}/reject")
+    public ResponseEntity<ApiResponse<HostApplicationDto>> reject(@PathVariable Long applicationId,
+                                                                  @AuthenticationPrincipal Long memberId,
+                                                                  @RequestBody HostApplicationDto request) {
+        return ResponseEntity.ok(ApiResponse.success("신청 거절 성공",
+                hostService.reject(applicationId, memberId, request.rejectReason())));
+    }
+}
