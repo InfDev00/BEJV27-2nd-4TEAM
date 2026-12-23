@@ -44,9 +44,16 @@ public class AuthController {
 
     @GetMapping("/duple_nickname")
     public ResponseEntity<ApiResponse<Void>> dupleNickname(@RequestParam String nickname) {
-        authService.isExistNickname(nickname);
+        authService.isExistsNickname(nickname);
         return ResponseEntity.ok()
-                .body(ApiResponse.success("사용 가능한 닉네임 입니다..", null));
+                .body(ApiResponse.success("사용 가능한 닉네임 입니다.", null));
+    }
+
+    @GetMapping("/duple_phone")
+    public ResponseEntity<ApiResponse<Void>> duplePhone(@RequestParam String phone) {
+        authService.isExistsPhone(phone);
+        return ResponseEntity.ok()
+                .body(ApiResponse.success("사용 가능한 전화번호 입니다.", null));
     }
 
     // 로그인 시 jwt 토큰을 쿠키에 저장하도록 설정한다.

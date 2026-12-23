@@ -84,7 +84,11 @@
 
         <div class="field">
             <label for="phone">전화번호</label>
-            <input class="input" id="phone" inputmode="numeric" placeholder="예: 01012345678" autocomplete="tel">
+            <div class="inline">
+                <input class="input" id="phone" inputmode="numeric" placeholder="예: 01012345678" autocomplete="tel">
+                <button class="btn" type="button" id="checkPhone">중복 확인</button>
+            </div>
+            <p class="error" id="phoneMsg"></p>
         </div>
 
         <div class="box terms field">
@@ -146,7 +150,7 @@
 <script src="/js/common.js"></script>
 <script>
     const $ = (id) => document.getElementById(id);
-    const verified = { email: null, nickname: null };   // 중복 확인을 통과한 값
+    const verified = { email: null, nickname: null, phone: null };   // 중복 확인을 통과한 값
     const agrees = [...document.querySelectorAll('.agree')];
 
     const show = (id) => {
@@ -217,12 +221,27 @@
     };
 
     // ── 회원 정보
+    /**
+     * 중복 확인·비교에 쓰는 값. 전화번호는 서버에 저장되는 형태(숫자만)로 맞춘다.
+     * @param {string} field 입력칸 id
+     * @returns {string}
+     */
+    function fieldValue(field) {
+        return field === 'phone' ? phoneDigits() : $(field).value.trim();
+    }
+
+    /**
+     * 입력값의 중복 여부를 서버에 확인하고 결과를 메시지로 보여 준다.
+     * @param {string} field 입력칸 id (email | nickname | phone)
+     * @param {string} url 중복 확인 API 경로
+     */
     async function checkDup(field, url) {
-        const value = $(field).value.trim();
+        const value = fieldValue(field);
         const msg = $(field + 'Msg');
         msg.className = 'error';
         if (!value) return msg.textContent = '값을 입력해 주세요.';
         if (field === 'email' && !$(field).checkValidity()) return msg.textContent = '이메일 형식이 올바르지 않아요.';
+        if (field === 'phone' && !/^0\d{9,10}$/.test(value)) return msg.textContent = '전화번호 형식이 올바르지 않아요.';
         try {
             await api(`${url}?${field}=${encodeURIComponent(value)}`);
             verified[field] = value;
@@ -236,6 +255,7 @@
     }
     $('checkEmail').onclick = () => checkDup('email', '/api/auth/duple_email');
     $('checkNickname').onclick = () => checkDup('nickname', '/api/auth/duple_nickname');
+    $('checkPhone').onclick = () => checkDup('phone', '/api/auth/duple_phone');
 
     // 전체 동의 ↔ 개별 동의 (체크하면 전부 체크, 해제하면 전부 해제)
     $('agreeAll').addEventListener('change', (e) => agrees.forEach(a => a.checked = e.target.checked));
@@ -243,8 +263,8 @@
 
     function validate1() {
         // 값이 바뀌면 중복 확인을 다시 받아야 한다
-        for (const f of ['email', 'nickname']) {
-            if (verified[f] !== null && verified[f] !== $(f).value.trim()) {
+        for (const f of ['email', 'nickname', 'phone']) {
+            if (verified[f] !== null && verified[f] !== fieldValue(f)) {
                 verified[f] = null;
                 $(f + 'Msg').className = 'error';
                 $(f + 'Msg').textContent = '중복 확인을 다시 해 주세요.';
@@ -258,7 +278,7 @@
         $('birthMsg').textContent = birth ? (ageOk ? '' : '가입할 수 없는 나이예요.')
             : birthLeft && birthDigits() ? '생년월일 8자리를 모두 입력해 주세요. 예: 19980315' : '';
 
-        $('next1').disabled = !(verified.email && verified.nickname && pw && pw === pw2
+        $('next1').disabled = !(verified.email && verified.nickname && verified.phone && pw && pw === pw2
             && document.querySelector('[name=gender]:checked')
             && ageOk && /^0\d{9,10}$/.test(phoneDigits()) && agrees.every(a => a.checked));
     }
