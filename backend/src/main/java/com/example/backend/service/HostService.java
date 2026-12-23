@@ -3,7 +3,9 @@ package com.example.backend.service;
 import com.example.backend.model.dto.HostApplicationDto;
 import com.example.backend.model.entity.HostApplication;
 import com.example.backend.model.entity.Member;
+import com.example.backend.model.entity.Subscription;
 import com.example.backend.model.enums.HostApplicationStatus;
+import com.example.backend.model.enums.MemberRole;
 import com.example.backend.model.repository.HostRepository;
 import com.example.backend.model.repository.MemberRepository;
 import org.springframework.data.domain.Page;
@@ -110,5 +112,26 @@ public class HostService {
                 .rejectReason(rejectReason);
 
         return HostApplicationDto.from(application);
+    }
+
+    @Transactional
+    public void validatePayable(Long memberId) {
+        getApproved(memberId);
+    }
+
+    @Transactional
+    public void activateHost(Long memberId, Subscription subscription) {
+        HostApplication application = getApproved(memberId);
+        application.updater().subscription(subscription);
+
+        Member member = application.getMember();
+        if(member.getRole() != MemberRole.ADMIN) member.updateRole(MemberRole.HOST);
+    }
+
+    private HostApplication getApproved(Long memberId) {
+        return hostRepository.findByMemberId(memberId)
+                .filter(a -> a.getStatus() == HostApplicationStatus.APPROVED)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "주선자 승인 후 결제할 수 있습니다."));
+
     }
 }

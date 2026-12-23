@@ -55,6 +55,10 @@ public class HostApplication {
         private Updater(HostApplication application) {
             this.application = application;
         }
+        public Updater subscription(Subscription subscription) {
+            application.subscription = subscription;
+            return this;
+        }
         public Updater introduction(String introduction) {
             application.introduction = introduction;
             return this;
