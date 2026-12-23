@@ -103,6 +103,13 @@ public class ParticipationServiceImpl implements ParticipationService {
                 .toList();
     }
 
+    @Override
+    public ParticipationResponseDto findMine(Long postId, Long memberId) {
+        Participation participation = participationRepository.findByPost_IdAndMember_Id(postId, memberId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "신청이 존재하지 않습니다."));
+        return ParticipationResponseDto.from(participation);
+    }
+
     // 글을 쓴 주선자가 맞는지 확인 (수락 / 거절에서도 같이 쓴다)
     private void checkHost(Post post, Long memberId) {
         if (!post.getMember().getId().equals(memberId)) {

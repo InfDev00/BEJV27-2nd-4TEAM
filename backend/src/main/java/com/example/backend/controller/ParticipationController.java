@@ -72,6 +72,13 @@ public class ParticipationController {
         return ResponseEntity.ok(service.cancel(postId, memberId));
     }
 
+    // 내 신청 조회 : 이 게시글에 내가 신청한 상태를 본다
+    @GetMapping("/me")
+    public ResponseEntity<ParticipationResponseDto> findMine(@PathVariable Long postId,
+                                                             @AuthenticationPrincipal Long memberId) {
+        return ResponseEntity.ok(service.findMine(postId, memberId));
+    }
+
     // 신청자 프로필 보기 : 주선자가 수락하기 전에 확인한다
     @GetMapping("/{participationId}/profile")
     public ResponseEntity<ProfileResponseDto> findApplicantProfile(@PathVariable Long postId,
