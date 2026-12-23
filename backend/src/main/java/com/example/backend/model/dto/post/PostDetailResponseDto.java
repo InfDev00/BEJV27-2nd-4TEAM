@@ -18,6 +18,8 @@ public record PostDetailResponseDto(
         LocalDateTime meetAt,
         int maleCapacity,
         int femaleCapacity,
+        int maleAccepted, // 신청 인원 표시 목적
+        int femaleAccepted,
         PostStatus status,
         int fee,
         int viewCount,

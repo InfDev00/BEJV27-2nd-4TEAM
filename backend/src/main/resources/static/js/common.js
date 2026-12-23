@@ -51,6 +51,25 @@ function timeAgo(iso) {
 const MATCH_TYPE = { MEETING: '미팅', BLIND_DATE: '소개팅' };
 const POST_STATUS = { RECRUITING: '모집 중', CLOSED: '모집 마감', CANCELLED: '모집 취소' };
 
+// ponytail: 작성자 필터 API가 없어 전체 목록을 훑는다. 글이 많아지면 내 글 조회 API로 교체
+async function fetchPosts() {
+    const posts = [];
+    for (let page = 0, total = 1; page < total; page++) {
+        const data = await api(`/api/posts?page=${page}&size=100`);
+        posts.push(...data.content);
+        total = data.totalPages;
+    }
+    return posts;
+}
+
+// 신청 응답에는 글 정보가 없어 글 목록과 합친다. 삭제된 글은 목록에 없어 post 가 undefined
+async function fetchMyParticipations() {
+    const mine = await api('/api/participations/me');
+    if (!mine.length) return [];
+    const posts = new Map((await fetchPosts()).map(p => [p.postId, p]));
+    return mine.map(m => ({ ...m, post: posts.get(m.postId) }));
+}
+
 // 태그 선택 칩 (관심사 INTEREST 최대 5, 매력 CHARM 최대 3). 선택된 tagId 배열을 돌려주는 함수를 반환.
 async function tagPicker(container, type, max, selectedIds = []) {
     const tags = await api(`/api/tags?type=${type}`);
