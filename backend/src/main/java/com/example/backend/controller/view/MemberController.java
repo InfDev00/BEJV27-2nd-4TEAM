@@ -1,6 +1,7 @@
 package com.example.backend.controller.view;
 
 import com.example.backend.service.MemberService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -13,9 +14,12 @@ import java.time.Period;
 public class MemberController {
 
     private final MemberService memberService;
+    private final String tossClientKey;
 
-    public MemberController(MemberService memberService) {
+    public MemberController(MemberService memberService,
+                            @Value("${toss.payments.client-key:}") String tossClientKey) {
         this.memberService = memberService;
+        this.tossClientKey = tossClientKey;
     }
 
     @GetMapping("/login")
@@ -41,6 +45,16 @@ public class MemberController {
         model.addAttribute("myId", memberId);
         return "activity";
     }
+
+    // 정기 결제 상품 선택. 토스 결제창에서 돌아오는 주소로도 쓴다 (?paymentKey=... / ?code=...)
+    @GetMapping("/mypage/subscription")
+    public String subscription(Model model) {
+        model.addAttribute("tossClientKey", tossClientKey);
+        return "subscription";
+    }
+
+    @GetMapping("/mypage/payments")
+    public String payments() {return "payments";}
 
     @GetMapping("/mypage/edit")
     public String editMember() {return "edit-member";}
