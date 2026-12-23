@@ -189,7 +189,8 @@ public class ParticipationServiceImpl implements ParticipationService {
         }
 
         participation.setStatus(ParticipationStatus.CANCELLED);
-        notificationService.notifyParticipate(memberId, participation.getMember().getId(), postId, NotificationType.CANCEL);
+        Post post = participation.getPost();
+        notificationService.notifyParticipate(post.getMember(), participation.getMember(), post, NotificationType.CANCEL);
         return ParticipationResponseDto.from(participation);
     }
 

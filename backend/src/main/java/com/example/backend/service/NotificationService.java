@@ -71,9 +71,9 @@ public class NotificationService {
     }
 
     @Transactional
-    public void notifyParticipate(Long memberId, Long senderId, Long postId, NotificationType type) {
+    public void notifyParticipate(Long receiverId, Long senderId, Long postId, NotificationType type) {
         notifyParticipate(
-                memberRepository.getReferenceById(memberId),
+                memberRepository.getReferenceById(receiverId),
                 memberRepository.getReferenceById(senderId),
                 postRepository.findById(postId)
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시물이 없습니다.")),
@@ -86,7 +86,7 @@ public class NotificationService {
             case APPLY -> String.format("%s님이 %s에 참여 신청했습니다.", sender.getNickname(), post.getTitle());
             case ACCEPT -> String.format("%s 참여 신청이 수락되었습니다.", post.getTitle());
             case REJECT -> String.format("%s 참여 신청이 거절되었습니다.", post.getTitle());
-            case CANCEL -> String.format("%S님이 %S 참여 신청을 취소했습니다.", sender.getNickname(), post.getTitle());
+            case CANCEL -> String.format("%s님이 %s 참여 신청을 취소했습니다.", sender.getNickname(), post.getTitle());
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "적절하지 않은 타입입니다.");
         };
 
