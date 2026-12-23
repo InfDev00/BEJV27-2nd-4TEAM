@@ -128,5 +128,5 @@ public class PaymentService {
     private String createOrderNo() {
         return SUBSCRIPTION_ORDER_PREFIX + UUID.randomUUID().toString().replace("-", "");
     }
-    private static final String TOSS_STATUS_DONE = "DONT";
+    private static final String TOSS_STATUS_DONE = "DONE";
 }
