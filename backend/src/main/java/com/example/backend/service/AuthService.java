@@ -89,9 +89,15 @@ public class AuthService {
         }
     }
 
-    public void isExistNickname(String nickname) {
+    public void isExistsNickname(String nickname) {
         if (memberRepository.existsByNickname(nickname)) {
             throw new DuplicateMemberException("이미 존재하는 닉네임 입니다.");
+        }
+    }
+
+    public void isExistsPhone(String phone) {
+        if (memberRepository.existsByPhone(phone)) {
+            throw new DuplicateMemberException("이미 존재하는 전화번호 입니다.");
         }
     }
 

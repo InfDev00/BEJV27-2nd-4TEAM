@@ -44,6 +44,43 @@
     // 정기 결제 · 참여 확정 미팅 카드 (설계서 SCR-PRF-003)
     let subscriptions = [];   // 이용 중인 구독 [{ planName, endAt }], 조회 실패 시 null
     let participations = [];  // 내 참여 신청 [{ status, post }], 조회 실패 시 null
+    let region = null; // 동네 인증 { verifiedValue, verifiedAt }, 인증 전이면 null
+
+    // 동네 인증 카드 : 브라우저 위치로 동네를 확인한다 (좌표는 서버에 저장하지 않는다)
+    function regionCard() {
+        const c = el('div', 'stat-card');
+        const msg = el('p', 'stat-label');
+        msg.setAttribute('role', 'alert');
+        const b = button(region ? '다시 인증' : '동네 인증', 'btn', () => verifyRegion(b, msg));
+        c.append(el('p', 'stat-label', '동네 인증'),
+            el('p', 'stat-value', region ? region.verifiedValue : '인증 전'), b, msg);
+        return c;
+    }
+
+    function verifyRegion(b, msg) {
+        if (!navigator.geolocation) {
+            msg.textContent = '이 브라우저는 위치 확인을 지원하지 않아요.';
+            return;
+        }
+        b.disabled = true;
+        msg.textContent = '위치 확인 중...';
+        navigator.geolocation.getCurrentPosition(async pos => {
+            try {
+                region = await api('/api/verifications/region', { method: 'POST', body: {
+                    latitude: pos.coords.latitude,
+                    longitude: pos.coords.longitude
+                }});
+                showView();
+            } catch (e) {
+                msg.textContent = e.message; // 서버 메시지 (예: 국내 위치만 인증할 수 있습니다.)
+                b.disabled = false;
+            }
+        }, () => {
+            msg.textContent = '위치를 가져오지 못했어요. 브라우저 위치 권한을 확인해 주세요.';
+            b.disabled = false;
+        }, { enableHighAccuracy: true, timeout: 10000 });
+    }
+
     function statCards() {
         const card = (label, value) => {
             const c = el('div', 'stat-card');
@@ -56,7 +93,7 @@
         const joinText = !participations ? '불러오지 못했어요'
             : `${participations.filter(p => p.status === 'ACCEPTED' && new Date(p.post?.meetAt) > new Date()).length}건`;
         const row = el('div', 'stat-cards');
-        row.append(card('이용 중인 정기 결제', subText), card('참여 확정 미팅', joinText));
+        row.append(card('이용 중인 정기 결제', subText), card('참여 확정 미팅', joinText), regionCard());
         return row;
     }
 
@@ -158,10 +195,11 @@
 
     async function load() {
         try {
-            [profile, subscriptions, participations] = await Promise.all([
+            [profile, subscriptions, participations, region] = await Promise.all([
                 api('/api/profiles/me'),
                 api('/api/subscriptions/me').catch(() => null),   // 카드 조회가 실패해도 프로필은 보여 준다
-                fetchMyParticipations().catch(() => null)
+                fetchMyParticipations().catch(() => null),
+                api('/api/verifications/region').catch(() => null) // 인증 전이면 404 -> null
             ]);
             showView();
         } catch (e) {
