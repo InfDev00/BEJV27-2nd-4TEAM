@@ -5,6 +5,7 @@ public enum NotificationType {
     APPLY,
     ACCEPT,
     REJECT,
+    RESET,
     CANCEL,
     FOLLOW,
     SUBSCRIPTION,

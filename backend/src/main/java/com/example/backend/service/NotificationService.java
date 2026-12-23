@@ -1,10 +1,7 @@
 package com.example.backend.service;
 
 import com.example.backend.model.dto.NotificationDto;
-import com.example.backend.model.entity.ChatRoom;
-import com.example.backend.model.entity.Member;
-import com.example.backend.model.entity.Notification;
-import com.example.backend.model.entity.Post;
+import com.example.backend.model.entity.*;
 import com.example.backend.model.enums.NotificationTargetType;
 import com.example.backend.model.enums.NotificationType;
 import com.example.backend.model.repository.MemberRepository;
@@ -71,6 +68,18 @@ public class NotificationService {
     }
 
     @Transactional
+    public void notifyParticipate(Participation participation, NotificationType type) {
+        boolean isFromHost = type == NotificationType.ACCEPT
+                || type == NotificationType.REJECT
+                || type == NotificationType.RESET;
+
+        Member receiver = isFromHost ? participation.getMember() : participation.getPost().getMember();
+        Member sender = !isFromHost ? participation.getMember() : participation.getPost().getMember();
+
+        notifyParticipate(receiver, sender, participation.getPost(), type);
+    }
+
+    @Transactional
     public void notifyParticipate(Long receiverId, Long senderId, Long postId, NotificationType type) {
         notifyParticipate(
                 memberRepository.getReferenceById(receiverId),
@@ -87,6 +96,7 @@ public class NotificationService {
             case ACCEPT -> String.format("%s 참여 신청이 수락되었습니다.", post.getTitle());
             case REJECT -> String.format("%s 참여 신청이 거절되었습니다.", post.getTitle());
             case CANCEL -> String.format("%s님이 %s 참여 신청을 취소했습니다.", sender.getNickname(), post.getTitle());
+            case RESET -> String.format("%s 참여 신청이 대기 상태로 변경되었습니다", post.getTitle());
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "적절하지 않은 타입입니다.");
         };
 
