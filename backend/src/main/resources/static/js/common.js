@@ -33,6 +33,13 @@ function fmtDateTime(iso) {
     return `${d.getMonth() + 1}월 ${d.getDate()}일(${WEEK[d.getDay()]}) ${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+// 2026.12.31 (index.html 에 fmtDate 가 따로 있어 이름을 다르게 둔다)
+function fmtYmd(iso) {
+    if (!iso) return '-';
+    const d = new Date(iso);
+    return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function timeAgo(iso) {
     const sec = (Date.now() - new Date(iso)) / 1000;
     if (sec < 60) return '방금 전';
@@ -43,6 +50,25 @@ function timeAgo(iso) {
 
 const MATCH_TYPE = { MEETING: '미팅', BLIND_DATE: '소개팅' };
 const POST_STATUS = { RECRUITING: '모집 중', CLOSED: '모집 마감', CANCELLED: '모집 취소' };
+
+// ponytail: 작성자 필터 API가 없어 전체 목록을 훑는다. 글이 많아지면 내 글 조회 API로 교체
+async function fetchPosts() {
+    const posts = [];
+    for (let page = 0, total = 1; page < total; page++) {
+        const data = await api(`/api/posts?page=${page}&size=100`);
+        posts.push(...data.content);
+        total = data.totalPages;
+    }
+    return posts;
+}
+
+// 신청 응답에는 글 정보가 없어 글 목록과 합친다. 삭제된 글은 목록에 없어 post 가 undefined
+async function fetchMyParticipations() {
+    const mine = await api('/api/participations/me');
+    if (!mine.length) return [];
+    const posts = new Map((await fetchPosts()).map(p => [p.postId, p]));
+    return mine.map(m => ({ ...m, post: posts.get(m.postId) }));
+}
 
 // 태그 선택 칩 (관심사 INTEREST 최대 5, 매력 CHARM 최대 3). 선택된 tagId 배열을 돌려주는 함수를 반환.
 async function tagPicker(container, type, max, selectedIds = []) {
@@ -82,7 +108,13 @@ function profileView(p, extra, opts = {}) {
     nameRow.append(name);
     if (opts.menu) nameRow.append(opts.menu);
     const follow = el('p', 'pf-follow');
-    follow.append('팔로워 ', el('b', null, p.followerCount), '팔로잉 ', el('b', null, p.followingCount));
+    for (const [label, count, path] of [['팔로워', p.followerCount, 'followers'], ['팔로잉', p.followingCount, 'followings']]) {
+        const b = el('button', null, label + ' ');
+        b.type = 'button';
+        b.append(el('b', null, count));
+        b.onclick = () => openFollowList(p.memberId, label, path);
+        follow.append(b);
+    }
     const info = el('div', 'pf-info');
     info.append(nameRow, follow);
     if (extra) info.append(extra);
@@ -106,6 +138,38 @@ function profileView(p, extra, opts = {}) {
     const root = el('div');
     root.append(top, el('h3', 'pf-h', '자기소개'), ...introBlocks(p.introduction), tagsRow);
     return root;
+}
+
+// 팔로워·팔로잉 목록 창. path: followers | followings
+async function openFollowList(memberId, label, path) {
+    let members;
+    try {
+        members = await api(`/api/follows/${memberId}/${path}`);
+    } catch (e) {
+        alert(e.message);
+        return;
+    }
+    const dialog = el('dialog', 'follow-dialog');
+    const title = el('h2', null, `${label} ${members.length}`);
+    title.id = 'followTitle';
+    dialog.setAttribute('aria-labelledby', title.id);
+    const list = el('ul');
+    list.append(...members.map(m => {
+        const li = el('li');
+        const link = el('a', null, m.nickname);
+        link.href = `/profiles/${m.memberId}`;   // 본인이면 서버가 /mypage 로 보낸다
+        li.append(el('div', 'avatar'), link);
+        return li;
+    }));
+    if (!members.length) list.append(el('li', 'muted', label === '팔로워' ? '아직 팔로워가 없어요.' : '아직 팔로잉한 회원이 없어요.'));
+    const close = el('button', 'btn', '닫기');
+    close.type = 'button';
+    close.onclick = () => dialog.close();
+    dialog.append(title, list, close);
+    dialog.onclick = (e) => { if (e.target === dialog) dialog.close(); };   // 바깥(backdrop)을 누르면 닫기
+    dialog.onclose = () => dialog.remove();
+    document.body.append(dialog);
+    dialog.showModal();
 }
 
 // 자기소개는 "질문\n답\n\n질문\n답" 형태로 저장된다(회원가입 질문형 자기소개).

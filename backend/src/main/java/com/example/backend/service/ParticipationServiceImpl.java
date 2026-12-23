@@ -1,5 +1,6 @@
 package com.example.backend.service;
 
+import com.example.backend.model.dto.participation.ApplicantProfileDto;
 import com.example.backend.model.dto.participation.ParticipationRequestDto;
 import com.example.backend.model.dto.participation.ParticipationResponseDto;
 import com.example.backend.model.dto.profile.ProfileResponseDto;
@@ -8,6 +9,7 @@ import com.example.backend.model.entity.Participation;
 import com.example.backend.model.entity.Post;
 import com.example.backend.model.enums.*;
 import com.example.backend.model.repository.MemberRepository;
+import com.example.backend.model.repository.MemberTagRepository;
 import com.example.backend.model.repository.ParticipationRepository;
 import com.example.backend.model.repository.PostRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +20,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional(readOnly = true)
@@ -27,6 +31,7 @@ public class ParticipationServiceImpl implements ParticipationService {
     private final ParticipationRepository participationRepository;
     private final PostRepository postRepository;
     private final MemberRepository memberRepository;
+    private final MemberTagRepository memberTagRepository;
     private final ProfileService profileService;
     private final NotificationService notificationService;
 
@@ -34,11 +39,13 @@ public class ParticipationServiceImpl implements ParticipationService {
     public ParticipationServiceImpl(ParticipationRepository participationRepository,
                                     PostRepository postRepository,
                                     MemberRepository memberRepository,
+                                    MemberTagRepository memberTagRepository,
                                     ProfileService profileService,
                                     NotificationService notificationService) {
         this.participationRepository = participationRepository;
         this.postRepository = postRepository;
         this.memberRepository = memberRepository;
+        this.memberTagRepository = memberTagRepository;
         this.profileService = profileService;
         this.notificationService = notificationService;
     }
@@ -100,6 +107,47 @@ public class ParticipationServiceImpl implements ParticipationService {
         }
         return participations.stream()
                 .map(ParticipationResponseDto::from)
+                .toList();
+    }
+
+    @Override
+    public ParticipationResponseDto findMine(Long postId, Long memberId) {
+        Participation participation = participationRepository.findByPost_IdAndMember_Id(postId, memberId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "신청이 존재하지 않습니다."));
+        return ParticipationResponseDto.from(participation);
+    }
+
+    @Override
+    public List<ParticipationResponseDto> findAllMine(Long memberId) {
+        return
+                participationRepository.findByMember_IdAndHostFalseOrderByCreatedAtDesc(memberId).stream()
+                        .map(ParticipationResponseDto::from)
+                        .toList();
+    }
+
+    @Override
+    public List<ApplicantProfileDto> findApplicantProfiles(Long postId, Long memberId) {
+        Post post = findPost(postId);
+        checkHost(post, memberId);
+
+        // 탈퇴 회원도 막히지 않도록 memberService 대신 신청에 붙은 회원을 바로 쓴다
+        List<Member> members = participationRepository
+                .findByPost_IdAndHostFalseOrderByCreatedAtAsc(postId).stream()
+                .map(Participation::getMember)
+                .toList();
+
+        // 관심사를 한 번에 가져와서 회원별로 묶는다
+        List<Long> memberIds = members.stream().map(Member::getId).toList();
+        Map<Long, List<String>> interests = memberTagRepository
+                .findByMember_IdInAndTag_TagType(memberIds, TagType.INTEREST).stream()
+                .collect(Collectors.groupingBy(
+                        memberTag -> memberTag.getMember().getId(),
+                        Collectors.mapping(memberTag ->
+                                memberTag.getTag().getName(), Collectors.toList())));
+
+        return members.stream()
+                .map(member -> ApplicantProfileDto.from(member,
+                        interests.getOrDefault(member.getId(), List.of())))
                 .toList();
     }
 
@@ -281,10 +329,10 @@ public class ParticipationServiceImpl implements ParticipationService {
         LocalDateTime now = LocalDateTime.now();
 
         for (Participation participation :
-             participationRepository.findByPost_IdAndHostFalseOrderByCreatedAtAsc(postId)) {
+                participationRepository.findByPost_IdAndHostFalseOrderByCreatedAtAsc(postId)) {
 
             if (participation.getStatus() == ParticipationStatus.APPLIED
-                || participation.getStatus() == ParticipationStatus.ACCEPTED) {
+                    || participation.getStatus() == ParticipationStatus.ACCEPTED) {
                 participation.setStatus(ParticipationStatus.REJECTED);
                 participation.setDecidedAt(now);
             }

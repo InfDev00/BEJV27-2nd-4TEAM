@@ -280,6 +280,8 @@ public class PostService {
                 post.getMeetAt(),
                 post.getMaleCapacity(),
                 post.getFemaleCapacity(),
+                countAccepted(post, "MALE"),
+                countAccepted(post, "FEMALE"),
                 post.getStatus(),
                 post.getFee(),
                 post.getViewCount(),
@@ -289,6 +291,17 @@ public class PostService {
                 likeInfo.likeCount(),
                 likeInfo.liked()
         );
+    }
+
+    private int countAccepted(Post post, String gender) {
+        long accepted = participationRepository.countByPost_IdAndHostFalseAndStatusAndMember_Gender(
+                post.getId(), ParticipationStatus.ACCEPTED, gender);
+
+        // 소개팅은 주선자 포함 처리
+        if(post.getMatchType() == MatchType.BLIND_DATE && gender.equals(post.getMember().getGender())) {
+            accepted++;
+        }
+        return (int)accepted;
     }
 
     //게시글 수정 메서드

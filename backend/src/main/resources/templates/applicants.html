@@ -65,8 +65,8 @@
 <script src="/js/common.js"></script>
 <script th:inline="javascript">
     const POST_ID = /*[[${postId}]]*/ 0;
-    const META = /*[[${applicantMeta}]]*/ {};        // memberId → { gender, age, interests } (주선자에게만 채워짐)
-    const HOST_GENDER = /*[[${hostGender}]]*/ null;
+    const PROFILES = /*[[${applicantProfiles}]]*/ [];   // [{ memberId, gender, age, interests }]
+    const META = Object.fromEntries(PROFILES.map(p => [p.memberId, p]));
     const GENDER = { MALE: '남', FEMALE: '여' };
     const TABS = [ ['', '전체'], ['MALE', '남자'], ['FEMALE', '여자'] ];
     // 목록 정렬: 대기 → 수락(결제 대기·확정) → 거절 → 취소
@@ -75,8 +75,8 @@
     const list = document.getElementById('list');
 
     const meta = (p) => META[p.memberId] ?? {};
-    // TODO: 결제 기능이 생기면 payments(participation_id, status=PAID) 로 판단. 지금은 결제 데이터가 없어 항상 false
-    const isPaid = (p) => false;
+    // TODO: 결제 기능이 생기면 payments(participation_id, status=PAID) 로 판단. 지금은 무료 미팅만 수락 즉시 확정
+    const isPaid = (p) => !post.fee;
 
     const button = (text, cls, onclick) => {
         const b = el('button', cls, text);
@@ -111,10 +111,20 @@
         }
     }
 
+    // 서버 checkDecidable 과 같은 기준: 모집 중이거나 마감 후 1시간 이내
+    const decidable = () => post.status === 'RECRUITING'
+        || (post.status === 'CLOSED' && Date.now() - new Date(post.closedAt) < 60 * 60 * 1000);
+
     // 상태별 오른쪽 영역 — 대기: [거절][수락] / 수락: 결제 대기 / 결제 완료: 참여 확정 / 거절·취소: 표시만
+    // 수락·거절은 결정 기한 안이면 [되돌리기]로 다시 대기 상태로 바꿀 수 있다
     function ops(p, row) {
         const box = el('div', 'ops');
         box.append(button('프로필', 'link', () => toggleProfile(p, row)));
+        if ((p.status === 'ACCEPTED' || p.status === 'REJECTED') && decidable()) {
+            box.append(button('되돌리기', 'link', () => {
+                if (confirm(`${p.nickname}님의 신청을 대기 상태로 되돌릴까요?`)) change(p, 'reset');
+            }));
+        }
         if (p.status === 'APPLIED') {
             box.append(
                 button('거절', 'btn', () => { if (confirm(`${p.nickname}님의 신청을 거절할까요?`)) change(p, 'reject'); }),
@@ -157,13 +167,7 @@
         list.replaceChildren(...(shown.length ? shown.map(row) : [el('p', 'msg', '신청자가 없어요.')]));
     }
 
-    // 성별 정원 게이지: 수락(결제 대기 포함)이 자리를 차지한다. 소개팅은 주선자도 자기 성별 한 자리를 쓴다(서버 정원 검사와 같은 기준).
-    function seats(gender) {
-        let n = all.filter(p => p.status === 'ACCEPTED' && meta(p).gender === gender).length;
-        if (post.matchType === 'BLIND_DATE' && HOST_GENDER === gender) n++;
-        return n;
-    }
-
+    // 성별 정원 게이지: 수락(결제 대기 포함)이 자리를 차지한다. 소개팅은 주선자 자리까지 서버가 세어 준다.
     function gauge(label, taken, cap) {
         const head = el('div', 'gauge-label');
         head.append(el('span', null, `${label} 확정`), el('b', null, `${taken} / ${cap}명`));
@@ -189,10 +193,10 @@
                   el('dt', null, '참가비'), el('dd', null, post.fee ? `${post.fee.toLocaleString()}원` : '무료'));
 
         box.append(head,
-            ...gauge('남자', seats('MALE'), post.maleCapacity),
-            ...gauge('여자', seats('FEMALE'), post.femaleCapacity),
+            ...gauge('남자', post.maleAccepted, post.maleCapacity),
+            ...gauge('여자', post.femaleAccepted, post.femaleCapacity),
             el('hr', 'divider'), dl,
-            el('p', 'sub', '수락한 신청자가 참가비를 결제하면 참여가 확정돼요. 남녀 정원이 모두 차면 모집이 마감돼요.'));
+            el('p', 'sub', `${post.fee ? '수락한 신청자가 참가비를 결제하면' : '신청을 수락하면'} 참여가 확정돼요. 남녀 정원이 모두 차면 모집이 마감돼요.`));
 
         const aside = document.getElementById('aside');
         aside.replaceChildren(box);
@@ -204,8 +208,8 @@
                         await api(`/api/posts/${POST_ID}/cancel`, { method: 'PATCH' });
                         await load();
                     } catch (e) { alert(e.message); }
-                }),
-                el('p', 'sub center', '취소 시 확정자 참가비는 전액 환급돼요'));
+                }));
+            if (post.fee) aside.append(el('p', 'sub center', '취소 시 확정자 참가비는 전액 환급돼요'));
         }
     }
 
