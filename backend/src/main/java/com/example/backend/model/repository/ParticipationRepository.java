@@ -49,4 +49,7 @@ public interface ParticipationRepository extends JpaRepository<Participation, Lo
     List<Long> findPostIdsWithoutChatRoom(@Param("status") ParticipationStatus status,
                                           @Param("postStatus") PostStatus postStatus,
                                           @Param("closedAt") LocalDateTime closedAt);
+
+    // 내 신청 목록 (최근 신청 순)
+    List<Participation> findByMember_IdAndHostFalseOrderByCreatedAtDesc(Long memberId);
 }
