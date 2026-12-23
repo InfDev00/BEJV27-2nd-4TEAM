@@ -25,6 +25,9 @@ public interface ParticipationService {
     // 신청 취소 (REQ-PST-009)
     ParticipationResponseDto cancel(Long postId, Long memberId);
 
+    // 내 신청 조회 : 이 게시글에 내가 신청한 내역
+    ParticipationResponseDto findMine(Long postId, Long memberId);
+
     // 마감 후 1시간이 지나도 대기 중인 신청을 자동으로 거절
     void rejectExpired();
 

@@ -110,10 +110,20 @@
         }
     }
 
+    // 서버 checkDecidable 과 같은 기준: 모집 중이거나 마감 후 1시간 이내
+    const decidable = () => post.status === 'RECRUITING'
+        || (post.status === 'CLOSED' && Date.now() - new Date(post.closedAt) < 60 * 60 * 1000);
+
     // 상태별 오른쪽 영역 — 대기: [거절][수락] / 수락: 결제 대기 / 결제 완료: 참여 확정 / 거절·취소: 표시만
+    // 수락·거절은 결정 기한 안이면 [되돌리기]로 다시 대기 상태로 바꿀 수 있다
     function ops(p, row) {
         const box = el('div', 'ops');
         box.append(button('프로필', 'link', () => toggleProfile(p, row)));
+        if ((p.status === 'ACCEPTED' || p.status === 'REJECTED') && decidable()) {
+            box.append(button('되돌리기', 'link', () => {
+                if (confirm(`${p.nickname}님의 신청을 대기 상태로 되돌릴까요?`)) change(p, 'reset');
+            }));
+        }
         if (p.status === 'APPLIED') {
             box.append(
                 button('거절', 'btn', () => { if (confirm(`${p.nickname}님의 신청을 거절할까요?`)) change(p, 'reject'); }),
