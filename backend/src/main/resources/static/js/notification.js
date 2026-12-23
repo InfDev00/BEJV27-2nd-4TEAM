@@ -7,6 +7,7 @@ let shownIds = [];   // 지금 창에 보이는 알림
 
 const urlOf = (n) => {
     if (n.targetType === 'CHAT_ROOM') return `/chats?room=${n.targetId}`;
+    if (n.targetType === 'MEMBER') return `/profiles/${n.targetId}`;
     return n.type === 'APPLY' ? `/posts/${n.targetId}/applicants` : `/posts/${n.targetId}`;
 };
 

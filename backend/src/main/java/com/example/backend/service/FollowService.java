@@ -21,6 +21,7 @@ public class FollowService {
 
     private final FollowRepository followRepository;
     private final MemberRepository memberRepository;
+    private final NotificationService notificationService;
 
     @Transactional
     public void follow(Long followerId, Long followingId) {
@@ -44,6 +45,7 @@ public class FollowService {
         } catch (DataIntegrityViolationException e) { // 데이터 무결성 검사시 예외
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 팔로우한 회원입니다.");
         }
+        notificationService.notifyFollow(following, follower);
     }
     @Transactional
     public void unfollow(Long followerId, Long followingId) {
@@ -60,6 +62,7 @@ public class FollowService {
                 .map(follow -> FollowMemberResponseDto.from(follow.getFollower()))
                 .toList();
     }
+
     // 팔로잉 목록
     public List<FollowMemberResponseDto> findFollowings(Long memberId) {
         validateMemberExists(memberId);
