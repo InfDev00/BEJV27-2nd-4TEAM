@@ -21,6 +21,7 @@ public class FollowService {
 
     private final FollowRepository followRepository;
     private final MemberRepository memberRepository;
+    private final NotificationService notificationService;
 
     @Transactional
     public void follow(Long followerId, Long followingId) {
@@ -41,6 +42,7 @@ public class FollowService {
         Member following = memberRepository.getReferenceById(followingId);
         try {                                         // 중복 클릭 검사
             followRepository.saveAndFlush(new Follow(follower, following));
+            notificationService.notifyFollow(follower, following);
         } catch (DataIntegrityViolationException e) { // 데이터 무결성 검사시 예외
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 팔로우한 회원입니다.");
         }

@@ -51,6 +51,12 @@ public class NotificationService {
     }
 
     @Transactional
+    public void notifyFollow(Member receiver, Member sender) {
+        notify(receiver, sender, NotificationType.FOLLOW, NotificationTargetType.MEMBER,
+                sender.getId(), String.format("%s님이 팔로우했습니다", sender.getNickname()));
+    }
+
+    @Transactional
     public void notifyChatRoomCreate(Member receiver, ChatRoom chatRoom) {
         if(receiver.getId().equals(chatRoom.getPost().getMember().getId())) return;
         // sender를 비울 수 없어서 방장 대입.
