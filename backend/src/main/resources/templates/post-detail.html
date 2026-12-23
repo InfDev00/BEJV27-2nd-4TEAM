@@ -131,15 +131,13 @@
             if (hint) d.append(el('p', 'sub', hint));
             return d;
         };
-        // TODO: 확정 인원 API가 생기면 교체. 지금은 화면 확인용 임의 값
-        const ACCEPTED_PLACEHOLDER = { male: 1, female: 1 };
         const caps = el('div');
         for (const [label, accepted, cap] of [
-            ['남자', ACCEPTED_PLACEHOLDER.male, p.maleCapacity],
-            ['여자', ACCEPTED_PLACEHOLDER.female, p.femaleCapacity]
+            ['남자', p.maleAccepted, p.maleCapacity],
+            ['여자', p.femaleAccepted, p.femaleCapacity]
         ]) {
             const r = el('div', 'cap');
-            r.append(el('span', null, label), el('span', null, `${Math.min(accepted, cap)} / ${cap}명`));
+            r.append(el('span', null, label), el('span', null, `${accepted} / ${cap}명`));
             caps.append(r);
         }
         const dl = el('dl');

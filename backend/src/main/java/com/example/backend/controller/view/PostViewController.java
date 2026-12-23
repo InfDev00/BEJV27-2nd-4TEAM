@@ -82,7 +82,6 @@ public class PostViewController {
 
         model.addAttribute("postId", postId);
         model.addAttribute("applicantMeta", meta);
-        model.addAttribute("hostGender", memberService.getMemberById(memberId).gender());
         return "applicants";
     }
 }

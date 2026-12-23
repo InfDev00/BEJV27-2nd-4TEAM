@@ -66,7 +66,6 @@
 <script th:inline="javascript">
     const POST_ID = /*[[${postId}]]*/ 0;
     const META = /*[[${applicantMeta}]]*/ {};        // memberId → { gender, age, interests } (주선자에게만 채워짐)
-    const HOST_GENDER = /*[[${hostGender}]]*/ null;
     const GENDER = { MALE: '남', FEMALE: '여' };
     const TABS = [ ['', '전체'], ['MALE', '남자'], ['FEMALE', '여자'] ];
     // 목록 정렬: 대기 → 수락(결제 대기·확정) → 거절 → 취소
@@ -157,13 +156,7 @@
         list.replaceChildren(...(shown.length ? shown.map(row) : [el('p', 'msg', '신청자가 없어요.')]));
     }
 
-    // 성별 정원 게이지: 수락(결제 대기 포함)이 자리를 차지한다. 소개팅은 주선자도 자기 성별 한 자리를 쓴다(서버 정원 검사와 같은 기준).
-    function seats(gender) {
-        let n = all.filter(p => p.status === 'ACCEPTED' && meta(p).gender === gender).length;
-        if (post.matchType === 'BLIND_DATE' && HOST_GENDER === gender) n++;
-        return n;
-    }
-
+    // 성별 정원 게이지: 수락(결제 대기 포함)이 자리를 차지한다. 소개팅은 주선자 자리까지 서버가 세어 준다.
     function gauge(label, taken, cap) {
         const head = el('div', 'gauge-label');
         head.append(el('span', null, `${label} 확정`), el('b', null, `${taken} / ${cap}명`));
@@ -189,8 +182,8 @@
                   el('dt', null, '참가비'), el('dd', null, post.fee ? `${post.fee.toLocaleString()}원` : '무료'));
 
         box.append(head,
-            ...gauge('남자', seats('MALE'), post.maleCapacity),
-            ...gauge('여자', seats('FEMALE'), post.femaleCapacity),
+            ...gauge('남자', post.maleAccepted, post.maleCapacity),
+            ...gauge('여자', post.femaleAccepted, post.femaleCapacity),
             el('hr', 'divider'), dl,
             el('p', 'sub', '수락한 신청자가 참가비를 결제하면 참여가 확정돼요. 남녀 정원이 모두 차면 모집이 마감돼요.'));
 
