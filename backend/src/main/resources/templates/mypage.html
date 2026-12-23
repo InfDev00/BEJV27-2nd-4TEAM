@@ -42,8 +42,8 @@
     };
 
     // 정기 결제 · 참여 확정 미팅 카드 (설계서 SCR-PRF-003)
-    // TODO: 참여 확정 미팅 수는 내 참여 조회 API가 생기면 채운다
     let subscriptions = [];   // 이용 중인 구독 [{ planName, endAt }], 조회 실패 시 null
+    let participations = [];  // 내 참여 신청 [{ status, post }], 조회 실패 시 null
     function statCards() {
         const card = (label, value) => {
             const c = el('div', 'stat-card');
@@ -52,8 +52,11 @@
         };
         const subText = !subscriptions ? '불러오지 못했어요'
             : subscriptions.map(s => `${s.planName} · ${fmtYmd(s.endAt).slice(5)} 만료`).join(', ') || '없음';
+        // 결제 기능이 생기기 전까지는 수락된 신청을 확정으로 세고, 지난 미팅은 뺀다
+        const joinText = !participations ? '불러오지 못했어요'
+            : `${participations.filter(p => p.status === 'ACCEPTED' && new Date(p.post?.meetAt) > new Date()).length}건`;
         const row = el('div', 'stat-cards');
-        row.append(card('이용 중인 정기 결제', subText), card('참여 확정 미팅', '준비 중'));
+        row.append(card('이용 중인 정기 결제', subText), card('참여 확정 미팅', joinText));
         return row;
     }
 
@@ -155,9 +158,10 @@
 
     async function load() {
         try {
-            [profile, subscriptions] = await Promise.all([
+            [profile, subscriptions, participations] = await Promise.all([
                 api('/api/profiles/me'),
-                api('/api/subscriptions/me').catch(() => null)   // 구독 조회가 실패해도 프로필은 보여 준다
+                api('/api/subscriptions/me').catch(() => null),   // 카드 조회가 실패해도 프로필은 보여 준다
+                fetchMyParticipations().catch(() => null)
             ]);
             showView();
         } catch (e) {

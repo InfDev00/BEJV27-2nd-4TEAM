@@ -65,7 +65,8 @@
 <script src="/js/common.js"></script>
 <script th:inline="javascript">
     const POST_ID = /*[[${postId}]]*/ 0;
-    const META = /*[[${applicantMeta}]]*/ {};        // memberId → { gender, age, interests } (주선자에게만 채워짐)
+    const PROFILES = /*[[${applicantProfiles}]]*/ [];   // [{ memberId, gender, age, interests }]
+    const META = Object.fromEntries(PROFILES.map(p => [p.memberId, p]));
     const GENDER = { MALE: '남', FEMALE: '여' };
     const TABS = [ ['', '전체'], ['MALE', '남자'], ['FEMALE', '여자'] ];
     // 목록 정렬: 대기 → 수락(결제 대기·확정) → 거절 → 취소
@@ -74,8 +75,8 @@
     const list = document.getElementById('list');
 
     const meta = (p) => META[p.memberId] ?? {};
-    // TODO: 결제 기능이 생기면 payments(participation_id, status=PAID) 로 판단. 지금은 결제 데이터가 없어 항상 false
-    const isPaid = (p) => false;
+    // TODO: 결제 기능이 생기면 payments(participation_id, status=PAID) 로 판단. 지금은 무료 미팅만 수락 즉시 확정
+    const isPaid = (p) => !post.fee;
 
     const button = (text, cls, onclick) => {
         const b = el('button', cls, text);
@@ -195,7 +196,7 @@
             ...gauge('남자', post.maleAccepted, post.maleCapacity),
             ...gauge('여자', post.femaleAccepted, post.femaleCapacity),
             el('hr', 'divider'), dl,
-            el('p', 'sub', '수락한 신청자가 참가비를 결제하면 참여가 확정돼요. 남녀 정원이 모두 차면 모집이 마감돼요.'));
+            el('p', 'sub', `${post.fee ? '수락한 신청자가 참가비를 결제하면' : '신청을 수락하면'} 참여가 확정돼요. 남녀 정원이 모두 차면 모집이 마감돼요.`));
 
         const aside = document.getElementById('aside');
         aside.replaceChildren(box);
@@ -207,8 +208,8 @@
                         await api(`/api/posts/${POST_ID}/cancel`, { method: 'PATCH' });
                         await load();
                     } catch (e) { alert(e.message); }
-                }),
-                el('p', 'sub center', '취소 시 확정자 참가비는 전액 환급돼요'));
+                }));
+            if (post.fee) aside.append(el('p', 'sub center', '취소 시 확정자 참가비는 전액 환급돼요'));
         }
     }
 
