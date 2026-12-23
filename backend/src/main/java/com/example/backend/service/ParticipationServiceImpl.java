@@ -206,6 +206,7 @@ public class ParticipationServiceImpl implements ParticipationService {
 
         participation.setStatus(ParticipationStatus.APPLIED);
         participation.setDecidedAt(null);
+        notificationService.notifyParticipate(participation, NotificationType.RESET);
         return ParticipationResponseDto.from(participation);
     }
 
@@ -230,6 +231,7 @@ public class ParticipationServiceImpl implements ParticipationService {
         }
 
         participation.setStatus(ParticipationStatus.CANCELLED);
+        notificationService.notifyParticipate(participation, NotificationType.CANCEL);
         return ParticipationResponseDto.from(participation);
     }
 
@@ -302,6 +304,8 @@ public class ParticipationServiceImpl implements ParticipationService {
         for (Participation participation : participations) {
             participation.setStatus(ParticipationStatus.REJECTED);
             participation.setDecidedAt(now);
+
+            notificationService.notifyParticipate(participation, NotificationType.REJECT);
         }
     }
 
@@ -320,6 +324,7 @@ public class ParticipationServiceImpl implements ParticipationService {
 
         for (Participation participation : participations) {
             participation.setStatus(ParticipationStatus.CANCELLED);
+            notificationService.notifyParticipate(participation, NotificationType.CANCEL);
         }
     }
 
@@ -335,6 +340,8 @@ public class ParticipationServiceImpl implements ParticipationService {
                     || participation.getStatus() == ParticipationStatus.ACCEPTED) {
                 participation.setStatus(ParticipationStatus.REJECTED);
                 participation.setDecidedAt(now);
+
+                notificationService.notifyParticipate(participation, NotificationType.REJECT);
             }
         }
     }
