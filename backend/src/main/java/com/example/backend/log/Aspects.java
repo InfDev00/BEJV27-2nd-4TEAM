@@ -26,7 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Slf4j
 @Aspect
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE)
+@Order(Ordered.HIGHEST_PRECEDENCE + 2)
 public class Aspects {
 
     // 예외 핸들러 실행 결과의 상태 코드를 기준으로 예외 로그를 남긴다.
