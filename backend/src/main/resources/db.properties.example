@@ -3,3 +3,4 @@ db.driver=com.mysql.cj.jdbc.Driver
 db.url=jdbc:mysql://localhost:3306/heartbit?serverTimezone=Asia/Seoul
 db.username=root
 db.password=
+KAKAO_REST_API_KEY=
