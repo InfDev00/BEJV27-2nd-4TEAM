@@ -95,8 +95,8 @@ public class AuthService {
         }
     }
 
-    public void isExistsPhone(String phone){
-        if(memberRepository.existsByPhone(phone)){
+    public void isExistsPhone(String phone) {
+        if (memberRepository.existsByPhone(phone)) {
             throw new DuplicateMemberException("이미 존재하는 전화번호 입니다.");
         }
     }
