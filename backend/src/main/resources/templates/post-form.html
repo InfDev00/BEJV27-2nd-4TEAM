@@ -18,6 +18,7 @@
         .seg span { display: block; padding: 12px; text-align: center; cursor: pointer; }
         .seg input:checked + span { background: #333; color: #fff; font-weight: 700; }
         .seg input:disabled + span { cursor: not-allowed; }
+        .seg input:disabled:not(:checked) + span { color: #aaa; }
         .seg input:focus-visible + span { outline: 2px solid #333; outline-offset: -4px; }
 
         /* 대표 이미지 */
@@ -97,6 +98,7 @@
                     <label><input type="radio" name="matchType" value="MEETING" checked><span>미팅</span></label>
                     <label><input type="radio" name="matchType" value="BLIND_DATE"><span>소개팅 1:1</span></label>
                 </div>
+                <p class="hint" id="hostHint" hidden>미팅은 주선자만 만들 수 있어요. <a class="link" href="/mypage/host">주선자 신청하기 ›</a></p>
             </div>
 
             <div class="field">
@@ -467,6 +469,16 @@
     }
     document.querySelectorAll('[name=matchType]').forEach(r => r.onchange = renderSteppers);
 
+    // 미팅은 주선자(이용 중인 HOST 구독이 있는 회원)만 만들 수 있다. 조회에 실패하면 막지 않고 서버 검증에 맡긴다
+    async function limitMeeting() {
+        const subs = await api('/api/subscriptions/me').catch(() => null);
+        if (!subs || subs.some(s => s.planType === 'HOST')) return;
+        document.querySelector('[name=matchType][value=MEETING]').disabled = true;
+        document.querySelector('[name=matchType][value=BLIND_DATE]').checked = true;
+        $('hostHint').hidden = false;
+        renderSteppers();
+    }
+
     // ── 등록 / 수정
     function check() {
         if (!$('title').value.trim()) return '제목을 입력해 주세요.';
@@ -546,7 +558,7 @@
         renderPurposeTags();
     }
 
-    if (POST_ID) loadForEdit(); else render();
+    if (POST_ID) loadForEdit(); else { render(); limitMeeting(); }
 </script>
 </body>
 </html>

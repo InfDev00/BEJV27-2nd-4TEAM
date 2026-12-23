@@ -51,34 +51,22 @@
         const c = el('div', 'stat-card');
         const msg = el('p', 'stat-label');
         msg.setAttribute('role', 'alert');
-        const b = button(region ? '다시 인증' : '동네 인증', 'btn', () => verifyRegion(b, msg));
+        const b = button(region ? '다시 인증' : '동네 인증', 'btn', () => updateRegion(b, msg));
         c.append(el('p', 'stat-label', '동네 인증'),
             el('p', 'stat-value', region ? region.verifiedValue : '인증 전'), b, msg);
         return c;
     }
 
-    function verifyRegion(b, msg) {
-        if (!navigator.geolocation) {
-            msg.textContent = '이 브라우저는 위치 확인을 지원하지 않아요.';
-            return;
-        }
+    async function updateRegion(b, msg) {
         b.disabled = true;
         msg.textContent = '위치 확인 중...';
-        navigator.geolocation.getCurrentPosition(async pos => {
-            try {
-                region = await api('/api/verifications/region', { method: 'POST', body: {
-                    latitude: pos.coords.latitude,
-                    longitude: pos.coords.longitude
-                }});
-                showView();
-            } catch (e) {
-                msg.textContent = e.message; // 서버 메시지 (예: 국내 위치만 인증할 수 있습니다.)
-                b.disabled = false;
-            }
-        }, () => {
-            msg.textContent = '위치를 가져오지 못했어요. 브라우저 위치 권한을 확인해 주세요.';
+        try {
+            region = await verifyRegion();
+            showView();
+        } catch (e) {
+            msg.textContent = e.message;
             b.disabled = false;
-        }, { enableHighAccuracy: true, timeout: 10000 });
+        }
     }
 
     function statCards() {
