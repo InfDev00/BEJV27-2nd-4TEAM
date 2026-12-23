@@ -1,5 +1,6 @@
 package com.example.backend.service;
 
+import com.example.backend.model.dto.participation.ApplicantProfileDto;
 import com.example.backend.model.dto.participation.ParticipationRequestDto;
 import com.example.backend.model.dto.participation.ParticipationResponseDto;
 import com.example.backend.model.dto.profile.ProfileResponseDto;
@@ -27,6 +28,12 @@ public interface ParticipationService {
 
     // 내 신청 조회 : 이 게시글에 내가 신청한 내역
     ParticipationResponseDto findMine(Long postId, Long memberId);
+
+    // 내 신청 목록 : 내가 신청한 모든 게시글 (내 활동 화면)
+    List<ParticipationResponseDto> findAllMine(Long memberId);
+
+    // 신청자 프로필 : 성별, 나이, 관심사 (신청자 목록 화면)
+    List<ApplicantProfileDto> findApplicantProfiles(Long postId, Long memberId);
 
     // 마감 후 1시간이 지나도 대기 중인 신청을 자동으로 거절
     void rejectExpired();
