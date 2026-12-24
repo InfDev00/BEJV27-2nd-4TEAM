@@ -63,6 +63,10 @@ async function verifyRegion() {
 const MATCH_TYPE = { MEETING: '미팅', BLIND_DATE: '소개팅' };
 const POST_STATUS = { RECRUITING: '모집 중', CLOSED: '모집 마감', CANCELLED: '모집 취소' };
 
+// 주선자 평가 가능 여부 (서버 HostService.rateHost 와 같은 기준). 이미 평가했는지는 제출할 때 서버가 확인한다
+const canRateHost = (post, participationStatus) => participationStatus === 'ACCEPTED'
+    && post?.matchType === 'MEETING' && post.status !== 'CANCELLED' && new Date(post.meetAt) <= new Date();
+
 // ponytail: 작성자 필터 API가 없어 전체 목록을 훑는다. 글이 많아지면 내 글 조회 API로 교체
 async function fetchPosts() {
     const posts = [];
