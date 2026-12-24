@@ -15,6 +15,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -182,12 +183,13 @@ public class HostService {
                 .rater(rater)
                 .ratee(post.getMember())
                 .score(dto.score())
-                .comment(dto.comment())
+                .comment(StringUtils.hasText(dto.comment()) ? dto.comment().strip() : null)
                 .build();
 
         hostRatingRepository.save(rating);
     }
 
+    @Transactional(readOnly = true)
     public Page<HostRatingDto> findRatingByRateeId(Long rateeId, int page, int size) {
         memberRepository.findById(rateeId)
                 .filter(m -> m.getRole() != MemberRole.USER)
@@ -196,5 +198,11 @@ public class HostService {
         Pageable pageable = PageRequest.of(page, size);
         return hostRatingRepository.findByRatee_IdAndCommentIsNotNullOrderByIdDesc(rateeId, pageable)
                 .map(HostRatingDto::from);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Long> findRatedPostIds(Long raterId) {
+        return hostRatingRepository.findRatedPostById(raterId)
+                .stream().map(Post::getId).toList();
     }
 }

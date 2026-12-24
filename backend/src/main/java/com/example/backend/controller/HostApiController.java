@@ -10,6 +10,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api")
 public class HostApiController {
@@ -42,11 +44,17 @@ public class HostApiController {
         return ResponseEntity.ok(ApiResponse.success("주선자 평점 성공", null));
     }
 
-    @GetMapping("/hosts/{memberId}")
+    @GetMapping("/hosts/rate/me")
+    public ResponseEntity<ApiResponse<List<Long>>> searchRatedPosts(@AuthenticationPrincipal Long memberId) {
+        return ResponseEntity.ok(ApiResponse.success("점수 매긴 게시글 조회 성공",
+                hostService.findRatedPostIds(memberId)));
+    }
+
+    @GetMapping("/hosts/{memberId}/ratings")
     public ResponseEntity<ApiResponse<Page<HostRatingDto>>> findHostRatingsById(@PathVariable Long memberId,
                                                                                 @RequestParam(defaultValue = "0") int page,
                                                                                 @RequestParam(defaultValue = "10") int size) {
-        return ResponseEntity.ok(ApiResponse.success("주선자 조회 성공",
+        return ResponseEntity.ok(ApiResponse.success("주선자 후기 조회 성공",
                 hostService.findRatingByRateeId(memberId, page, size)));
     }
 

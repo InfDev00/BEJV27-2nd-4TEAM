@@ -21,7 +21,7 @@ public interface HostRatingRepository extends JpaRepository<HostRating, Long> {
 
     boolean existsByPost_IdAndRater_Id(Long postId, Long raterId);
 
-    Page<HostRating> findByRatee_IdAndCommentIsNotNullOrderByIdDesc(Long ratee_id, Pageable pageable);
+    Page<HostRating> findByRatee_IdAndCommentIsNotNullOrderByIdDesc(Long rateeId, Pageable pageable);
 
     @Query("""
         SELECT r.post FROM HostRating r
