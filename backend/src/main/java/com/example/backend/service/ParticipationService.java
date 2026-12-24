@@ -30,6 +30,9 @@ public interface ParticipationService {
     // 내 신청 조회 : 이 게시글에 내가 신청한 내역
     ParticipationResponseDto findMine(Long postId, Long memberId);
 
+    // 내가 차단한 회원이 이 게시글에 참여 확정되어 있는지 확인한다.
+    boolean hasBlockedAccepted(Long postId, Long memberId);
+
     // 내 신청 목록 : 내가 신청한 모든 게시글 (내 활동 화면)
     List<ParticipationResponseDto> findAllMine(Long memberId);
 

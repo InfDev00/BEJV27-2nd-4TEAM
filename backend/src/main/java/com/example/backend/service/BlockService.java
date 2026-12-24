@@ -18,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.Set;
 
-// 차단은 단방향이다. 차단한 회원에게만 상대가 보이지 않고, 차단당한 회원은 그대로 볼 수 있다.
+// 차단 관계에 있는 두 회원의 콘텐츠 접근 및 상호작용을 제한한다.
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -67,15 +67,36 @@ public class BlockService {
                 .toList();
     }
 
-    // 보는 사람이 차단한 회원 번호들을 조회한다. 비로그인이면 비어 있다.
+    // 양방향 차단 관계에 있는 회원 ID 목록 조회
     public Set<Long> findBlockedIds(Long viewerId) {
-        return viewerId == null ? Set.of() : blockRepository.findBlockedIds(viewerId);
+
+        return viewerId == null
+                ? Set.of()
+                : blockRepository.findRelatedBlockedIds(viewerId);
     }
 
-    // 보는 사람이 대상 회원을 차단했으면 403 을 던진다. 반대 방향의 차단은 검사하지 않는다.
+
+    // 내가 직접 차단한 회원만 조회한다.
+    public Set<Long> findBlockedByMeIds(Long memberId) {
+        return memberId == null ? Set.of() : blockRepository.findBlockedIds(memberId);
+    }
+
+    // 이 회원을 차단한 회원 번호들을 조회한다.
+    public Set<Long> findBlockerIds(Long blockedId) {
+        return blockRepository.findBlockerIds(blockedId);
+    }
+
+    // 양방향 차단 여부 검증
     public void validateNotBlocked(Long viewerId, Long targetId) {
-        if (viewerId != null && blockRepository.existsByBlocker_IdAndBlockedUser_Id(viewerId, targetId)) {
+        if (viewerId == null) {
+            return;
+        }
+        if (blockRepository.existsByBlocker_IdAndBlockedUser_Id(viewerId, targetId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "차단한 회원입니다.");
+        }
+        // 차단당한 사실이 드러나지 않도록 문구를 다르게 한다
+        if (blockRepository.existsByBlocker_IdAndBlockedUser_Id(targetId, viewerId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "이용할 수 없는 회원입니다.");
         }
     }
 
@@ -96,5 +117,20 @@ public class BlockService {
 
     private static ResponseStatusException alreadyBlocked() {
         return new ResponseStatusException(HttpStatus.CONFLICT, "이미 차단한 회원입니다.");
+    }
+
+    // 차단 관계에 있는 회원의 콘텐츠 조회 방지
+    public void validateContentVisible(Long viewerId, Long targetId) {
+
+        if (viewerId != null
+                && blockRepository.existsBetweenMembers(
+                viewerId, targetId
+        )) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "존재하지 않는 콘텐츠입니다."
+            );
+        }
     }
 }

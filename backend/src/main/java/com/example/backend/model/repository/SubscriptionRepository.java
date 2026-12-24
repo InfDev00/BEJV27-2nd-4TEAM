@@ -26,7 +26,8 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, Long
             Long memberId, SubscriptionStatus status, LocalDateTime now);
 
     // 기간이 지난 구독을 EXPIRED로 변경
-    @Modifying(clearAutomatically = true)
+    // 수정 후 변경 자동 저장되도록 flush 처리(
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE Subscription s " + "SET s.status = :expired, s.updatedAt = :now " + "WHERE s.status = :active AND s.endAt <= :now")
     int expireOverdue(@Param("active") SubscriptionStatus active,
                       @Param("expired") SubscriptionStatus expired,

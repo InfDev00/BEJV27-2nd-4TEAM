@@ -78,6 +78,8 @@ public class ReportService {
                 .build();
         reportRepository.save(report);
 
+
+
         // 신고한 회원은 자동으로 차단한다
         blockService.blockByReport(userId, reportedMember);
     }

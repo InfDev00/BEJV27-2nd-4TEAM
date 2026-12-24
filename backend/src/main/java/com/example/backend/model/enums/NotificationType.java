@@ -9,5 +9,6 @@ public enum NotificationType {
     CANCEL,
     FOLLOW,
     SUBSCRIPTION,
-    SYSTEM
+    SYSTEM,
+    BLOCK
 }

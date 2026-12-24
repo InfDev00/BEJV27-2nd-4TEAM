@@ -1,9 +1,11 @@
 package com.example.backend.service;
 
+import com.example.backend.model.dto.host.HostRatingSummaryDto;
 import com.example.backend.model.entity.MemberTag;
 import com.example.backend.model.entity.Profile;
 import com.example.backend.model.dto.profile.ProfileRequestDto;
 import com.example.backend.model.entity.Tag;
+import com.example.backend.model.enums.MemberRole;
 import com.example.backend.model.enums.TagType;
 import com.example.backend.model.repository.*;
 import com.example.backend.model.dto.profile.ProfileResponseDto;
@@ -36,6 +38,7 @@ public class ProfileService {
     private final MemberRepository memberRepository;
     private final EntityManager entityManager;
     private final FollowRepository followRepository;
+    private final HostRatingRepository hostRatingRepository;
 
     @Transactional
     public Long create(Long memberId, ProfileRequestDto request) {
@@ -133,9 +136,15 @@ public class ProfileService {
         // 6. 팔로우 정보
         long followerCount = followRepository.countByFollowing_Id(memberId);
         long followingCount = followRepository.countByFollower_Id(memberId);
-        boolean followedByMe = viewerId !=null
+        boolean followedByMe = viewerId != null
                 && !memberId.equals(viewerId)
                 && followRepository.existsByFollower_IdAndFollowing_Id(viewerId, memberId);
+
+        // 7. 주선자 정보
+        HostRatingSummaryDto ratingSummary = null;
+        if(member.getRole() != MemberRole.USER) {
+            ratingSummary = hostRatingRepository.findSummaryByRateeId(memberId);
+        }
 
         return new ProfileResponseDto(
                 member.getId(),
@@ -145,7 +154,10 @@ public class ProfileService {
                 charms,
                 followerCount,
                 followingCount,
-                followedByMe
+                followedByMe,
+                member.getRole(),
+                ratingSummary == null ? 0 : ratingSummary.avgScore(),
+                ratingSummary == null ? 0 : ratingSummary.ratingCount()
         );
     }
 

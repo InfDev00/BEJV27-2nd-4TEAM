@@ -27,13 +27,15 @@ public class PostLikeService {
     private final PostLikeRepository postLikeRepository;
     private final PostRepository postRepository;
     private final MemberRepository memberRepository;
+    private final BlockService blockService;
 
     @Autowired
     public PostLikeService(PostLikeRepository postLikeRepository, PostRepository postRepository,
-                           MemberRepository memberRepository) {
+                           MemberRepository memberRepository, BlockService blockService) {
         this.postLikeRepository = postLikeRepository;
         this.postRepository = postRepository;
         this.memberRepository = memberRepository;
+        this.blockService = blockService;
     }
 
     //좋아요 등록
@@ -45,6 +47,9 @@ public class PostLikeService {
 
         // 2. 게시글 조회 및 잠금
         Post post = findPostForUpdate(postId);
+
+        // 양방향 차단 여부 확인
+        blockService.validateContentVisible(memberId,post.getMember().getId());
 
         // 3. 회원 조회
         Member member = findMember(memberId);
@@ -77,7 +82,9 @@ public class PostLikeService {
         validateLogin(memberId);
 
         // 2. 게시글 조회 및 잠금
-        findPostForUpdate(postId);
+        Post post = findPostForUpdate(postId);
+
+        blockService.validateContentVisible(memberId, post.getMember().getId());
 
         // 3. 회원 조회
         findMember(memberId);
@@ -93,33 +100,17 @@ public class PostLikeService {
 
     }
 
-    // 개별 게시글 좋아요 정보 조회
-//    public PostLikeResponseDto getLikeInfo(Long postId, Long memberId) {
-//
-//        // 1. 삭제되지 않은 게시글인지 확인
-//        postRepository.findByIdAndDeletedAtIsNull(postId)
-//                .orElseThrow(PostLikeService::postNotFound);
-//
-//
-//        // 2. 좋아요 등록 여부 확인
-//        // 비회원은 false
-//        boolean liked = memberId != null
-//                && postLikeRepository
-//                .existsByPost_IdAndMember_Id(postId, memberId);
-//
-//        // 3. 전체 좋아요 개수 조회
-//        long likeCount = postLikeRepository.countByPost_Id(postId);
-//
-//        return new PostLikeResponseDto(postId, likeCount, liked);
-//    }
-
-
     public PostLikeResponseDto getLikeInfo(Long postId, Long memberId) {
 
         // 1. 삭제되지 않은 게시글인지 확인
         Post post = postRepository.findByIdAndDeletedAtIsNull(postId)
                 .orElseThrow(PostLikeService::postNotFound);
 
+        // 양방향 차단 여부 확인
+        blockService.validateContentVisible(
+                memberId,
+                post.getMember().getId()
+        );
 
         return getLikeInfoForExistingPost(post, memberId);
     }

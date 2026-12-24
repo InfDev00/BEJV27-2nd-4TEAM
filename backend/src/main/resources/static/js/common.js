@@ -63,6 +63,39 @@ async function verifyRegion() {
 const MATCH_TYPE = { MEETING: '미팅', BLIND_DATE: '소개팅' };
 const POST_STATUS = { RECRUITING: '모집 중', CLOSED: '모집 마감', CANCELLED: '모집 취소' };
 
+// 주선자 평가 가능 여부 (서버 HostService.rateHost 와 같은 기준). 이미 평가했는지는 fetchRatedPostIds 로 따로 확인한다
+const canRateHost = (post, participationStatus) => participationStatus === 'ACCEPTED'
+    && post?.matchType === 'MEETING' && post.status !== 'CANCELLED' && new Date(post.meetAt) <= new Date();
+
+// 신청을 바꿀 수 있는 글: 모집 중이거나 마감 후 1시간 이내 (서버 DECISION_HOURS · REOPEN_LIMIT_HOURS 와 같은 기준)
+const isChangeable = (post) => post.status === 'RECRUITING'
+    || (post.status === 'CLOSED' && Date.now() - new Date(post.closedAt) < 60 * 60 * 1000);
+const CANCEL_CLOSED = '마감 후 1시간이 지나 취소할 수 없어요';
+
+// 참가비 결제 대상: 신청이 수락됐고 참가비가 있으며 아직 지나지 않은 모임
+const needsPayment = (post, participationStatus) => participationStatus === 'ACCEPTED'
+    && post?.fee > 0 && new Date(post.meetAt) > new Date();
+
+// 참가비 결제 버튼. ponytail: 결제 API가 없어 안내만 한다. API가 생기면 onclick 을 결제 화면 이동으로 교체
+function payButton(cls) {
+    const b = el('button', cls, '결제하기');
+    b.type = 'button';
+    b.onclick = () => alert('참가비 결제는 준비 중이에요.');
+    return b;
+}
+
+// 내가 이미 평가한 게시글 ID. 조회에 실패해도 화면은 보여 준다(중복 평가는 서버가 409로 막는다)
+const fetchRatedPostIds = () => api('/api/hosts/rate/me').then(ids => new Set(ids), () => new Set());
+
+// 주선자 평가 버튼. 이미 평가했으면 누를 수 없는 '평가 완료'
+function rateHostButton(postId, rated, cls) {
+    const b = el('button', cls, rated ? '평가 완료' : '주선자 평가');
+    b.type = 'button';
+    b.disabled = rated;
+    b.onclick = () => location.href = `/posts/${postId}/rating`;
+    return b;
+}
+
 // ponytail: 작성자 필터 API가 없어 전체 목록을 훑는다. 글이 많아지면 내 글 조회 API로 교체
 async function fetchPosts() {
     const posts = [];
@@ -117,6 +150,7 @@ function profileView(p, extra, opts = {}) {
     const nameRow = el('div', 'pf-name-row');
     const name = el('span', 'pf-nickname', p.nickname);
     if (opts.age != null) name.append(el('span', 'pf-age', `${opts.age}세`));
+    if (p.role === 'HOST') name.append(el('span', 'pf-host', '주선자'));
     nameRow.append(name);
     if (opts.menu) nameRow.append(opts.menu);
     const follow = el('p', 'pf-follow');
@@ -130,6 +164,12 @@ function profileView(p, extra, opts = {}) {
     const info = el('div', 'pf-info');
     info.append(nameRow, follow);
     if (extra) info.append(extra);
+    if (p.role === 'HOST' || p.hostRatingCnt > 0) {
+        const rating = el('p', 'pf-rating', '주선자 평점 ');
+        if (p.hostRatingCnt > 0) rating.append(el('b', null, `★ ${p.hostRatingAvg.toFixed(1)}`), ` 평가 ${p.hostRatingCnt}개`);
+        else rating.append('· 아직 평가가 없어요');
+        info.append(rating);
+    }
 
     // 사진: 대표 1 + 작은 4칸 (사진 API가 없어 자리만)
     const photos = el('div', 'pf-photos');
@@ -149,7 +189,49 @@ function profileView(p, extra, opts = {}) {
 
     const root = el('div');
     root.append(top, el('h3', 'pf-h', '자기소개'), ...introBlocks(p.introduction), tagsRow);
+    if (p.hostRatingCnt > 0) root.append(hostReviews(p.memberId));
     return root;
+}
+
+// 주선자 후기 (최신순 10개씩). 후기 없이 점수만 준 평가는 목록에 없다
+function hostReviews(memberId) {
+    const box = el('section', 'pf-reviews');
+    const title = el('h3', 'pf-h', '주선자 후기');
+    const list = el('ul');
+    const msg = el('p', 'muted');
+    msg.setAttribute('role', 'status');
+    const more = el('button', 'btn', '더 보기');
+    more.type = 'button';
+    more.hidden = true;
+    let page = 0;
+    more.onclick = async () => {
+        more.disabled = true;
+        msg.textContent = '';
+        try {
+            const data = await api(`/api/hosts/${memberId}/ratings?page=${page}&size=10`);
+            page++;
+            title.textContent = `주선자 후기 ${data.totalElements}개`;
+            list.append(...data.content.map(r => {
+                const li = el('li');
+                const stars = el('span', 'pf-stars', '★'.repeat(r.score));
+                stars.setAttribute('role', 'img');
+                stars.setAttribute('aria-label', `${r.score}점`);
+                li.append(stars, el('p', 'pf-a', r.comment));
+                return li;
+            }));
+            if (!data.totalElements) msg.textContent = '아직 작성된 후기가 없어요.';
+            more.textContent = '더 보기';
+            more.hidden = page >= data.totalPages;
+        } catch (e) {
+            msg.textContent = '후기를 불러오지 못했어요.';
+            more.textContent = '다시 시도';
+            more.hidden = false;
+        }
+        more.disabled = false;
+    };
+    box.append(title, list, msg, more);
+    more.onclick();
+    return box;
 }
 
 // 팔로워·팔로잉 목록 창. path: followers | followings
