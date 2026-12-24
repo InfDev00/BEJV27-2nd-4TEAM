@@ -130,6 +130,11 @@ function profileView(p, extra, opts = {}) {
     const info = el('div', 'pf-info');
     info.append(nameRow, follow);
     if (extra) info.append(extra);
+    if (p.hostRatingCnt > 0) {
+        const rating = el('p', 'pf-rating', '주선자 평점 ');
+        rating.append(el('b', null, `★ ${p.hostRatingAvg.toFixed(1)}`), ` 평가 ${p.hostRatingCnt}개`);
+        info.append(rating);
+    }
 
     // 사진: 대표 1 + 작은 4칸 (사진 API가 없어 자리만)
     const photos = el('div', 'pf-photos');

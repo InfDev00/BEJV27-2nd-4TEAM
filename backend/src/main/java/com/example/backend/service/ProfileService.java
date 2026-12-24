@@ -155,6 +155,7 @@ public class ProfileService {
                 followerCount,
                 followingCount,
                 followedByMe,
+                member.getRole(),
                 ratingSummary == null ? 0 : ratingSummary.avgScore(),
                 ratingSummary == null ? 0 : ratingSummary.ratingCount()
         );
