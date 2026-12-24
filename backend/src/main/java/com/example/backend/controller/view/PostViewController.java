@@ -46,6 +46,12 @@ public class PostViewController {
         return "post-form";
     }
 
+    @GetMapping("/{postId}/rating")
+    public String rating(@PathVariable Long postId, Model model) {
+        model.addAttribute("postId", postId);
+        return "host-rating";
+    }
+
     @GetMapping("/{postId}/applicants")
     public String applicants(@PathVariable Long postId,
                              @AuthenticationPrincipal Long memberId,

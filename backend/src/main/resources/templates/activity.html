@@ -90,7 +90,8 @@
             note: p.message ? `“${p.message}”` : null,
             state: p.status === 'ACCEPTED' && post?.fee ? '결제 대기' : PARTICIPATION_STATUS[p.status],
             active: p.status === 'ACCEPTED',
-            action: cancellable && button('신청 취소', 'btn', async () => {
+            action: canRateHost(post, p.status) ? button('주선자 평가', 'btn', () => location.href = `/posts/${p.postId}/rating`)
+                : cancellable && button('신청 취소', 'btn', async () => {
                 if (!confirm('신청을 취소할까요?')) return;
                 try {
                     await api(`/api/posts/${p.postId}/participations/cancel`, { method: 'PUT' });

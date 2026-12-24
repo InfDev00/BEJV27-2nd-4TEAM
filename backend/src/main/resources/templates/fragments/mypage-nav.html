@@ -17,7 +17,7 @@
         // ponytail: 회원 API에 role 이 없어 관리자 전용 API가 열리는지로 판단한다(일반 회원은 403). role 이 내려오면 교체
         // common.js 를 본문 끝에서 부르는 화면이 있어 로드 후에 실행한다
         document.addEventListener('DOMContentLoaded', () =>
-            api('/api/hosts?size=1').then(() => document.getElementById('adminLink').hidden = false, () => {}));
+            api('/api/admin/hosts?size=1').then(() => document.getElementById('adminLink').hidden = false, () => {}));
         document.getElementById('logout').onclick = async () => {
             try {
                 await api('/api/auth/logout', { method: 'POST' });
