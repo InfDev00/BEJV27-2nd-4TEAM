@@ -308,6 +308,7 @@ CREATE TABLE payments (
                           status            VARCHAR(20)  NOT NULL DEFAULT 'READY',
                           paid_at           DATETIME     NULL,
                           refunded_at       DATETIME     NULL,
+                          settled_at        DATETIME     NULL,
                           created_at        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
                           updated_at        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                           PRIMARY KEY (payment_id),
