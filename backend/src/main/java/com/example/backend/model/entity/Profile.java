@@ -5,6 +5,8 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
+
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -12,6 +14,7 @@ import java.time.LocalDateTime;
 // 프로필 (profiles 테이블)
 @Entity
 @Table(name = "profiles")
+@DynamicUpdate
 @NoArgsConstructor
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Getter
@@ -29,6 +32,10 @@ public class Profile {
     @JoinColumn(name = "member_id", nullable = false, unique = true)
     @ToString.Exclude
     private Member member;
+
+    // 대표 프로필 사진 ID, nullable=false 설정하지 않음, 최초 프로필 생성 시점을 고려한 설정
+    @Column(name = "representative_image_id")
+    private Long representativeImageId;
 
     @Column(length = 1000)
     private String introduction;

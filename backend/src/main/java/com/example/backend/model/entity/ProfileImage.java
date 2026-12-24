@@ -30,7 +30,8 @@ public class ProfileImage {
     @Column(nullable = false, length = 500)
     private String imageUrl;
 
-    // 사진 순서 (0이 대표 사진)
+    // 기존 스키마 호환용 사진 순서
+    // 실제 갤러리 정렬은 등록 시간과 사진 ID를 기준으로 처리
     @Column(nullable = false, columnDefinition = "TINYINT")
     @Builder.Default
     private Integer sortOrder = 0;

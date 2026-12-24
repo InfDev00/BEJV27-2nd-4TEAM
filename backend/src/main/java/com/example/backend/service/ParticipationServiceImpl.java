@@ -21,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -34,6 +35,7 @@ public class ParticipationServiceImpl implements ParticipationService {
     private final MemberTagRepository memberTagRepository;
     private final ProfileService profileService;
     private final NotificationService notificationService;
+    private final BlockService blockService;
 
     @Autowired
     public ParticipationServiceImpl(ParticipationRepository participationRepository,
@@ -41,13 +43,15 @@ public class ParticipationServiceImpl implements ParticipationService {
                                     MemberRepository memberRepository,
                                     MemberTagRepository memberTagRepository,
                                     ProfileService profileService,
-                                    NotificationService notificationService) {
+                                    NotificationService notificationService,
+                                    BlockService blockService) {
         this.participationRepository = participationRepository;
         this.postRepository = postRepository;
         this.memberRepository = memberRepository;
         this.memberTagRepository = memberTagRepository;
         this.profileService = profileService;
         this.notificationService = notificationService;
+        this.blockService = blockService;
     }
 
     @Override
@@ -64,6 +68,8 @@ public class ParticipationServiceImpl implements ParticipationService {
         if (post.getMember().getId().equals(memberId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "자신이 쓴 게시글에는 신청할 수 없습니다.");
         }
+        // 글쓴이와 어느 한쪽이라도 차단했으면 신청할 수 없다
+        blockService.validateNotBlocked(memberId, post.getMember().getId());
 
         // 신청한 적이 없으면 새로 만든다 (상태 기본값은 APPLIED)
         Participation participation = participationRepository.findByPost_IdAndMember_Id(postId, memberId)
@@ -115,6 +121,15 @@ public class ParticipationServiceImpl implements ParticipationService {
         Participation participation = participationRepository.findByPost_IdAndMember_Id(postId, memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "신청이 존재하지 않습니다."));
         return ParticipationResponseDto.from(participation);
+    }
+
+    // 내가 차단한 회원이 이 게시글에 참여 확정되어 있는지 확인한다. 대기 중인 회원은 세지 않는다.
+    @Override
+    public boolean hasBlockedAccepted(Long postId, Long memberId) {
+        Set<Long> blockedIds = blockService.findBlockedByMeIds(memberId);
+        return participationRepository
+                .findByPost_IdAndHostFalseAndStatusOrderByCreatedAtAsc(postId, ParticipationStatus.ACCEPTED).stream()
+                .anyMatch(participation -> blockedIds.contains(participation.getMember().getId()));
     }
 
     @Override
@@ -174,7 +189,24 @@ public class ParticipationServiceImpl implements ParticipationService {
         participation.setDecidedAt(LocalDateTime.now());
 
         notificationService.notifyParticipate(participation.getMember().getId(), memberId, postId, NotificationType.ACCEPT);
+        notifyBlockers(participation);
         return ParticipationResponseDto.from(participation);
+    }
+
+    // 확정된 회원을 차단한 다른 신청자(대기 / 수락)에게 참여 확정을 알린다.
+    private void notifyBlockers(Participation accepted) {
+        Post post = accepted.getPost();
+        Set<Long> blockerIds = blockService.findBlockerIds(accepted.getMember().getId());
+        if (blockerIds.isEmpty()) {
+            return;
+        }
+        participationRepository.findByPost_IdAndHostFalseOrderByCreatedAtAsc(post.getId()).stream()
+                .filter(other -> other.getStatus() == ParticipationStatus.APPLIED
+                        || other.getStatus() == ParticipationStatus.ACCEPTED)
+                .map(Participation::getMember)
+                .filter(member -> blockerIds.contains(member.getId()))
+                .forEach(member -> notificationService.notifyParticipate(
+                        member, accepted.getMember(), post, NotificationType.BLOCK));
     }
 
     @Override

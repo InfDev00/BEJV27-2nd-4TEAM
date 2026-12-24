@@ -38,7 +38,7 @@ pipeline {
             steps {
                 // DB 는 건드리지 않고 app 컨테이너만 새 이미지로 교체한다
                 withCredentials([file(credentialsId: 'heartbit-env', variable: 'ENV_FILE')]) {
-                    sh 'docker compose -p lionproject_team04 --env-file "$ENV_FILE" up -d --no-deps --no-build app'
+                    sh 'docker compose -p lionproject_team04 --env-file "$ENV_FILE" up -d --no-build app'
                 }
                 sh '''
                     for i in $(seq 1 40); do

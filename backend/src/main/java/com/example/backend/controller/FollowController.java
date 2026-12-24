@@ -41,12 +41,18 @@ public class FollowController {
 
     // 팔로워 목록 조회
     @GetMapping("/{memberId}/followers")
-    public ApiResponse<List<FollowMemberResponseDto>> findFollowers(@PathVariable Long memberId){
-        return ApiResponse.success("팔로워 목록 조회 성공", followService.findFollowers(memberId));
+    public ApiResponse<List<FollowMemberResponseDto>> findFollowers(
+            @AuthenticationPrincipal Long loginMemberId,
+            @PathVariable Long memberId
+    ) {
+        return ApiResponse.success("팔로워 목록 조회 성공", followService.findFollowers(memberId, loginMemberId));
     }
     // 팔로잉 목록 조회
     @GetMapping("/{memberId}/followings")
-    public ApiResponse<List<FollowMemberResponseDto>> findFollowings(@PathVariable Long memberId){
-        return ApiResponse.success("팔로잉 목록 조회 성공", followService.findFollowings(memberId));
+    public ApiResponse<List<FollowMemberResponseDto>> findFollowings(
+            @AuthenticationPrincipal Long loginMemberId,
+            @PathVariable Long memberId
+    ) {
+        return ApiResponse.success("팔로잉 목록 조회 성공", followService.findFollowings(memberId, loginMemberId));
     }
 }

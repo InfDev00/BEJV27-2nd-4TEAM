@@ -32,11 +32,25 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
       SPRING_DATA_REDIS_HOST: redis
+      LOGGING_FILE_NAME: /app/logs/application.log
+      LOGGING_LOGBACK_ROLLINGPOLICY_MAXFILESIZE: 10MB
+      LOGGING_LOGBACK_ROLLINGPOLICY_MAXHISTORY: "30"
+      LOGGING_LOGBACK_ROLLINGPOLICY_TOTALSIZECAP: 1GB
+    volumes:
+      - app-logs:/app/logs
+      - profile-images:/app/data/profile-images
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_started
+    logging:
+      driver: "local"
+      options:
+        max-size: "10m"
+        max-file: "10"
 
 volumes:
   db-data:
+  app-logs:
+  profile-images:

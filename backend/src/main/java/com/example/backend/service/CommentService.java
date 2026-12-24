@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -27,6 +28,7 @@ public class CommentService {
     private final PostRepository postRepository;
     private final MemberRepository memberRepository;
     private final NotificationService notificationService;
+    private final BlockService blockService;
 
     @Transactional
     public CommentDto create(Long postId, Long memberId, CommentDto dto) {
@@ -34,6 +36,11 @@ public class CommentService {
         Post post = postRepository.findById(postId)
                 .filter(p -> p.getDeletedAt() == null)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글 없음"));
+
+        blockService.validateContentVisible(
+                memberId,
+                post.getMember().getId()
+        );
 
         Comment parent = null;
         if (dto.parentId() != null) {
@@ -44,6 +51,11 @@ public class CommentService {
             if (parent.getParent() != null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "대댓글에는 답글을 달 수 없음");
             }
+            // 부모 댓글 작성자와의 차단 여부 확인
+            blockService.validateContentVisible(
+                    memberId,
+                    parent.getMember().getId()
+            );
         }
 
         Comment comment = Comment.builder()
@@ -60,15 +72,28 @@ public class CommentService {
         return saved;
     }
 
-    public List<CommentDto> findAll(Long postId) {
-        postRepository.findById(postId)
+    // 댓글 목록을 조회한다. 보는 사람이 차단한 회원의 댓글과 그 아래 답글은 제외한다.
+    public List<CommentDto> findAll(Long postId, Long viewerId) {
+        Post post = postRepository.findById(postId)
                 .filter(p -> p.getDeletedAt() == null)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글 없음"));
+
+        Set<Long> blockedIds = blockService.findBlockedIds(viewerId);
+        // 게시글 작성자와 차단 관계라면 댓글 조회도 불가
+        if (blockedIds.contains(post.getMember().getId())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "게시글 없음"
+            );
+        }
+
         List<Comment> all = commentRepository.findByPostIdOrderByCreatedAtDescIdDesc(postId);
         Map<Long, List<CommentDto>> childMap = new HashMap<>();
         List<CommentDto> result = new ArrayList<>();
 
         for (Comment entity : all) {
+            if (blockedIds.contains(entity.getMember().getId())) continue; // 차단한 회원의 댓글 제외
             // 해당 entity에 부모가 존재하는 경우 childMap에 추가
             if (entity.getParent() != null) {
                 if(entity.getDeletedAt() != null) continue; // 삭제된 대댓글 제외
@@ -88,11 +113,25 @@ public class CommentService {
 
     @Transactional
     public CommentDto update(Long postId, Long commentId, Long memberId, CommentDto dto) {
-        postRepository.findById(postId)
+        Post post = postRepository.findById(postId)
                 .filter(p -> p.getDeletedAt() == null)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글 없음"));
+
+        blockService.validateContentVisible(
+                memberId,
+                post.getMember().getId()
+        );
+
         validateContent(dto.content());
         Comment comment = new Filter(commentId).isActive().isOwner(memberId).isPost(postId).get();
+        // 답글을 수정할 때 부모 댓글 작성자와의 차단 관계 확인
+        if (comment.getParent() != null) {
+
+            blockService.validateContentVisible(
+                    memberId,
+                    comment.getParent().getMember().getId()
+            );
+        }
         comment.setContent(dto.content());
         // updatedAt 반영
         commentRepository.flush();

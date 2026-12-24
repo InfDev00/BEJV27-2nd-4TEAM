@@ -2,9 +2,12 @@ package com.example.backend.service;
 
 import com.example.backend.model.dto.NotificationDto;
 import com.example.backend.model.entity.*;
+import com.example.backend.model.enums.HostApplicationStatus;
+import com.example.backend.model.enums.MemberRole;
 import com.example.backend.model.enums.NotificationTargetType;
 import com.example.backend.model.enums.NotificationType;
 import com.example.backend.model.repository.MemberRepository;
+import com.example.backend.model.repository.BlockRepository;
 import com.example.backend.model.repository.NotificationRepository;
 import com.example.backend.model.repository.PostRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +15,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +32,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 @Service
 public class NotificationService {
     private final Long TIME_OUT = 600_000L; // 임의의 겂. 값을 안넣으면 영생
+    private final int ADMIN_PAGE_SIZE = 100;
 
     // 동시 접속 고려해 List로 작성
     private final Map<Long, List<SseEmitter>> emitters = new ConcurrentHashMap<>();
@@ -35,16 +40,52 @@ public class NotificationService {
     private final MemberRepository memberRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final PostRepository postRepository;
+    private final BlockRepository blockRepository;
 
     @Autowired
     public NotificationService(NotificationRepository notificationRepository,
                                MemberRepository memberRepository,
                                PostRepository postRepository,
-                               ApplicationEventPublisher eventPublisher) {
+                               ApplicationEventPublisher eventPublisher,
+                               BlockRepository blockRepository) {
         this.notificationRepository = notificationRepository;
         this.memberRepository = memberRepository;
         this.postRepository = postRepository;
         this.eventPublisher = eventPublisher;
+        this.blockRepository = blockRepository;
+    }
+
+    @Transactional
+    public void notifyHostExpired(Member member) {
+        notify(member, null, NotificationType.SUBSCRIPTION,
+                NotificationTargetType.MEMBER, member.getId(), "주선자 구독이 만료되어 권한이 해지되었습니다.");
+    }
+
+    @Transactional
+    public void notifyHostApply(HostApplication application) {
+        Member applicant = application.getMember();
+        String content = String.format("%s님이 주선자를 신청했습니다.", applicant.getNickname());
+
+        Pageable pageable = PageRequest.of(0, ADMIN_PAGE_SIZE);
+        Slice<Member> admins;
+        do {
+            admins = memberRepository.findAllByRole(MemberRole.ADMIN, pageable);
+            admins.forEach(a -> notify(a, applicant, NotificationType.SUBSCRIPTION,
+                    NotificationTargetType.HOST_APPLICATION, applicant.getId(), content));
+            pageable = admins.nextPageable();
+        } while (admins.hasNext());
+    }
+
+    @Transactional
+    public void notifyHostResult(HostApplication application) {
+        String content = switch (application.getStatus()) {
+            case APPROVED -> "주선자 신청이 수락되었습니다. 결제 후 권한 이용 가능합니다.";
+            case REJECTED -> "주선자 신청이 거절되었습니다. 수정 후 다시 시도해 주세요";
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "적절하지 않은 타입입니다.");
+        };
+        notify(application.getMember(), application.getReviewer(),
+                NotificationType.SUBSCRIPTION, NotificationTargetType.MEMBER,
+                application.getMember().getId(), content);
     }
 
     @Transactional
@@ -55,7 +96,7 @@ public class NotificationService {
 
     @Transactional
     public void notifyChatRoomCreate(Member receiver, ChatRoom chatRoom) {
-        if(receiver.getId().equals(chatRoom.getPost().getMember().getId())) return;
+        if (receiver.getId().equals(chatRoom.getPost().getMember().getId())) return;
         // sender를 비울 수 없어서 방장 대입.
         notify(receiver, chatRoom.getPost().getMember(), NotificationType.SYSTEM, NotificationTargetType.CHAT_ROOM,
                 chatRoom.getRoomId(), String.format("%s 방에 초대되었습니다.", chatRoom.getPost().getTitle()));
@@ -97,6 +138,7 @@ public class NotificationService {
             case REJECT -> String.format("%s 참여 신청이 거절되었습니다.", post.getTitle());
             case CANCEL -> String.format("%s님이 %s 참여 신청을 취소했습니다.", sender.getNickname(), post.getTitle());
             case RESET -> String.format("%s 참여 신청이 대기 상태로 변경되었습니다", post.getTitle());
+            case BLOCK -> String.format("차단하신 사용자가 해당 %s 모집에 참여 확정되었습니다.", post.getTitle());
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "적절하지 않은 타입입니다.");
         };
 
@@ -106,7 +148,10 @@ public class NotificationService {
     // 저장은 호출측 트랜잭션에 합류, SSE 전송은 커밋 후 리스너에서 수행
     private void notify(Member receiver, Member sender, NotificationType type,
                         NotificationTargetType targetType, Long targetId, String content) {
-        if (receiver.getId().equals(sender.getId())) return;
+        if (sender != null && receiver.getId().equals(sender.getId())) return;
+        // 받는 사람이 차단한 회원의 팔로우·댓글 알림은 만들지 않는다 (참여 알림은 수락/거절에 필요해 유지)
+        if ((type == NotificationType.FOLLOW || type == NotificationType.COMMENT)
+                && blockRepository.existsByBlocker_IdAndBlockedUser_Id(receiver.getId(), sender.getId())) return;
 
         Notification saved = notificationRepository.save(Notification.builder()
                 .receiver(receiver)

@@ -46,7 +46,6 @@ public class MemberController {
         return "activity";
     }
 
-    // 정기 결제 상품 선택. 토스 결제창에서 돌아오는 주소로도 쓴다 (?paymentKey=... / ?code=...)
     @GetMapping("/mypage/subscription")
     public String subscription(Model model) {
         model.addAttribute("tossClientKey", tossClientKey);
@@ -61,4 +60,7 @@ public class MemberController {
 
     @GetMapping("/mypage/user_delete")
     public String userDelete() {return "user-delete";}
+
+    @GetMapping("/mypage/host")
+    public String hostApply() {return "host-apply";}
 }

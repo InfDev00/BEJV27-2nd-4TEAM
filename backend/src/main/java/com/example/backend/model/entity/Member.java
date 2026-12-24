@@ -1,12 +1,15 @@
 package com.example.backend.model.entity;
 
+import com.example.backend.model.enums.MemberRole;
 import com.example.backend.model.enums.MemberStatus;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -43,8 +46,10 @@ public class Member {
     @Column(nullable = false, length = 20, unique = true)
     private String phone;
 
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)
-    private String role;
+    private MemberRole role;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -74,7 +79,7 @@ public class Member {
         member.gender = gender;
         member.birthDate = birthDate;
         member.phone = phone;
-        member.role = "ROLE_USER";
+        member.role = MemberRole.USER;
         member.status = MemberStatus.ACTIVE;
 
         return member;
@@ -85,4 +90,7 @@ public class Member {
         if (password != null) this.password = password;
     }
 
+    public void updateRole(MemberRole role) {
+        this.role = role;
+    }
 }

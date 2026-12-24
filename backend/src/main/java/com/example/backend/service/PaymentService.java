@@ -12,6 +12,7 @@ import com.example.backend.model.entity.Subscription;
 import com.example.backend.model.entity.SubscriptionPlan;
 import com.example.backend.model.enums.PaymentStatus;
 import com.example.backend.model.enums.PaymentType;
+import com.example.backend.model.enums.PlanType;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.PaymentRepository;
 import com.example.backend.model.repository.SubscriptionPlanRepository;
@@ -41,6 +42,7 @@ public class PaymentService {
     private final SubscriptionRepository subscriptionRepository;
     private final TossPaymentsClient tossPaymentsClient;
     private static final Set<PaymentStatus> HISTORY_STATUSES = Set.of(PaymentStatus.PAID, PaymentStatus.REFUNDED);
+    private final HostService hostService;
 
     @Transactional
     public PaymentOrderResponseDto createSubscriptionOrder(Long memberId, Long planId) {
@@ -53,6 +55,11 @@ public class PaymentService {
         // 2. 중복 결제 방지
         if (subscriptionService.hasActiveSubscription(memberId, plan.getPlanType())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 이용중인 상품입니다.");
+        }
+
+        // 호스트 결제일 경우, 호스트 결제 가능 상태인지 확인
+        if(plan.getPlanType() == PlanType.HOST) {
+            hostService.validatePayable(memberId);
         }
 
         // 3. 주문 생성
@@ -93,6 +100,11 @@ public class PaymentService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 이용 중인 구독입니다.");
         }
 
+        // 호스트 결제일 경우, 결제 가능 상태인지 확인
+        if(payment.getPlan().getPlanType() == PlanType.HOST) {
+            hostService.validatePayable(memberId);
+        }
+
         // 6. 토스 승인 요청
         TossConfirmResponseDto toss = tossPaymentsClient.confirm(
                 request.paymentKey(), payment.getOrderNo(), payment.getAmount());
@@ -108,6 +120,10 @@ public class PaymentService {
         Subscription subscription = new Subscription(payment.getMember(), payment.getPlan(), now);
         subscriptionRepository.save(subscription);
         payment.linkSubscription(subscription);
+
+        if(payment.getPlan().getPlanType() == PlanType.HOST) {
+            hostService.activateHost(memberId, subscription);
+        }
 
         return SubscriptionResponseDto.from(subscription);
 

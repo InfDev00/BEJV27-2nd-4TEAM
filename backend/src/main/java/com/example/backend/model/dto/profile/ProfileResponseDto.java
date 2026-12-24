@@ -1,6 +1,7 @@
 package com.example.backend.model.dto.profile;
 
 import com.example.backend.model.dto.TagResponseDto;
+import com.example.backend.model.enums.MemberRole;
 
 import java.util.List;
 
@@ -12,6 +13,9 @@ public record ProfileResponseDto(
         List<TagResponseDto> charms,
         long followerCount,
         long followingCount,
-        boolean followedByMe
+        boolean followedByMe,
+        MemberRole role,
+        Double hostRatingAvg,
+        Long hostRatingCnt
 ) {
 }

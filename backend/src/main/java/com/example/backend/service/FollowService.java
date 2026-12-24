@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -22,6 +23,7 @@ public class FollowService {
     private final FollowRepository followRepository;
     private final MemberRepository memberRepository;
     private final NotificationService notificationService;
+    private final BlockService blockService;
 
     @Transactional
     public void follow(Long followerId, Long followingId) {
@@ -33,6 +35,8 @@ public class FollowService {
         if (!memberRepository.existsById(followingId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 회원입니다.");
         }
+        // 어느 한쪽이라도 차단했으면 팔로우할 수 없다
+        blockService.validateNotBlocked(followerId, followingId);
         // 3. 팔로우 여부 확인
         if (followRepository.existsByFollower_IdAndFollowing_Id(followerId, followingId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 팔로우한 회원입니다.");
@@ -55,18 +59,22 @@ public class FollowService {
         followRepository.delete(follow);
     }
 
-    // 팔로워 목록
-    public List<FollowMemberResponseDto> findFollowers(Long memberId) {
+    // 팔로워 목록을 조회한다. 보는 사람이 차단한 회원은 제외한다.
+    public List<FollowMemberResponseDto> findFollowers(Long memberId, Long viewerId) {
         validateMemberExists(memberId);
+        Set<Long> blockedIds = blockService.findBlockedIds(viewerId);
         return followRepository.findAllByFollowing_IdOrderByCreatedAtDesc(memberId).stream()
+                .filter(follow -> !blockedIds.contains(follow.getFollower().getId()))
                 .map(follow -> FollowMemberResponseDto.from(follow.getFollower()))
                 .toList();
     }
 
-    // 팔로잉 목록
-    public List<FollowMemberResponseDto> findFollowings(Long memberId) {
+    // 팔로잉 목록을 조회한다. 보는 사람이 차단한 회원은 제외한다.
+    public List<FollowMemberResponseDto> findFollowings(Long memberId, Long viewerId) {
         validateMemberExists(memberId);
+        Set<Long> blockedIds = blockService.findBlockedIds(viewerId);
         return followRepository.findAllByFollower_IdOrderByCreatedAtDesc(memberId).stream()
+                .filter(follow -> !blockedIds.contains(follow.getFollowing().getId()))
                 .map(follow -> FollowMemberResponseDto.from(follow.getFollowing()))
                 .toList();
     }
