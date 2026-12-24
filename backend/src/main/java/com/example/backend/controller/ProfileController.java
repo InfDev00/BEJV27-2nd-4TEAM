@@ -2,7 +2,7 @@ package com.example.backend.controller;
 
 import com.example.backend.security.ApiResponse;
 import com.example.backend.model.dto.profile.ProfileRequestDto;
-import com.example.backend.service.BlockService;
+import com.example.backend.service.ProfileAccessService;
 import com.example.backend.service.ProfileService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -19,7 +19,7 @@ import com.example.backend.model.dto.profile.ProfileResponseDto;
 public class ProfileController {
 
     private final ProfileService profileService;
-    private final BlockService blockService;
+    private final ProfileAccessService profileAccessService;
 
     // POST -> 프로필 등록
     @PostMapping
@@ -56,7 +56,7 @@ public class ProfileController {
             @PathVariable Long memberId
     ) {
         // 주선자의 신청자 프로필 확인은 막지 않도록 서비스가 아닌 여기서 검사한다.
-        blockService.validateNotBlocked(loginMemberId, memberId);
+        profileAccessService.validateCanView(loginMemberId, memberId);
         return ApiResponse.success("프로필 조회 성공", profileService.findByMemberId(memberId, loginMemberId));
     }
 }

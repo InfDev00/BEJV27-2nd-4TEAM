@@ -75,25 +75,33 @@ public interface PostRepository extends JpaRepository<Post, Long> {
         AND (:keyword IS NULL
             OR p.title LIKE CONCAT('%', :keyword, '%')
             OR p.content LIKE CONCAT('%', :keyword, '%'))
-        AND NOT EXISTS (
-            SELECT 1 FROM Block b
-            WHERE b.blocker.id = :viewerId AND b.blockedUser.id = m.id)
+AND NOT EXISTS (
+    SELECT 1 FROM Block b
+    WHERE (b.blocker.id = :viewerId
+        AND b.blockedUser.id = m.id)
+    OR (b.blocker.id = m.id
+        AND b.blockedUser.id = :viewerId)
+)
         """,
             countQuery = """
-        SELECT COUNT(p)
-        FROM Post p
-        JOIN p.member m
-        WHERE p.deletedAt IS NULL
-        AND (:matchType IS NULL OR p.matchType = :matchType)
-        AND (:status IS NULL OR p.status = :status)
-        AND (:region IS NULL OR p.region = :region)
-        AND (:keyword IS NULL
-            OR p.title LIKE CONCAT('%', :keyword, '%')
-            OR p.content LIKE CONCAT('%', :keyword, '%'))
-        AND NOT EXISTS (
-            SELECT 1 FROM Block b
-            WHERE b.blocker.id = :viewerId AND b.blockedUser.id = m.id)
-        """
+                            SELECT COUNT(p)
+                            FROM Post p
+                            JOIN p.member m
+                            WHERE p.deletedAt IS NULL
+                            AND (:matchType IS NULL OR p.matchType = :matchType)
+                            AND (:status IS NULL OR p.status = :status)
+                            AND (:region IS NULL OR p.region = :region)
+                            AND (:keyword IS NULL
+                                OR p.title LIKE CONCAT('%', :keyword, '%')
+                                OR p.content LIKE CONCAT('%', :keyword, '%'))
+                    AND NOT EXISTS (
+                        SELECT 1 FROM Block b
+                        WHERE (b.blocker.id = :viewerId
+                            AND b.blockedUser.id = m.id)
+                        OR (b.blocker.id = m.id
+                            AND b.blockedUser.id = :viewerId)
+                    )
+                    """
     )
     Page<PostListQueryDto> searchPostList(
             @Param("matchType") MatchType matchType,
