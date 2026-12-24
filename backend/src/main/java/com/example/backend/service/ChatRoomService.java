@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +30,7 @@ public class ChatRoomService {
     private final ChatMessageRepository chatMessageRepository;
     private final PostRepository postRepository;
     private final ParticipationRepository participationRepository;
+    private final MemberRestrictionRepository memberRestrictionRepository;
     private final NotificationService notificationService;
     private final ApplicationEventPublisher eventPublisher;
     private final SimpMessagingTemplate messagingTemplate;
@@ -39,6 +41,7 @@ public class ChatRoomService {
                            ChatMessageRepository chatMessageRepository,
                            PostRepository postRepository,
                            ParticipationRepository participationRepository,
+                           MemberRestrictionRepository memberRestrictionRepository,
                            NotificationService notificationService,
                            ApplicationEventPublisher eventPublisher,
                            SimpMessagingTemplate messagingTemplate) {
@@ -47,6 +50,7 @@ public class ChatRoomService {
         this.chatMessageRepository = chatMessageRepository;
         this.postRepository = postRepository;
         this.participationRepository = participationRepository;
+        this.memberRestrictionRepository = memberRestrictionRepository;
         this.notificationService = notificationService;
         this.eventPublisher = eventPublisher;
         this.messagingTemplate = messagingTemplate;
@@ -121,6 +125,15 @@ public class ChatRoomService {
 
     @Transactional
     public ChatMessageResponseDto send(Long roomId, Long memberId, String content) {
+
+        LocalDateTime now = LocalDateTime.now();
+        memberRestrictionRepository.findFinalRestriction(now, memberId, RestrictionType.CHAT_RESTRICTION)
+                .ifPresent(restriction -> {
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅이 제한되었습니다. 남은 시간: "
+                            + formatRemainig(Duration.between(now, restriction.getEndAt())));
+                });
+
+
         if (content == null || content.isBlank() || content.length() > 1000)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "문장 길이가 맞지 않습니다.");
         ChatRoomMember roomMember = chatRoomMemberRepository.findActiveByRoomIdAndMemberId(roomId, memberId)
@@ -213,5 +226,10 @@ public class ChatRoomService {
         return chatMessageRepository.findAllByRoomIdAndIdBefore(roomId, before, MESSAGE_LIMIT)
                 .stream().map(ChatMessageResponseDto::from)
                 .toList().reversed();
+    }
+
+    private String formatRemainig(Duration remaining) {
+        return String.format("%d시간 %d분 %d초",
+                remaining.toHours(), remaining.toMinutesPart(), remaining.toSecondsPart());
     }
 }
