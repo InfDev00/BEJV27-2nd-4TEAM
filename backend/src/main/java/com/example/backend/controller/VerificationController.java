@@ -1,5 +1,6 @@
 package com.example.backend.controller;
 
+import com.example.backend.model.dto.PhoneConfirmationRequestDto;
 import com.example.backend.model.dto.verification.RegionVerifyRequestDto;
 import com.example.backend.model.dto.verification.VerificationResponseDto;
 import com.example.backend.service.VerificationService;
@@ -30,5 +31,25 @@ public class VerificationController {
     @GetMapping("/region")
     public ResponseEntity<VerificationResponseDto> findRegion(@AuthenticationPrincipal Long memberId) {
         return ResponseEntity.ok(service.findRegion(memberId));
+    }
+
+    // 휴대폰 인증번호 받기
+    @PostMapping("/phone/code")
+    public ResponseEntity<Void> sendPhoneCode(@AuthenticationPrincipal Long memberId) {
+        service.sendPhoneCode(memberId);
+        return ResponseEntity.ok().build();
+    }
+
+    // 휴대폰 인증번호 확인
+    @PostMapping("/phone/confirm")
+    public ResponseEntity<VerificationResponseDto> confirmPhone(@AuthenticationPrincipal Long memberId,
+                                                                @RequestBody PhoneConfirmationRequestDto request) {
+        return ResponseEntity.ok(service.confirmPhone(memberId, request));
+    }
+
+    // 내 휴대폰 인증 정보
+    @GetMapping("/phone")
+    public ResponseEntity<VerificationResponseDto> findPhone(@AuthenticationPrincipal Long memberId) {
+        return ResponseEntity.ok(service.findPhone(memberId));
     }
 }

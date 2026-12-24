@@ -1,10 +1,8 @@
 package com.example.backend.controller;
 
 import com.example.backend.model.dto.SubscriptionResponseDto;
-import com.example.backend.model.dto.payment.PaymentConfirmRequestDto;
-import com.example.backend.model.dto.payment.PaymentHistoryResponseDto;
-import com.example.backend.model.dto.payment.PaymentOrderResponseDto;
-import com.example.backend.model.dto.payment.SubscriptionOrderRequestDto;
+import com.example.backend.model.dto.participation.ParticipationResponseDto;
+import com.example.backend.model.dto.payment.*;
 import com.example.backend.model.enums.PaymentType;
 import com.example.backend.security.ApiResponse;
 import com.example.backend.service.PaymentService;
@@ -53,5 +51,26 @@ public class PaymentController {
             @RequestParam(name = "type", required = false) PaymentType type // null -> 전체
     ) {
         return ApiResponse.success("결제 내역 조회 성공", paymentService.findMyPayments(memberId, type));
+    }
+
+    // 참가지 결제 주문 생성
+    @PostMapping("/participations")
+    public ResponseEntity<ApiResponse<PaymentOrderResponseDto>> createParticipationOrder(
+            @AuthenticationPrincipal Long memberId,
+            @RequestBody ParticipationOrderRequestDto request
+            ) {
+        PaymentOrderResponseDto order = paymentService.createParticipationOrder(
+                memberId, request.postId(), request.message());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("참가비 주문 생성 성공", order));
+    }
+
+    // 참가비 결제 승인 + 신청 완료
+    @PostMapping("/participations/confirm")
+    public ApiResponse<ParticipationResponseDto> confirmParticipation(
+            @AuthenticationPrincipal Long memberId,
+            @RequestBody PaymentConfirmRequestDto request
+    ) {
+        return ApiResponse.success("참가 신청 완료", paymentService.confirmParticipation(memberId, request));
     }
 }

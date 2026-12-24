@@ -3,6 +3,8 @@ package com.example.backend.model.repository;
 import com.example.backend.model.entity.Participation;
 import com.example.backend.model.enums.ParticipationStatus;
 import com.example.backend.model.enums.PostStatus;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -52,4 +54,9 @@ public interface ParticipationRepository extends JpaRepository<Participation, Lo
 
     // 내 신청 목록 (최근 신청 순)
     List<Participation> findByMember_IdAndHostFalseOrderByCreatedAtDesc(Long memberId);
+
+    // 중복 결제 방지
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Participation> findWithLockById(Long id);
+
 }

@@ -82,6 +82,17 @@ public class Payment {
         return payment;
     }
 
+    public static Payment forParticipation(Member member, Long participationId, int amount, String orderNo) {
+        Payment payment = new Payment();
+        payment.member = member;
+        payment.paymentType = PaymentType.PARTICIPATION;
+        payment.participationId = participationId; // 어느 신청에 대한 결제인지
+        payment.orderNo = orderNo;
+        payment.amount = amount;
+        payment.status = PaymentStatus.READY;
+        return payment;
+    }
+
     // 본인 결제 확인
     public boolean isOwnedBy(Long memberId) {
         return member.getId().equals(memberId);
