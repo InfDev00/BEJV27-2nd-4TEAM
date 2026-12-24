@@ -12,6 +12,8 @@ public record ProfileResponseDto(
         List<TagResponseDto> charms,
         long followerCount,
         long followingCount,
-        boolean followedByMe
+        boolean followedByMe,
+        Double hostRatingAvg,
+        Long hostRatingCnt
 ) {
 }

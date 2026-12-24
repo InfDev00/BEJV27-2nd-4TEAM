@@ -14,5 +14,5 @@ public interface HostRatingRepository extends JpaRepository<HostRating, Long> {
         """)
     HostRatingSummaryDto findSummaryByRateeId(Long rateeId);
 
-    boolean existsByPost_IdAndRater_Id(Long post_id, Long rater_id);
+    boolean existsByPost_IdAndRater_Id(Long postId, Long raterId);
 }

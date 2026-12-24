@@ -2,7 +2,6 @@ package com.example.backend.controller;
 
 import com.example.backend.model.dto.host.HostApplicationDto;
 import com.example.backend.model.dto.host.HostRatingDto;
-import com.example.backend.model.dto.host.HostRatingSummaryDto;
 import com.example.backend.security.ApiResponse;
 import com.example.backend.service.HostService;
 import org.springframework.beans.factory.annotation.Autowired;

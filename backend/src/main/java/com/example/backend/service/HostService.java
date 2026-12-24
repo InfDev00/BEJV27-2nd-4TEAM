@@ -2,7 +2,6 @@ package com.example.backend.service;
 
 import com.example.backend.model.dto.host.HostApplicationDto;
 import com.example.backend.model.dto.host.HostRatingDto;
-import com.example.backend.model.dto.host.HostRatingSummaryDto;
 import com.example.backend.model.entity.*;
 import com.example.backend.model.enums.*;
 import com.example.backend.model.repository.*;
@@ -163,6 +162,7 @@ public class HostService {
         }
 
         participationRepository.findByPost_IdAndMember_Id(postId, memberId)
+                .filter(p -> p.getStatus() == ParticipationStatus.ACCEPTED)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "해당 게시물의 참여자가 아닙니다."));
 
         if(hostRatingRepository.existsByPost_IdAndRater_Id(postId, memberId)) {
@@ -186,15 +186,5 @@ public class HostService {
                 .build();
 
         hostRatingRepository.save(rating);
-    }
-
-    @Transactional
-    public HostRatingSummaryDto findSummaryById(Long memberId) {
-        memberRepository.findById(memberId)
-                .filter(m -> m.getStatus() == MemberStatus.ACTIVE)
-                .filter(m -> m.getRole() != MemberRole.USER)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "해당 주선자는 없습니다."));
-
-        return hostRatingRepository.findSummaryByRateeId(memberId);
     }
 }
