@@ -193,6 +193,9 @@
             }
         } else if (p.status !== 'CANCELLED' && mine && mine.status !== 'CANCELLED') {
             renderMine(actions, mine, p.fee, changeable);
+            if (canRateHost(p, mine.status)) {
+                actions.append(button('주선자 평가', 'btn dark block', () => location.href = `/posts/${POST_ID}/rating`));
+            }
         } else if (p.status === 'RECRUITING') {
             const apply = button(myGenderFull ? '정원이 마감됐어요' : '참여 신청', `btn block big${myGenderFull ? '' : ' dark'}`, () => {
                 if (requireLogin()) openApplyDialog();
