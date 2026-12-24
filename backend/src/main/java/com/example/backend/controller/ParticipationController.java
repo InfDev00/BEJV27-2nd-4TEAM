@@ -79,6 +79,13 @@ public class ParticipationController {
         return ResponseEntity.ok(service.findMine(postId, memberId));
     }
 
+    // 내가 차단한 회원이 참여 확정되어 있는지 확인한다 (신청 창 안내용, 누구인지는 알려 주지 않는다).
+    @GetMapping("/blocked-accepted")
+    public ResponseEntity<Boolean> hasBlockedAccepted(@PathVariable Long postId,
+                                                      @AuthenticationPrincipal Long memberId) {
+        return ResponseEntity.ok(service.hasBlockedAccepted(postId, memberId));
+    }
+
     // 신청자 프로필 보기 : 주선자가 수락하기 전에 확인한다
     @GetMapping("/{participationId}/profile")
     public ResponseEntity<ProfileResponseDto> findApplicantProfile(@PathVariable Long postId,

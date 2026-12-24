@@ -75,18 +75,28 @@ public class BlockService {
                 : blockRepository.findRelatedBlockedIds(viewerId);
     }
 
+
+    // 내가 직접 차단한 회원만 조회한다.
+    public Set<Long> findBlockedByMeIds(Long memberId) {
+        return memberId == null ? Set.of() : blockRepository.findBlockedIds(memberId);
+    }
+
+    // 이 회원을 차단한 회원 번호들을 조회한다.
+    public Set<Long> findBlockerIds(Long blockedId) {
+        return blockRepository.findBlockerIds(blockedId);
+    }
+
     // 양방향 차단 여부 검증
     public void validateNotBlocked(Long viewerId, Long targetId) {
-
-        if (viewerId != null
-                && blockRepository.existsBetweenMembers(
-                viewerId, targetId
-        )) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "해당 요청을 처리할 수 없습니다."
-            );
+        if (viewerId == null) {
+            return;
+        }
+        if (blockRepository.existsByBlocker_IdAndBlockedUser_Id(viewerId, targetId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "차단한 회원입니다.");
+        }
+        // 차단당한 사실이 드러나지 않도록 문구를 다르게 한다
+        if (blockRepository.existsByBlocker_IdAndBlockedUser_Id(targetId, viewerId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "이용할 수 없는 회원입니다.");
         }
     }
 

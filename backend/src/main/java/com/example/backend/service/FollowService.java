@@ -35,7 +35,7 @@ public class FollowService {
         if (!memberRepository.existsById(followingId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 회원입니다.");
         }
-        // 내가 차단한 회원은 팔로우할 수 없다
+        // 어느 한쪽이라도 차단했으면 팔로우할 수 없다
         blockService.validateNotBlocked(followerId, followingId);
         // 3. 팔로우 여부 확인
         if (followRepository.existsByFollower_IdAndFollowing_Id(followerId, followingId)) {

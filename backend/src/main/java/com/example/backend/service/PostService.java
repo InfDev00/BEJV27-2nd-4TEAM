@@ -64,7 +64,7 @@ public class PostService {
         }
 
         // 매칭이 미팅일 경우, 일반 유저 개설 제한
-        if(request.matchType() == MatchType.MEETING && member.getRole() == MemberRole.USER) {
+        if (request.matchType() == MatchType.MEETING && member.getRole() == MemberRole.USER) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "주선자만 미팅을 개설할 수 있습니다.");
         }
 
@@ -248,7 +248,7 @@ public class PostService {
         // 3. 조회수가 반영된 게시글 조회
         Post post = findPost(postId);
 
-        // 차단한 회원의 글은 볼 수 없다 (예외가 나면 조회수 증가도 롤백된다)
+        // 어느 한쪽이라도 차단했으면 글을 볼 수 없다 (예외가 나면 조회수 증가도 롤백된다)
         blockService.validateContentVisible(memberId, post.getMember().getId());
 
         // 4. 좋아요 정보 조회
@@ -310,10 +310,10 @@ public class PostService {
                 post.getId(), ParticipationStatus.ACCEPTED, gender);
 
         // 소개팅은 주선자 포함 처리
-        if(post.getMatchType() == MatchType.BLIND_DATE && gender.equals(post.getMember().getGender())) {
+        if (post.getMatchType() == MatchType.BLIND_DATE && gender.equals(post.getMember().getGender())) {
             accepted++;
         }
-        return (int)accepted;
+        return (int) accepted;
     }
 
     //게시글 수정 메서드
@@ -397,7 +397,7 @@ public class PostService {
     }
 
     @Transactional
-    public void reopenPost(Long postId, Long memberId){
+    public void reopenPost(Long postId, Long memberId) {
 
         // 1. 게시글 조회 및 잠금
         Post post = findPostForUpdate(postId);
@@ -406,7 +406,7 @@ public class PostService {
         validateAuthor(post, memberId);
 
         // 3. 모집 재개 처리
-        try{
+        try {
             post.reopenPost();
         } catch (IllegalStateException e) {
             throw new ResponseStatusException(
@@ -430,10 +430,10 @@ public class PostService {
     }
 
     // 모집 취소 및 참여자 일괄 거절
-    private void cancelRecruitment(Post post){
+    private void cancelRecruitment(Post post) {
         try {
             post.cancelPost();
-        } catch (IllegalStateException e){
+        } catch (IllegalStateException e) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     e.getMessage()
@@ -441,7 +441,6 @@ public class PostService {
         }
         participationService.rejectAllByPost(post.getId());
     }
-
 
 
     // 게시글 논리 삭제 메서드
