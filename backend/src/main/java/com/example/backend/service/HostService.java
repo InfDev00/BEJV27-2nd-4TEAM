@@ -26,19 +26,16 @@ public class HostService {
     private final PostRepository postRepository;
     private final HostRatingRepository hostRatingRepository;
     private final ParticipationRepository participationRepository;
-    private final BlockService blockService;
 
     public HostService(HostRepository hostRepository,
-                       MemberRepository memberRepository, NotificationService notificationService,
-                       BlockService blockService) {
-                       MemberRepository memberRepository, NotificationService notificationService, PostRepository postRepository, HostRatingRepository hostRatingRepository, ParticipationRepository participationRepository) {
+                       MemberRepository memberRepository, NotificationService notificationService, PostRepository postRepository,
+                       HostRatingRepository hostRatingRepository, ParticipationRepository participationRepository) {
         this.hostRepository = hostRepository;
         this.memberRepository = memberRepository;
         this.notificationService = notificationService;
         this.postRepository = postRepository;
         this.hostRatingRepository = hostRatingRepository;
         this.participationRepository = participationRepository;
-        this.blockService = blockService;
     }
 
     @Transactional
@@ -139,7 +136,7 @@ public class HostService {
         application.updater().subscription(subscription);
 
         Member member = application.getMember();
-        if(member.getRole() != MemberRole.ADMIN) member.updateRole(MemberRole.HOST);
+        if (member.getRole() != MemberRole.ADMIN) member.updateRole(MemberRole.HOST);
     }
 
     private HostApplication getApproved(Long memberId) {
@@ -162,7 +159,7 @@ public class HostService {
                 .filter(p -> p.getDeletedAt() == null)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 게시물이 없습니다."));
 
-        if(post.getMeetAt().isAfter(LocalDateTime.now())) {
+        if (post.getMeetAt().isAfter(LocalDateTime.now())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "미팅 이전에는 평가할 수 없습니다.");
         }
 
@@ -170,15 +167,15 @@ public class HostService {
                 .filter(p -> p.getStatus() == ParticipationStatus.ACCEPTED)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "해당 게시물의 참여자가 아닙니다."));
 
-        if(hostRatingRepository.existsByPost_IdAndRater_Id(postId, memberId)) {
+        if (hostRatingRepository.existsByPost_IdAndRater_Id(postId, memberId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 평가한 미팅입니다.");
         }
 
-        if(dto.score() < 1 || dto.score() > 5) {
+        if (dto.score() < 1 || dto.score() > 5) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "점수는 1에서 5점 사이만 줄 수 있습니다.");
         }
 
-        if(dto.comment() != null && dto.comment().length() > 300) {
+        if (dto.comment() != null && dto.comment().length() > 300) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "300자 이하로 작성하셔야 합니다.");
         }
 
