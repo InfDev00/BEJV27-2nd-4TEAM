@@ -1,4 +1,4 @@
-package com.example.backend.model.dto;
+package com.example.backend.model.dto.host;
 
 import com.example.backend.model.entity.HostApplication;
 import com.example.backend.model.enums.HostApplicationStatus;
