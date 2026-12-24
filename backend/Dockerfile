@@ -16,8 +16,8 @@ WORKDIR /app
 
 # root 가 아닌 전용 계정으로 실행한다
 RUN useradd --system --no-create-home spring \
-    && mkdir -p /app/logs \
-    && chown spring /app/logs
+    && mkdir -p /app/logs /app/data/profile-images \
+    && chown spring:spring /app/logs /app/data/profile-images
 COPY --from=build /app/target/*.jar app.jar
 USER spring
 
