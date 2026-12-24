@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 public interface MemberRepository extends JpaRepository<Member, Long> {
@@ -25,16 +26,15 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     @Query("select m from Member m")
     public Slice<Member> findAllMembers(PageRequest request);
 
-    @Modifying(clearAutomatically = true)
     @Query("""
-        UPDATE Member m SET m.role = USER
+        SELECT m FROM Member m
         WHERE m.role = HOST AND NOT EXISTS (
             SELECT 1 FROM Subscription s
             WHERE s.member = m AND s.plan.planType = HOST
             AND s.status = ACTIVE AND s.endAt > :now
         )
 """)
-    int revokeExpireHosts(LocalDateTime now);
+    List<Member> findExpireHosts(LocalDateTime now);
 
     @Query("""
                     SELECT m FROM Member m
