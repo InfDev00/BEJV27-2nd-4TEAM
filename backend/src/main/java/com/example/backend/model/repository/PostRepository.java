@@ -47,7 +47,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     Optional<Post> findByIdForUpdate(@Param("postId") Long postId);
 
     // 게시글 목록 DTO Projection 조회
-    // viewerId 가 차단한 회원의 글은 제외한다 (비로그인은 null 이라 아무것도 제외되지 않음)
+    // viewerId 가 차단했거나 viewerId 를 차단한 회원의 글은 제외한다 (비로그인은 null 이라 아무것도 제외되지 않음)
     @Query(
             value = """
         SELECT new com.example.backend.model.dto.post.PostListQueryDto(
@@ -77,7 +77,8 @@ public interface PostRepository extends JpaRepository<Post, Long> {
             OR p.content LIKE CONCAT('%', :keyword, '%'))
         AND NOT EXISTS (
             SELECT 1 FROM Block b
-            WHERE b.blocker.id = :viewerId AND b.blockedUser.id = m.id)
+            WHERE (b.blocker.id = :viewerId AND b.blockedUser.id = m.id)
+               OR (b.blocker.id = m.id AND b.blockedUser.id = :viewerId))
         """,
             countQuery = """
         SELECT COUNT(p)
@@ -92,7 +93,8 @@ public interface PostRepository extends JpaRepository<Post, Long> {
             OR p.content LIKE CONCAT('%', :keyword, '%'))
         AND NOT EXISTS (
             SELECT 1 FROM Block b
-            WHERE b.blocker.id = :viewerId AND b.blockedUser.id = m.id)
+            WHERE (b.blocker.id = :viewerId AND b.blockedUser.id = m.id)
+               OR (b.blocker.id = m.id AND b.blockedUser.id = :viewerId))
         """
     )
     Page<PostListQueryDto> searchPostList(

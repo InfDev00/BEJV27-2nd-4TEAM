@@ -25,4 +25,8 @@ public interface BlockRepository extends JpaRepository<Block, Long> {
     // 내가 차단한 회원 번호들
     @Query("SELECT b.blockedUser.id FROM Block b WHERE b.blocker.id = :blockerId")
     Set<Long> findBlockedIds(@Param("blockerId") Long blockerId);
+
+    // 이 회원을 차단한 회원 번호들
+    @Query("SELECT b.blocker.id FROM Block b WHERE b.blockedUser.id = :blockedId")
+    Set<Long> findBlockerIds(@Param("blockedId") Long blockedId);
 }

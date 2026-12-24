@@ -18,7 +18,8 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.Set;
 
-// 차단은 단방향이다. 차단한 회원에게만 상대가 보이지 않고, 차단당한 회원은 그대로 볼 수 있다.
+// 게시글과 프로필은 어느 한쪽이라도 차단하면 서로 볼 수 없다.
+// 댓글과 팔로우 목록은 차단한 회원에게만 상대가 보이지 않고, 채팅은 차단의 영향을 받지 않는다.
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -72,10 +73,22 @@ public class BlockService {
         return viewerId == null ? Set.of() : blockRepository.findBlockedIds(viewerId);
     }
 
-    // 보는 사람이 대상 회원을 차단했으면 403 을 던진다. 반대 방향의 차단은 검사하지 않는다.
+    // 이 회원을 차단한 회원 번호들을 조회한다.
+    public Set<Long> findBlockerIds(Long blockedId) {
+        return blockRepository.findBlockerIds(blockedId);
+    }
+
+    // 두 회원 중 어느 한쪽이라도 상대를 차단했으면 403 을 던진다. 비로그인은 통과한다.
     public void validateNotBlocked(Long viewerId, Long targetId) {
-        if (viewerId != null && blockRepository.existsByBlocker_IdAndBlockedUser_Id(viewerId, targetId)) {
+        if (viewerId == null) {
+            return;
+        }
+        if (blockRepository.existsByBlocker_IdAndBlockedUser_Id(viewerId, targetId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "차단한 회원입니다.");
+        }
+        // 차단당한 사실이 드러나지 않도록 문구를 다르게 한다
+        if (blockRepository.existsByBlocker_IdAndBlockedUser_Id(targetId, viewerId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "이용할 수 없는 회원입니다.");
         }
     }
 

@@ -66,6 +66,7 @@
         <h2 id="applyTitle">참여 신청</h2>
         <label for="applyMessage" class="sub">주선자에게 보여질 한 줄 어필글을 남겨 주세요</label>
         <textarea class="input" id="applyMessage" maxlength="100" placeholder="예: 와인 초보지만 대화는 자신 있어요!"></textarea>
+        <p class="error" id="applyBlocked" role="status" hidden>차단한 회원이 참여 확정된 모집입니다.</p>
         <p class="error" id="applyError" role="alert"></p>
         <div class="dialog-actions">
             <button class="btn" type="button" id="applyClose">닫기</button>
@@ -255,8 +256,12 @@
         }, load)));
     }
 
-    function openApplyDialog() {
+    async function openApplyDialog() {
         const dialog = document.getElementById('applyDialog');
+        // 차단한 회원이 확정된 모집이면 안내만 하고 신청은 막지 않는다 (확인에 실패해도 신청은 가능)
+        document.getElementById('applyBlocked').hidden =
+            !(await api(`/api/posts/${POST_ID}/participations/blocked-accepted`).catch(() => false));
+        if (dialog.open) return;   // 확인하는 동안 버튼을 여러 번 누른 경우
         const msg = document.getElementById('applyMessage');
         const error = document.getElementById('applyError');
         msg.value = '';

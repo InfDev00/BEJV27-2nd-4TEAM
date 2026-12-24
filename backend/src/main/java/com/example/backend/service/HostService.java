@@ -25,12 +25,15 @@ public class HostService {
     private final HostRepository hostRepository;
     private final MemberRepository memberRepository;
     private final NotificationService notificationService;
+    private final BlockService blockService;
 
     public HostService(HostRepository hostRepository,
-                       MemberRepository memberRepository, NotificationService notificationService) {
+                       MemberRepository memberRepository, NotificationService notificationService,
+                       BlockService blockService) {
         this.hostRepository = hostRepository;
         this.memberRepository = memberRepository;
         this.notificationService = notificationService;
+        this.blockService = blockService;
     }
 
     @Transactional

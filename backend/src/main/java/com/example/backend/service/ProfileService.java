@@ -133,7 +133,7 @@ public class ProfileService {
         // 6. 팔로우 정보
         long followerCount = followRepository.countByFollowing_Id(memberId);
         long followingCount = followRepository.countByFollower_Id(memberId);
-        boolean followedByMe = viewerId !=null
+        boolean followedByMe = viewerId != null
                 && !memberId.equals(viewerId)
                 && followRepository.existsByFollower_IdAndFollowing_Id(viewerId, memberId);
 

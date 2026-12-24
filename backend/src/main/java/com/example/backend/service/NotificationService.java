@@ -90,7 +90,7 @@ public class NotificationService {
 
     @Transactional
     public void notifyChatRoomCreate(Member receiver, ChatRoom chatRoom) {
-        if(receiver.getId().equals(chatRoom.getPost().getMember().getId())) return;
+        if (receiver.getId().equals(chatRoom.getPost().getMember().getId())) return;
         // sender를 비울 수 없어서 방장 대입.
         notify(receiver, chatRoom.getPost().getMember(), NotificationType.SYSTEM, NotificationTargetType.CHAT_ROOM,
                 chatRoom.getRoomId(), String.format("%s 방에 초대되었습니다.", chatRoom.getPost().getTitle()));
@@ -132,6 +132,7 @@ public class NotificationService {
             case REJECT -> String.format("%s 참여 신청이 거절되었습니다.", post.getTitle());
             case CANCEL -> String.format("%s님이 %s 참여 신청을 취소했습니다.", sender.getNickname(), post.getTitle());
             case RESET -> String.format("%s 참여 신청이 대기 상태로 변경되었습니다", post.getTitle());
+            case BLOCK -> String.format("차단하신 사용자가 해당 %s 모집에 참여 확정되었습니다.", post.getTitle());
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "적절하지 않은 타입입니다.");
         };
 
