@@ -60,4 +60,9 @@ public class PointCuts {
     @Pointcut("execution(* com.example.backend.service.ReportService.updateStatus(..))")
     public void updateReportStatus() {
     }
+
+    @Pointcut("execution(* com.example.backend.service.BlockService.block(..))"
+            + " || execution(* com.example.backend.service.BlockService.unblock(..))")
+    public void changeBlock() {
+    }
 }
