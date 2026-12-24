@@ -1,6 +1,8 @@
 package com.example.backend.controller;
 
-import com.example.backend.model.dto.HostApplicationDto;
+import com.example.backend.model.dto.host.HostApplicationDto;
+import com.example.backend.model.dto.host.HostRatingDto;
+import com.example.backend.model.dto.host.HostRatingSummaryDto;
 import com.example.backend.security.ApiResponse;
 import com.example.backend.service.HostService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -10,7 +12,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("api/hosts")
+@RequestMapping("/api")
 public class HostApiController {
 
     private final HostService hostService;
@@ -20,40 +22,50 @@ public class HostApiController {
         this.hostService = hostService;
     }
 
-    @PostMapping
+    @PostMapping("/hosts")
     public ResponseEntity<ApiResponse<HostApplicationDto>> apply(@AuthenticationPrincipal Long memberId,
                                                    @RequestBody HostApplicationDto request) {
         return ResponseEntity.ok(ApiResponse.success("주선자 신청 성공",
                 hostService.apply(memberId, request.introduction())));
     }
 
-    @GetMapping
+    @GetMapping("/hosts/me")
+    public ResponseEntity<ApiResponse<HostApplicationDto>> findMine(@AuthenticationPrincipal Long memberId) {
+        return ResponseEntity.ok(ApiResponse.success("내 신청 조회 성공",
+                hostService.findByMemberId(memberId)));
+    }
+
+    @PostMapping("/hosts/rate/{postId}")
+    public ResponseEntity<ApiResponse<Void>> rateHost(@PathVariable Long postId,
+                                                      @AuthenticationPrincipal Long memberId,
+                                                      @RequestBody HostRatingDto request) {
+        hostService.rateHost(memberId, postId, request);
+        return ResponseEntity.ok(ApiResponse.success("주선자 평점 성공", null));
+    }
+
+    // 관리자 전용 -------------------------------------------------------
+
+    @GetMapping("/admin/hosts")
     public ResponseEntity<ApiResponse<Page<HostApplicationDto>>> findAll(@RequestParam(defaultValue = "0") int page,
                                                                          @RequestParam(defaultValue = "10") int size) {
         return ResponseEntity.ok(ApiResponse.success("전체 신청 탐색 성공",
                 hostService.findAll(page, size)));
     }
 
-    @GetMapping("/me")
-    public ResponseEntity<ApiResponse<HostApplicationDto>> findMine(@AuthenticationPrincipal Long memberId) {
-        return ResponseEntity.ok(ApiResponse.success("내 신청 조회 성공",
-                hostService.findByMemberId(memberId)));
-    }
-
-    @GetMapping("/{applicationId}")
+    @GetMapping("/admin/hosts/{applicationId}")
     public ResponseEntity<ApiResponse<HostApplicationDto>> findById(@PathVariable Long applicationId) {
         return ResponseEntity.ok(ApiResponse.success("해당 신청 탐색 성공",
                 hostService.findById(applicationId)));
     }
 
-    @PatchMapping("/{applicationId}/approve")
+    @PatchMapping("/admin/hosts/{applicationId}/approve")
     public ResponseEntity<ApiResponse<HostApplicationDto>> approve(@PathVariable Long applicationId,
                                                                   @AuthenticationPrincipal Long memberId) {
         return ResponseEntity.ok(ApiResponse.success("신청 수락 성공",
                 hostService.approve(applicationId, memberId)));
     }
 
-    @PatchMapping("/{applicationId}/reject")
+    @PatchMapping("/admin/hosts/{applicationId}/reject")
     public ResponseEntity<ApiResponse<HostApplicationDto>> reject(@PathVariable Long applicationId,
                                                                   @AuthenticationPrincipal Long memberId,
                                                                   @RequestBody HostApplicationDto request) {

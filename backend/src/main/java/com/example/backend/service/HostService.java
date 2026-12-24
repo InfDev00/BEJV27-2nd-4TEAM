@@ -1,13 +1,11 @@
 package com.example.backend.service;
 
-import com.example.backend.model.dto.HostApplicationDto;
-import com.example.backend.model.entity.HostApplication;
-import com.example.backend.model.entity.Member;
-import com.example.backend.model.entity.Subscription;
-import com.example.backend.model.enums.HostApplicationStatus;
-import com.example.backend.model.enums.MemberRole;
-import com.example.backend.model.repository.HostRepository;
-import com.example.backend.model.repository.MemberRepository;
+import com.example.backend.model.dto.host.HostApplicationDto;
+import com.example.backend.model.dto.host.HostRatingDto;
+import com.example.backend.model.dto.host.HostRatingSummaryDto;
+import com.example.backend.model.entity.*;
+import com.example.backend.model.enums.*;
+import com.example.backend.model.repository.*;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -25,12 +23,18 @@ public class HostService {
     private final HostRepository hostRepository;
     private final MemberRepository memberRepository;
     private final NotificationService notificationService;
+    private final PostRepository postRepository;
+    private final HostRatingRepository hostRatingRepository;
+    private final ParticipationRepository participationRepository;
 
     public HostService(HostRepository hostRepository,
-                       MemberRepository memberRepository, NotificationService notificationService) {
+                       MemberRepository memberRepository, NotificationService notificationService, PostRepository postRepository, HostRatingRepository hostRatingRepository, ParticipationRepository participationRepository) {
         this.hostRepository = hostRepository;
         this.memberRepository = memberRepository;
         this.notificationService = notificationService;
+        this.postRepository = postRepository;
+        this.hostRatingRepository = hostRatingRepository;
+        this.participationRepository = participationRepository;
     }
 
     @Transactional
@@ -138,6 +142,59 @@ public class HostService {
         return hostRepository.findByMemberId(memberId)
                 .filter(a -> a.getStatus() == HostApplicationStatus.APPROVED)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "주선자 승인 후 결제할 수 있습니다."));
+    }
 
+    // Host Rating 기능 -----------------------------------------------------
+
+    @Transactional
+    public void rateHost(Long memberId, Long postId, HostRatingDto dto) {
+        Member rater = memberRepository.findById(memberId)
+                .filter(m -> m.getStatus() == MemberStatus.ACTIVE)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 사용자가 없습니다."));
+
+        Post post = postRepository.findById(postId)
+                .filter(p -> p.getMatchType() == MatchType.MEETING)
+                .filter(p -> p.getStatus() != PostStatus.CANCELLED)
+                .filter(p -> p.getDeletedAt() == null)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 게시물이 없습니다."));
+
+        if(post.getMeetAt().isAfter(LocalDateTime.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "미팅 이전에는 평가할 수 없습니다.");
+        }
+
+        participationRepository.findByPost_IdAndMember_Id(postId, memberId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "해당 게시물의 참여자가 아닙니다."));
+
+        if(hostRatingRepository.existsByPost_IdAndRater_Id(postId, memberId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 평가한 미팅입니다.");
+        }
+
+        if(dto.score() < 1 || dto.score() > 5) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "점수는 1에서 5점 사이만 줄 수 있습니다.");
+        }
+
+        if(dto.comment() != null && dto.comment().length() > 300) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "300자 이하로 작성하셔야 합니다.");
+        }
+
+        HostRating rating = HostRating.builder()
+                .post(post)
+                .rater(rater)
+                .ratee(post.getMember())
+                .score(dto.score())
+                .comment(dto.comment())
+                .build();
+
+        hostRatingRepository.save(rating);
+    }
+
+    @Transactional
+    public HostRatingSummaryDto findSummaryById(Long memberId) {
+        memberRepository.findById(memberId)
+                .filter(m -> m.getStatus() == MemberStatus.ACTIVE)
+                .filter(m -> m.getRole() != MemberRole.USER)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "해당 주선자는 없습니다."));
+
+        return hostRatingRepository.findSummaryByRateeId(memberId);
     }
 }
