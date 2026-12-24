@@ -137,6 +137,15 @@ class BlockServiceTest {
     }
 
     @Test
+    void 상대만_나를_차단한_경우_내가_차단한_목록에서는_제외된다() {
+        when(blockRepository.findRelatedBlockedIds(A)).thenReturn(Set.of(B));
+        when(blockRepository.findBlockedIds(A)).thenReturn(Set.of());
+
+        assertEquals(Set.of(B), blockService.findBlockedIds(A));
+        assertEquals(Set.of(), blockService.findBlockedByMeIds(A));
+    }
+
+    @Test
     void 차단은_양방향이고_비로그인은_통과한다() {
         when(blockRepository.existsBetweenMembers(A, B))
                 .thenReturn(true);
@@ -156,5 +165,6 @@ class BlockServiceTest {
         assertDoesNotThrow(() -> blockService.validateNotBlocked(null, B));
 
         assertEquals(Set.of(), blockService.findBlockedIds(null));
+        assertEquals(Set.of(), blockService.findBlockedByMeIds(null));
     }
 }

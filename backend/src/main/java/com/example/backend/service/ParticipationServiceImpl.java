@@ -126,7 +126,7 @@ public class ParticipationServiceImpl implements ParticipationService {
     // 내가 차단한 회원이 이 게시글에 참여 확정되어 있는지 확인한다. 대기 중인 회원은 세지 않는다.
     @Override
     public boolean hasBlockedAccepted(Long postId, Long memberId) {
-        Set<Long> blockedIds = blockService.findBlockedIds(memberId);
+        Set<Long> blockedIds = blockService.findBlockedByMeIds(memberId);
         return participationRepository
                 .findByPost_IdAndHostFalseAndStatusOrderByCreatedAtAsc(postId, ParticipationStatus.ACCEPTED).stream()
                 .anyMatch(participation -> blockedIds.contains(participation.getMember().getId()));

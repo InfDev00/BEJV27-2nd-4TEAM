@@ -122,8 +122,8 @@ class ParticipationServiceImplTest {
         when(participationRepository.findByPost_IdAndHostFalseAndStatusOrderByCreatedAtAsc(
                 POST_ID, ParticipationStatus.ACCEPTED))
                 .thenReturn(List.of(participation(TARGET, ParticipationStatus.ACCEPTED)));
-        when(blockService.findBlockedIds(3L)).thenReturn(Set.of(TARGET));
-        when(blockService.findBlockedIds(4L)).thenReturn(Set.of(9L));
+        when(blockService.findBlockedByMeIds(3L)).thenReturn(Set.of(TARGET));
+        when(blockService.findBlockedByMeIds(4L)).thenReturn(Set.of(9L));
 
         assertTrue(participationService.hasBlockedAccepted(POST_ID, 3L));
         assertFalse(participationService.hasBlockedAccepted(POST_ID, 4L));

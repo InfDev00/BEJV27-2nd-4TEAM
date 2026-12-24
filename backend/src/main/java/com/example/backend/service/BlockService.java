@@ -76,6 +76,11 @@ public class BlockService {
     }
 
 
+    // 내가 직접 차단한 회원만 조회한다.
+    public Set<Long> findBlockedByMeIds(Long memberId) {
+        return memberId == null ? Set.of() : blockRepository.findBlockedIds(memberId);
+    }
+
     // 이 회원을 차단한 회원 번호들을 조회한다.
     public Set<Long> findBlockerIds(Long blockedId) {
         return blockRepository.findBlockerIds(blockedId);
