@@ -77,18 +77,20 @@
 <script>
     const $ = (id) => document.getElementById(id);
 
+    const REQUIRE_REGION = false;   // TODO: 테스트용으로 동네 인증 없이 신청 허용. 테스트가 끝나면 true 로 되돌린다
     let editable = false;   // 신청서를 작성할 수 있는 상태인지 (신청 전·반려)
     let region = null;      // 동네 인증 { verifiedValue }, 인증 전이면 null
 
     // 동네 인증을 마쳐야 신청할 수 있다. 작성 중인 소개글이 지워지지 않도록 인증 관련 부분만 다시 그린다
     function renderRegion() {
+        const ready = !!region || !REQUIRE_REGION;
         $('regionText').textContent = region?.verifiedValue ?? '활동할 동네를 인증해요';
         $('verify').hidden = !editable || !!region;
         $('regionState').hidden = !$('verify').hidden;
         $('regionState').textContent = region ? '인증 완료' : '인증 전';
         $('regionState').classList.toggle('dark', !!region);
-        $('apply').disabled = !editable || !region;
-        if (editable) $('applyHint').textContent = region ? '검증 결과는 이 화면에서 확인할 수 있어요' : '동네 인증을 마치면 신청할 수 있어요';
+        $('apply').disabled = !editable || !ready;
+        if (editable) $('applyHint').textContent = ready ? '검증 결과는 이 화면에서 확인할 수 있어요' : '동네 인증을 마치면 신청할 수 있어요';
     }
 
     function render(application, plan, subscription) {

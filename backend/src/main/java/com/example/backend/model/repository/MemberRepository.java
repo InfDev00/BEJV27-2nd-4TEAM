@@ -1,7 +1,9 @@
 package com.example.backend.model.repository;
 
 import com.example.backend.model.entity.Member;
+import com.example.backend.model.enums.MemberRole;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -33,4 +35,12 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
         )
 """)
     int revokeExpireHosts(LocalDateTime now);
+
+    @Query("""
+                    SELECT m FROM Member m
+                    WHERE m.status = MemberStatus.ACTIVE
+                    AND m.role = :role
+                    ORDER BY m.id
+            """)
+    Slice<Member> findAllByRole(MemberRole role, Pageable pageable);
 }

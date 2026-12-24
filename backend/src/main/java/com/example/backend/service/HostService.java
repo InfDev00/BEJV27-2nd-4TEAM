@@ -24,11 +24,13 @@ import java.util.Optional;
 public class HostService {
     private final HostRepository hostRepository;
     private final MemberRepository memberRepository;
+    private final NotificationService notificationService;
 
     public HostService(HostRepository hostRepository,
-                       MemberRepository memberRepository) {
+                       MemberRepository memberRepository, NotificationService notificationService) {
         this.hostRepository = hostRepository;
         this.memberRepository = memberRepository;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -48,6 +50,8 @@ public class HostService {
                     .reviewer(null)
                     .rejectReason(null)
                     .reviewedAt(null);
+
+            notificationService.notifyHostApply(application);
             return HostApplicationDto.from(application);
         }
 
@@ -58,7 +62,7 @@ public class HostService {
                 .status(HostApplicationStatus.PENDING).build();
 
         hostRepository.save(application);
-
+        notificationService.notifyHostApply(application);
         return HostApplicationDto.from(application);
     }
 
@@ -110,6 +114,8 @@ public class HostService {
                 .status(status)
                 .reviewedAt(LocalDateTime.now())
                 .rejectReason(rejectReason);
+
+        notificationService.notifyHostResult(application);
 
         return HostApplicationDto.from(application);
     }
