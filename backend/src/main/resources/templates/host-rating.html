@@ -80,14 +80,16 @@
     async function load() {
         let post;
         try {
-            const [p, mine] = await Promise.all([
+            const [p, mine, rated] = await Promise.all([
                 api(`/api/posts/${POST_ID}`),
-                api(`/api/posts/${POST_ID}/participations/me`).catch(e => { if (e.status === 404) return null; throw e; })   // 404 = 신청한 적 없음
+                api(`/api/posts/${POST_ID}/participations/me`).catch(e => { if (e.status === 404) return null; throw e; }),   // 404 = 신청한 적 없음
+                fetchRatedPostIds()
             ]);
             if (!canRateHost(p, mine?.status)) {
                 throw new Error(mine?.status !== 'ACCEPTED' ? '참여가 확정된 회원만 평가할 수 있어요.'
                     : new Date(p.meetAt) > new Date() ? '미팅이 끝난 뒤에 평가할 수 있어요.' : '평가할 수 없는 만남이에요.');
             }
+            if (rated.has(POST_ID)) throw new Error('이미 평가한 미팅이에요.');
             post = p;
         } catch (e) {
             $('root').replaceChildren(el('p', 'msg', e.message));
