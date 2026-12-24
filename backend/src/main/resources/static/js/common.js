@@ -13,7 +13,7 @@ async function api(url, { method = 'GET', body } = {}) {
         throw new Error('로그인이 필요합니다.');
     }
     const json = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(json?.message ?? '요청에 실패했습니다.');
+    if (!res.ok) throw Object.assign(new Error(json?.message ?? '요청에 실패했습니다.'), { status: res.status });
     return json && typeof json === 'object' && 'success' in json && 'data' in json ? json.data : json;
 }
 
@@ -46,6 +46,18 @@ function timeAgo(iso) {
     if (sec < 3600) return `${Math.floor(sec / 60)}분 전`;
     if (sec < 86400) return `${Math.floor(sec / 3600)}시간 전`;
     return `${Math.floor(sec / 86400)}일 전`;
+}
+
+// 동네 인증: 브라우저 위치로 동네를 확인한다(좌표는 서버에 저장하지 않는다). 실패하면 안내 문구를 담은 Error
+async function verifyRegion() {
+    if (!navigator.geolocation) throw new Error('이 브라우저는 위치 확인을 지원하지 않아요.');
+    const pos = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve,
+        () => reject(new Error('위치를 가져오지 못했어요. 브라우저 위치 권한을 확인해 주세요.')),
+        { enableHighAccuracy: true, timeout: 10000 }));
+    return api('/api/verifications/region', { method: 'POST', body: {
+        latitude: pos.coords.latitude,
+        longitude: pos.coords.longitude
+    }});
 }
 
 const MATCH_TYPE = { MEETING: '미팅', BLIND_DATE: '소개팅' };

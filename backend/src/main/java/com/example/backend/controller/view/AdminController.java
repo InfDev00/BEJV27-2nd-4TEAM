@@ -31,4 +31,9 @@ public class AdminController {
         model.addAttribute("id", id);
         return "reports-detail";
     }
+
+    @GetMapping("/hosts")
+    public String hostPage() {
+        return "admin/hosts";
+    }
 }
