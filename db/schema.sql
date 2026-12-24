@@ -332,6 +332,7 @@ CREATE TABLE payments
     status           VARCHAR(20) NOT NULL DEFAULT 'READY',
     paid_at          DATETIME NULL,
     refunded_at      DATETIME NULL,
+    settled_at       DATETIME NULL,          -- 내 변경: 정산 완료 시각 (refunded_at 바로 뒤, ALTER문의 AFTER refunded_at과 같은 위치)
     created_at       DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at       DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (payment_id),

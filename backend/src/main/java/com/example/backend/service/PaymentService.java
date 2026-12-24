@@ -2,14 +2,12 @@ package com.example.backend.service;
 
 import com.example.backend.client.TossPaymentsClient;
 import com.example.backend.model.dto.SubscriptionResponseDto;
+import com.example.backend.model.dto.participation.ParticipationResponseDto;
 import com.example.backend.model.dto.payment.PaymentConfirmRequestDto;
 import com.example.backend.model.dto.payment.PaymentHistoryResponseDto;
 import com.example.backend.model.dto.payment.PaymentOrderResponseDto;
 import com.example.backend.model.dto.payment.TossConfirmResponseDto;
-import com.example.backend.model.entity.Member;
-import com.example.backend.model.entity.Payment;
-import com.example.backend.model.entity.Subscription;
-import com.example.backend.model.entity.SubscriptionPlan;
+import com.example.backend.model.entity.*;
 import com.example.backend.model.enums.PaymentStatus;
 import com.example.backend.model.enums.PaymentType;
 import com.example.backend.model.enums.PlanType;
@@ -34,6 +32,8 @@ import java.util.UUID;
 public class PaymentService {
 
     private static final String SUBSCRIPTION_ORDER_PREFIX = "SUB_";
+    private static final String PARTICIPATION_ORDER_PREFIX = "PART_";
+    private static final String PARTICIPATION_ORDER_NAME = "미팅 참가비";
 
     private final PaymentRepository paymentRepository;
     private final SubscriptionPlanRepository subscriptionPlanRepository;
@@ -43,6 +43,7 @@ public class PaymentService {
     private final TossPaymentsClient tossPaymentsClient;
     private static final Set<PaymentStatus> HISTORY_STATUSES = Set.of(PaymentStatus.PAID, PaymentStatus.REFUNDED);
     private final HostService hostService;
+    private final ParticipationService participationService;
 
     @Transactional
     public PaymentOrderResponseDto createSubscriptionOrder(Long memberId, Long planId) {
@@ -64,10 +65,25 @@ public class PaymentService {
 
         // 3. 주문 생성
         Member member = memberRepository.getReferenceById(memberId);
-        Payment payment = Payment.forSubscription(member, plan, createOrderNo());
+        Payment payment = Payment.forSubscription(member, plan, createOrderNo(SUBSCRIPTION_ORDER_PREFIX));
         paymentRepository.save(payment);
 
         return PaymentOrderResponseDto.from(payment);
+    }
+
+    @Transactional
+    public PaymentOrderResponseDto createParticipationOrder(Long memberId, Long postId, String message) {
+        // 신청 가능한지
+        Participation participation = participationService.preparePaid(postId, memberId, message);
+
+        // 주문 생성
+        Member member = memberRepository.getReferenceById(memberId);
+        Payment payment = Payment.forParticipation(
+                member, participation.getId(), participation.getPost().getFee(),
+                createOrderNo(PARTICIPATION_ORDER_PREFIX));
+        paymentRepository.save(payment);
+
+        return new PaymentOrderResponseDto(payment.getOrderNo(), PARTICIPATION_ORDER_NAME, payment.getAmount());
     }
 
     @Transactional
@@ -126,9 +142,54 @@ public class PaymentService {
         }
 
         return SubscriptionResponseDto.from(subscription);
-
-
     }
+
+    // 결제 PAID와 신청 APPLIED를 한 트랜잭션으로 묶음
+    @Transactional
+    public ParticipationResponseDto confirmParticipation(Long memberId, PaymentConfirmRequestDto request) {
+        Payment payment = findConfirmablePayment(memberId, request, PaymentType.PARTICIPATION); // ① 주문 검사 (결제 행 잠금)
+        Long participationId = payment.getParticipationId();
+
+        participationService.validatePayable(participationId, memberId);
+
+        TossConfirmResponseDto toss = requestTossConfirm(payment, request.paymentKey());
+
+        payment.markPaid(toss.paymentKey(), toss.method(), LocalDateTime.now());
+        return participationService.completePaid(participationId, memberId);
+    }
+
+    private Payment findConfirmablePayment(Long memberId, PaymentConfirmRequestDto request, PaymentType expectedType) {
+        if (request.paymentKey() == null || request.orderId() == null || request.amount() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "결제 정보가 올바르지 않습니다.");
+        }
+        Payment payment = paymentRepository.findWithLockByOrderNo(request.orderId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "주문을 찾을 수 없습니다."));
+        if (!payment.isOwnedBy(memberId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "본인의 주문만 결제할 수 있습니다.");
+        }
+        if (payment.getPaymentType() != expectedType) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "결제 종류가 올바르지 않습니다.");
+        }
+        if (!payment.isReady()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 처리된 주문입니다.");
+        }
+        if (payment.getAmount() != request.amount()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "결제 금액이 일치하지 않습니다.");
+        }
+        return payment;
+    }
+
+    // 토스 승인 요청
+    private TossConfirmResponseDto requestTossConfirm(Payment payment, String paymentKey) {
+        TossConfirmResponseDto toss = tossPaymentsClient.confirm(
+                paymentKey, payment.getOrderNo(), payment.getAmount());
+        if (!TOSS_STATUS_DONE.equals(toss.status()) || toss.totalAmount() != payment.getAmount()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "결제 승인 결과가 올바르지 않습니다.");
+        }
+        return toss;
+    }
+
+            // 주문 공통 검사
 
     // 내 결제내역
     public List<PaymentHistoryResponseDto> findMyPayments(Long memberId, PaymentType type) {
@@ -141,8 +202,9 @@ public class PaymentService {
                 .toList();
     }
 
-    private String createOrderNo() {
-        return SUBSCRIPTION_ORDER_PREFIX + UUID.randomUUID().toString().replace("-", "");
+    private String createOrderNo(String prefix)
+    {
+        return prefix + UUID.randomUUID().toString().replace("-", "");
     }
     private static final String TOSS_STATUS_DONE = "DONE";
 }
