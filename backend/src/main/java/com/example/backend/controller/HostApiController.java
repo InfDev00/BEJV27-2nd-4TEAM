@@ -42,6 +42,14 @@ public class HostApiController {
         return ResponseEntity.ok(ApiResponse.success("주선자 평점 성공", null));
     }
 
+    @GetMapping("/hosts/{memberId}")
+    public ResponseEntity<ApiResponse<Page<HostRatingDto>>> findHostRatingsById(@PathVariable Long memberId,
+                                                                                @RequestParam(defaultValue = "0") int page,
+                                                                                @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(ApiResponse.success("주선자 조회 성공",
+                hostService.findRatingByRateeId(memberId, page, size)));
+    }
+
     // 관리자 전용 -------------------------------------------------------
 
     @GetMapping("/admin/hosts")

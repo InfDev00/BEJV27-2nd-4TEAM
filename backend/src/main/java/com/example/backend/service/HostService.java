@@ -187,4 +187,14 @@ public class HostService {
 
         hostRatingRepository.save(rating);
     }
+
+    public Page<HostRatingDto> findRatingByRateeId(Long rateeId, int page, int size) {
+        memberRepository.findById(rateeId)
+                .filter(m -> m.getRole() != MemberRole.USER)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "주선자만 조회해야 합니다."));
+
+        Pageable pageable = PageRequest.of(page, size);
+        return hostRatingRepository.findByRatee_IdAndCommentIsNotNullOrderByIdDesc(rateeId, pageable)
+                .map(HostRatingDto::from);
+    }
 }
