@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -22,6 +23,8 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     public boolean existsByPhone(String phone);
 
     public Optional<Member> findByEmail(String email);
+
+    List<Member> findByPhoneIn(Collection<String> phones);
 
     @Query("select m from Member m")
     public Slice<Member> findAllMembers(PageRequest request);

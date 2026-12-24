@@ -1,6 +1,7 @@
 package com.example.backend.model.repository;
 
 import com.example.backend.model.entity.Block;
+import com.example.backend.model.enums.BlockType;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -21,6 +22,12 @@ public interface BlockRepository extends JpaRepository<Block, Long> {
     // 내 차단 목록 (blockedUser 를 fetch join 해서 닉네임 조회 시 N+1 방지)
     @EntityGraph(attributePaths = "blockedUser")
     List<Block> findAllByBlocker_IdOrderByCreatedAtDescIdDesc(Long blockerId);
+
+    // 유형별 차단 인원 (지인 차단 인원 표시용)
+    int countByBlocker_IdAndBlockType(Long blockerId, BlockType blockType);
+
+    // 유형별 차단 전체 해제 (지인 차단 해제용)
+    void deleteByBlocker_IdAndBlockType(Long blockerId, BlockType blockType);
 
     // 내가 차단한 회원 번호들
     @Query("SELECT b.blockedUser.id FROM Block b WHERE b.blocker.id = :blockerId")
