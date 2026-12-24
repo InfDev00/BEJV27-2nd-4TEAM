@@ -78,10 +78,21 @@ public class HostService {
     }
 
     @Transactional(readOnly = true)
+    public Page<HostApplication> findAllToEntity(int page, int size) {
+        PageRequest pageRequest = PageRequest.of(page, size);
+        return hostRepository.findAll(pageRequest);
+    }
+
+    @Transactional(readOnly = true)
     public HostApplicationDto findById(Long applicationId) {
         HostApplication application = hostRepository.findById(applicationId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 신청은 없습니다."));
         return HostApplicationDto.from(application);
+    }
+
+    @Transactional(readOnly = true)
+    public HostApplication findByIdToEntity(Long applicationId) {
+        return hostRepository.findById(applicationId).orElse(null);
     }
 
     @Transactional(readOnly = true)
