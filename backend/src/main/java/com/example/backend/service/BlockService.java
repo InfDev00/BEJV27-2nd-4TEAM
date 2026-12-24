@@ -16,7 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 // 차단 관계에 있는 두 회원의 콘텐츠 접근 및 상호작용을 제한한다.
 @Service
@@ -24,6 +26,7 @@ import java.util.Set;
 @Transactional(readOnly = true)
 public class BlockService {
 
+    private static final int MAX_CONTACTS = 2000; // 한번에 받을 수 있는 연락처 수
     private final BlockRepository blockRepository;
     private final MemberRepository memberRepository;
     private final FollowRepository followRepository;
@@ -60,9 +63,49 @@ public class BlockService {
         blockRepository.delete(block);
     }
 
+    // 연락처에 있는 번호로 가입한 회원을 모두 차단하고, 새로 차단한 인원을 돌려준다. 번호는 저장하지 않는다.
+    @Transactional
+    public int blockContacts(Long blockerId, List<String> phones) {
+        if (phones == null || phones.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "차단할 연락처를 입력해 주세요.");
+        }
+        if (phones.size() > MAX_CONTACTS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "연락처는 한 번에 " + MAX_CONTACTS + "개까지 등록할 수 있습니다.");
+        }
+        Set<String> numbers = phones.stream()
+                .filter(Objects::nonNull)
+                .map(BlockService::normalizePhone)
+                .collect(Collectors.toSet());
+
+        Set<Long> alreadyBlockedIds = blockRepository.findBlockedIds(blockerId);
+
+        List<Member> contacts = memberRepository.findByPhoneIn(numbers).stream()
+                .filter(member -> !member.getId().equals(blockerId)) // 연락처에 내 번호가 있어도 나는 뺀다
+                .filter(member -> member.getStatus() != MemberStatus.DELETED)
+                .filter(member -> !alreadyBlockedIds.contains(member.getId()))
+                .toList();
+
+            contacts.forEach(member -> save(blockerId, member, BlockType.CONTACT));
+            return contacts.size();
+    }
+
+    // 지인 차단 인원만 알려준다. 누구인지 보여 주면 전화번호로 회원을 알아낼 수 있다.
+    public int countContacts(Long blockerId) {
+        return blockRepository.countByBlocker_IdAndBlockType(blockerId, BlockType.CONTACT);
+    }
+
+    // 지인 차단을 한 번에 해제한다. 직접 차단, 신고로 차단한 회원은 그대로 둔다.
+    @Transactional
+    public void unblockContacts(Long blockerId) {
+
+        blockRepository.deleteByBlocker_IdAndBlockType(blockerId, BlockType.CONTACT);
+    }
+
     // 내가 차단한 회원 목록을 최신순으로 조회한다.
     public List<BlockMemberResponseDto> findBlocks(Long blockerId) {
         return blockRepository.findAllByBlocker_IdOrderByCreatedAtDescIdDesc(blockerId).stream()
+                .filter(block -> block.getBlockType() != BlockType.CONTACT) //지인 차단은 누구인지 드러나지 않게 한다
                 .map(BlockMemberResponseDto::from)
                 .toList();
     }
@@ -113,6 +156,11 @@ public class BlockService {
         }
         followRepository.findByFollower_IdAndFollowing_Id(blockerId, blockedUser.getId())
                 .ifPresent(followRepository::delete);
+    }
+
+    // +82 10-1234-5678, 010-1234-5678 -> 01012345678 (회원 번호가 저장된 형식)
+    private static String normalizePhone(String phone) {
+        return phone.replaceAll("\\D", "").replaceFirst("^820?", "0");
     }
 
     private static ResponseStatusException alreadyBlocked() {
