@@ -32,8 +32,9 @@ public class CommentController {
     }
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<CommentDto>>> findAll(@PathVariable("postId") Long postId) {
-        return ResponseEntity.ok(ApiResponse.success("댓글 조회 성공", commentService.findAll(postId)));
+    public ResponseEntity<ApiResponse<List<CommentDto>>> findAll(@PathVariable("postId") Long postId,
+                                                                 @AuthenticationPrincipal Long memberId) {
+        return ResponseEntity.ok(ApiResponse.success("댓글 조회 성공", commentService.findAll(postId, memberId)));
     }
 
     @PutMapping("/{commentId}")

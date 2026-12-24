@@ -5,6 +5,7 @@ import com.example.backend.model.entity.*;
 import com.example.backend.model.enums.NotificationTargetType;
 import com.example.backend.model.enums.NotificationType;
 import com.example.backend.model.repository.MemberRepository;
+import com.example.backend.model.repository.BlockRepository;
 import com.example.backend.model.repository.NotificationRepository;
 import com.example.backend.model.repository.PostRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,16 +36,19 @@ public class NotificationService {
     private final MemberRepository memberRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final PostRepository postRepository;
+    private final BlockRepository blockRepository;
 
     @Autowired
     public NotificationService(NotificationRepository notificationRepository,
                                MemberRepository memberRepository,
                                PostRepository postRepository,
-                               ApplicationEventPublisher eventPublisher) {
+                               ApplicationEventPublisher eventPublisher,
+                               BlockRepository blockRepository) {
         this.notificationRepository = notificationRepository;
         this.memberRepository = memberRepository;
         this.postRepository = postRepository;
         this.eventPublisher = eventPublisher;
+        this.blockRepository = blockRepository;
     }
 
     @Transactional
@@ -107,6 +111,9 @@ public class NotificationService {
     private void notify(Member receiver, Member sender, NotificationType type,
                         NotificationTargetType targetType, Long targetId, String content) {
         if (receiver.getId().equals(sender.getId())) return;
+        // 받는 사람이 차단한 회원의 팔로우·댓글 알림은 만들지 않는다 (참여 알림은 수락/거절에 필요해 유지)
+        if ((type == NotificationType.FOLLOW || type == NotificationType.COMMENT)
+                && blockRepository.existsByBlocker_IdAndBlockedUser_Id(receiver.getId(), sender.getId())) return;
 
         Notification saved = notificationRepository.save(Notification.builder()
                 .receiver(receiver)

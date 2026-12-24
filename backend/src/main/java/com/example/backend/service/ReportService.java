@@ -29,14 +29,16 @@ public class ReportService {
     private final CommentRepository commentRepository;
     private final PostRepository postRepository;
     private final ProfileRepository profileRepository;
+    private final BlockService blockService;
 
     @Autowired
-    public ReportService(ReportRepository reportRepository, MemberRepository memberRepository, CommentRepository commentRepository, PostRepository postRepository, ProfileRepository profileRepository) {
+    public ReportService(ReportRepository reportRepository, MemberRepository memberRepository, CommentRepository commentRepository, PostRepository postRepository, ProfileRepository profileRepository, BlockService blockService) {
         this.reportRepository = reportRepository;
         this.memberRepository = memberRepository;
         this.commentRepository = commentRepository;
         this.postRepository = postRepository;
         this.profileRepository = profileRepository;
+        this.blockService = blockService;
     }
 
     // 신고 저장 기능
@@ -75,6 +77,9 @@ public class ReportService {
                 .targetType(dto.targetType())
                 .build();
         reportRepository.save(report);
+
+        // 신고한 회원은 자동으로 차단한다
+        blockService.blockByReport(userId, reportedMember);
     }
 
     // 신고 목록을 페이징하여 가져온다.

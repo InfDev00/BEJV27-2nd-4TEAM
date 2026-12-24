@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -27,6 +28,7 @@ public class CommentService {
     private final PostRepository postRepository;
     private final MemberRepository memberRepository;
     private final NotificationService notificationService;
+    private final BlockService blockService;
 
     @Transactional
     public CommentDto create(Long postId, Long memberId, CommentDto dto) {
@@ -60,15 +62,18 @@ public class CommentService {
         return saved;
     }
 
-    public List<CommentDto> findAll(Long postId) {
+    // 댓글 목록을 조회한다. 보는 사람이 차단한 회원의 댓글과 그 아래 답글은 제외한다.
+    public List<CommentDto> findAll(Long postId, Long viewerId) {
         postRepository.findById(postId)
                 .filter(p -> p.getDeletedAt() == null)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글 없음"));
         List<Comment> all = commentRepository.findByPostIdOrderByCreatedAtDescIdDesc(postId);
+        Set<Long> blockedIds = blockService.findBlockedIds(viewerId);
         Map<Long, List<CommentDto>> childMap = new HashMap<>();
         List<CommentDto> result = new ArrayList<>();
 
         for (Comment entity : all) {
+            if (blockedIds.contains(entity.getMember().getId())) continue; // 차단한 회원의 댓글 제외
             // 해당 entity에 부모가 존재하는 경우 childMap에 추가
             if (entity.getParent() != null) {
                 if(entity.getDeletedAt() != null) continue; // 삭제된 대댓글 제외

@@ -26,7 +26,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Slf4j
 @Aspect
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE)
+// HIGHEST_PRECEDENCE + 1 인 ExposeInvocationInterceptor 보다 뒤여야 @AfterReturning 의 JoinPoint 를 쓸 수 있다
+@Order(Ordered.HIGHEST_PRECEDENCE + 2)
 public class Aspects {
 
     // 예외 핸들러 실행 결과의 상태 코드를 기준으로 예외 로그를 남긴다.
@@ -143,6 +144,13 @@ public class Aspects {
     public void updateReportStatusLog(JoinPoint joinPoint) {
         Object[] args = joinPoint.getArgs();
         log.info("[신고-처리] reportId={} adminId={} status={}", args[0], args[1], args[2]);
+    }
+
+    /** 회원 차단/해제 성공을 기록한다. */
+    @AfterReturning("com.example.backend.log.PointCuts.changeBlock()")
+    public void changeBlockLog(JoinPoint joinPoint) {
+        Object[] args = joinPoint.getArgs();
+        log.info("[차단-{}] blockerId={} blockedId={}", joinPoint.getSignature().getName(), args[0], args[1]);
     }
 
     // 예외 처리 메서드의 인자들 중 예외 객체를 찾아 반환한다.

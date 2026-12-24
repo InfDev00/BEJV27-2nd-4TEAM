@@ -34,6 +34,7 @@ public class ParticipationServiceImpl implements ParticipationService {
     private final MemberTagRepository memberTagRepository;
     private final ProfileService profileService;
     private final NotificationService notificationService;
+    private final BlockService blockService;
 
     @Autowired
     public ParticipationServiceImpl(ParticipationRepository participationRepository,
@@ -41,13 +42,15 @@ public class ParticipationServiceImpl implements ParticipationService {
                                     MemberRepository memberRepository,
                                     MemberTagRepository memberTagRepository,
                                     ProfileService profileService,
-                                    NotificationService notificationService) {
+                                    NotificationService notificationService,
+                                    BlockService blockService) {
         this.participationRepository = participationRepository;
         this.postRepository = postRepository;
         this.memberRepository = memberRepository;
         this.memberTagRepository = memberTagRepository;
         this.profileService = profileService;
         this.notificationService = notificationService;
+        this.blockService = blockService;
     }
 
     @Override
@@ -64,6 +67,8 @@ public class ParticipationServiceImpl implements ParticipationService {
         if (post.getMember().getId().equals(memberId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "자신이 쓴 게시글에는 신청할 수 없습니다.");
         }
+        // 내가 차단한 회원의 글에는 신청할 수 없다
+        blockService.validateNotBlocked(memberId, post.getMember().getId());
 
         // 신청한 적이 없으면 새로 만든다 (상태 기본값은 APPLIED)
         Participation participation = participationRepository.findByPost_IdAndMember_Id(postId, memberId)

@@ -28,17 +28,19 @@ public class PostService {
     private final PostLikeService postLikeService;
     private final ParticipationRepository participationRepository;
     private final ParticipationService participationService;
+    private final BlockService blockService;
 
 
     @Autowired
     public PostService(PostRepository postRepository, MemberRepository memberRepository,
                        PostLikeService postLikeService, ParticipationRepository participationRepository,
-                       ParticipationService participationService) {
+                       ParticipationService participationService, BlockService blockService) {
         this.postRepository = postRepository;
         this.memberRepository = memberRepository;
         this.postLikeService = postLikeService;
         this.participationRepository = participationRepository;
         this.participationService = participationService;
+        this.blockService = blockService;
     }
 
 
@@ -170,6 +172,7 @@ public class PostService {
                 request.status(),
                 region,
                 keyword,
+                memberId,
                 pageable
         );
 
@@ -238,6 +241,9 @@ public class PostService {
 
         // 3. 조회수가 반영된 게시글 조회
         Post post = findPost(postId);
+
+        // 차단한 회원의 글은 볼 수 없다 (예외가 나면 조회수 증가도 롤백된다)
+        blockService.validateNotBlocked(memberId, post.getMember().getId());
 
         // 4. 좋아요 정보 조회
         PostLikeResponseDto likeInfo = postLikeService.getLikeInfoForExistingPost(post, memberId);
