@@ -137,13 +137,21 @@ class BlockServiceTest {
     }
 
     @Test
-    void 차단은_단방향이고_비로그인은_통과한다() {
-        when(blockRepository.existsByBlocker_IdAndBlockedUser_Id(A, B)).thenReturn(true);
-        when(blockRepository.existsByBlocker_IdAndBlockedUser_Id(B, A)).thenReturn(false);
-
+    void 차단은_양방향이고_비로그인은_통과한다() {
+        when(blockRepository.existsBetweenMembers(A, B))
+                .thenReturn(true);
+        when(blockRepository.existsBetweenMembers(B, A))
+                .thenReturn(true);
         assertStatus(HttpStatus.FORBIDDEN, () -> blockService.validateNotBlocked(A, B));
-        assertDoesNotThrow(() -> blockService.validateNotBlocked(B, A));
+
+        assertStatus(HttpStatus.FORBIDDEN, () -> blockService.validateNotBlocked(B, A));
+
+        assertStatus(HttpStatus.NOT_FOUND, () -> blockService.validateContentVisible(A, B));
+
+        assertStatus(HttpStatus.NOT_FOUND, () -> blockService.validateContentVisible(B, A));
+
         assertDoesNotThrow(() -> blockService.validateNotBlocked(null, B));
+
         assertEquals(Set.of(), blockService.findBlockedIds(null));
     }
 }

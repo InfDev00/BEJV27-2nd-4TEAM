@@ -249,7 +249,7 @@ public class PostService {
         Post post = findPost(postId);
 
         // 차단한 회원의 글은 볼 수 없다 (예외가 나면 조회수 증가도 롤백된다)
-        blockService.validateNotBlocked(memberId, post.getMember().getId());
+        blockService.validateContentVisible(memberId, post.getMember().getId());
 
         // 4. 좋아요 정보 조회
         PostLikeResponseDto likeInfo = postLikeService.getLikeInfoForExistingPost(post, memberId);

@@ -25,4 +25,34 @@ public interface BlockRepository extends JpaRepository<Block, Long> {
     // 내가 차단한 회원 번호들
     @Query("SELECT b.blockedUser.id FROM Block b WHERE b.blocker.id = :blockerId")
     Set<Long> findBlockedIds(@Param("blockerId") Long blockerId);
+
+    // 두 회원 사이의 양방향 차단 관계 확인
+    @Query("""
+        SELECT CASE WHEN COUNT(b) > 0
+            THEN true ELSE false END
+        FROM Block b
+        WHERE (b.blocker.id = :firstMemberId
+            AND b.blockedUser.id = :secondMemberId)
+        OR (b.blocker.id = :secondMemberId
+            AND b.blockedUser.id = :firstMemberId)
+        """)
+    boolean existsBetweenMembers(
+            @Param("firstMemberId") Long firstMemberId,
+            @Param("secondMemberId") Long secondMemberId
+    );
+
+    // 나를 차단했거나 내가 차단한 회원 ID 목록 조회
+    @Query("""
+        SELECT DISTINCT
+            CASE WHEN b.blocker.id = :memberId
+                THEN b.blockedUser.id
+                ELSE b.blocker.id
+            END
+        FROM Block b
+        WHERE b.blocker.id = :memberId
+           OR b.blockedUser.id = :memberId
+        """)
+    Set<Long> findRelatedBlockedIds(
+            @Param("memberId") Long memberId
+    );
 }
