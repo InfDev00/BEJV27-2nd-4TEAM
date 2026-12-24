@@ -71,6 +71,7 @@
     const $ = (id) => document.getElementById(id);
     const won = (n) => `${n.toLocaleString()}원`;
     let selected = null;
+    const wanted = new URLSearchParams(location.search).get('plan');   // 미리 선택할 상품 (주선자 신청 화면은 ?plan=HOST 로 보낸다)
 
     function notice(text, fail) {
         $('notice').textContent = text;
@@ -81,7 +82,7 @@
     // 토스 결제창에서 돌아온 경우. 새로고침으로 승인을 다시 요청하지 않게 주소의 결제 정보를 먼저 지운다
     async function handleReturn() {
         const q = new URLSearchParams(location.search);
-        if (q.has('paymentKey') || q.has('code')) history.replaceState(null, '', location.pathname);
+        if (q.has('paymentKey') || q.has('code')) history.replaceState(null, '', location.pathname + (wanted ? `?plan=${encodeURIComponent(wanted)}` : ''));
         if (q.has('code')) return notice(q.get('message') || '결제가 완료되지 않았어요. 다시 시도해 주세요.', true);
         if (!q.has('paymentKey')) return;
         notice('결제를 확인하고 있어요…');
@@ -89,7 +90,8 @@
             const s = await api('/api/payments/confirm', { method: 'POST', body: {
                 paymentKey: q.get('paymentKey'), orderId: q.get('orderId'), amount: Number(q.get('amount'))
             }});
-            notice(`결제가 완료됐어요. ${s.planName} 상품을 ${fmtYmd(s.endAt)}까지 이용할 수 있어요.`);
+            notice(`결제가 완료됐어요. ${s.planName} 상품을 ${fmtYmd(s.endAt)}까지 이용할 수 있어요.`
+                + (s.planType === 'HOST' ? ' 이제 미팅을 만들 수 있어요.' : ''));
         } catch (e) {
             notice(`결제를 완료하지 못했어요. ${e.message} 결제 내역을 확인해 주세요.`, true);
         }
@@ -110,10 +112,10 @@
         $('pay').disabled = false;
     }
 
-    function planCard(plan, subs) {
-        // 주선자 상품은 자격 검증 승인 회원만 선택할 수 있다. TODO: 주선자 승인 API가 생기면 승인 여부로 판단
+    function planCard(plan, subs, hostApproved) {
+        // 주선자 상품은 자격 검증 승인 회원만 선택할 수 있다
         const reason = subs.some(s => s.planType === plan.planType) ? '이미 이용 중이에요'
-            : plan.planType === 'HOST' ? '주선자 자격 검증 승인 후 선택할 수 있어요' : null;
+            : plan.planType === 'HOST' && !hostApproved ? '주선자 자격 검증 승인 후 선택할 수 있어요' : null;
         const card = el('label', 'plan');
         const radio = el('input');
         radio.type = 'radio';
@@ -127,17 +129,28 @@
         card.append(head, price);
         if (plan.description) card.append(el('p', null, `✓ ${plan.description}`));
         if (reason) card.append(el('p', 'muted', reason));
-        return { card, radio };
+        if (plan.planType === 'HOST' && !hostApproved) {
+            const link = el('a', 'link', '주선자 신청하기 ›');
+            link.href = '/mypage/host';
+            card.append(link);
+        }
+        return { card, radio, plan };
     }
 
     async function load() {
         try {
-            const [plans, subs] = await Promise.all([api('/api/subscription-plans'), api('/api/subscriptions/me')]);
+            const [plans, subs, host] = await Promise.all([
+                api('/api/subscription-plans'),
+                api('/api/subscriptions/me'),
+                api('/api/hosts/me').catch(e => { if (e.status === 404) return null; throw e; })   // 404 = 신청한 적 없음
+            ]);
             $('current').textContent = subs.map(s => `${s.planName} · ${fmtYmd(s.endAt)}까지`).join(', ') || '정기 결제 이용 안 함';
-            const cards = plans.map(p => planCard(p, subs));
+            const cards = plans.map(p => planCard(p, subs, host?.status === 'APPROVED'));
             $('plans').replaceChildren(...cards.map(c => c.card));
             if (!plans.length) $('plans').append(el('p', 'muted', '판매 중인 상품이 없어요.'));
-            cards.find(c => !c.radio.disabled)?.radio.click();   // 고를 수 있는 첫 상품을 미리 선택
+            // 요청된 상품, 없으면 고를 수 있는 첫 상품을 미리 선택
+            const open = cards.filter(c => !c.radio.disabled);
+            (open.find(c => c.plan.planType === wanted) ?? open[0])?.radio.click();
         } catch (e) {
             $('current').textContent = '불러오지 못했어요';
             const retry = el('button', 'btn', '다시 시도');
@@ -155,7 +168,7 @@
         try {
             const payment = TossPayments(CLIENT_KEY).payment({ customerKey: TossPayments.ANONYMOUS });
             const order = await api('/api/payments/subscriptions', { method: 'POST', body: { planId: selected.planId } });
-            const url = location.origin + location.pathname;
+            const url = `${location.origin}${location.pathname}?plan=${selected.planType}`;   // 실패해도 고른 상품으로 돌아온다
             await payment.requestPayment({
                 method: 'CARD',
                 amount: { currency: 'KRW', value: order.amount },

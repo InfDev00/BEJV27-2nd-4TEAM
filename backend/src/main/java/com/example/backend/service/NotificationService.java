@@ -2,6 +2,8 @@ package com.example.backend.service;
 
 import com.example.backend.model.dto.NotificationDto;
 import com.example.backend.model.entity.*;
+import com.example.backend.model.enums.HostApplicationStatus;
+import com.example.backend.model.enums.MemberRole;
 import com.example.backend.model.enums.NotificationTargetType;
 import com.example.backend.model.enums.NotificationType;
 import com.example.backend.model.repository.MemberRepository;
@@ -13,6 +15,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +32,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 @Service
 public class NotificationService {
     private final Long TIME_OUT = 600_000L; // 임의의 겂. 값을 안넣으면 영생
+    private final int ADMIN_PAGE_SIZE = 100;
 
     // 동시 접속 고려해 List로 작성
     private final Map<Long, List<SseEmitter>> emitters = new ConcurrentHashMap<>();
@@ -49,6 +53,33 @@ public class NotificationService {
         this.postRepository = postRepository;
         this.eventPublisher = eventPublisher;
         this.blockRepository = blockRepository;
+    }
+
+    @Transactional
+    public void notifyHostApply(HostApplication application) {
+        Member applicant = application.getMember();
+        String content = String.format("%s님이 주선자를 신청했습니다.", applicant.getNickname());
+
+        Pageable pageable = PageRequest.of(0, ADMIN_PAGE_SIZE);
+        Slice<Member> admins;
+        do {
+            admins = memberRepository.findAllByRole(MemberRole.ADMIN, pageable);
+            admins.forEach(a -> notify(a, applicant, NotificationType.SUBSCRIPTION,
+                    NotificationTargetType.HOST_APPLICATION, applicant.getId(), content));
+            pageable = admins.nextPageable();
+        } while (admins.hasNext());
+    }
+
+    @Transactional
+    public void notifyHostResult(HostApplication application) {
+        String content = switch (application.getStatus()) {
+            case APPROVED -> "주선자 신청이 수락되었습니다. 결제 후 권한 이용 가능합니다.";
+            case REJECTED -> "주선자 신청이 거절되었습니다. 수정 후 다시 시도해 주세요";
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "적절하지 않은 타입입니다.");
+        };
+        notify(application.getMember(), application.getReviewer(),
+                NotificationType.SUBSCRIPTION, NotificationTargetType.MEMBER,
+                application.getMember().getId(), content);
     }
 
     @Transactional

@@ -4,6 +4,7 @@ import com.example.backend.model.dto.post.*;
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.entity.Post;
 import com.example.backend.model.enums.MatchType;
+import com.example.backend.model.enums.MemberRole;
 import com.example.backend.model.enums.ParticipationStatus;
 import com.example.backend.model.enums.PostStatus;
 import com.example.backend.model.repository.MemberRepository;
@@ -60,6 +61,11 @@ public class PostService {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "매칭 유형을 선택해 주세요."
             );
+        }
+
+        // 매칭이 미팅일 경우, 일반 유저 개설 제한
+        if(request.matchType() == MatchType.MEETING && member.getRole() == MemberRole.USER) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "주선자만 미팅을 개설할 수 있습니다.");
         }
 
         //3. 모집 인원 검증

@@ -32,7 +32,7 @@ public class JwtProvider {
         Date now = new Date();
         return Jwts.builder()
                 .subject(String.valueOf(member.getId()))
-                .claim("role", member.getRole())
+                .claim("role", "ROLE_" + member.getRole())
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + accessExpirationMs))
                 .signWith(secretKey)
