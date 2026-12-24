@@ -17,11 +17,12 @@
         .row .title { font-size: 18px; font-weight: 800; overflow-wrap: anywhere; }
         .row .title:hover { text-decoration: underline; }
         .row p { margin: 6px 0 0; overflow-wrap: anywhere; }
-        .row .ops { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+        .row .ops { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex-shrink: 0; }
+        .row .ops > div { display: flex; align-items: center; gap: 12px; }
         @media (max-width: 720px) {
             .tabs button { flex: 1; padding: 14px 8px; font-size: 16px; }
             .row { flex-direction: column; align-items: stretch; gap: 12px; }
-            .row .ops { justify-content: space-between; }
+            .row .ops > div { align-self: stretch; justify-content: space-between; }
         }
     </style>
 </head>
@@ -53,17 +54,20 @@
 
     const fetchMyPosts = async () => (await fetchPosts()).filter(p => p.memberId === MY_ID);
 
-    // 공통 행: 제목(상세 링크) · 유형/지역/일시 · 추가 문구 | 상태 · 버튼
-    function row(p, { dim, note, state, active, action }) {
+    // 공통 행: 제목(상세 링크) · 유형/지역/일시 · 추가 문구 | 상태 · 버튼, 그 아래 신청 취소 링크 또는 안내 문구
+    function row(p, { dim, note, state, active, action, link }) {
         const title = el(p.title ? 'a' : 'span', 'title', p.title ?? '삭제된 게시글');
-        if (p.title) title.href = `/posts/${p.postId}`;
+        if (p.title) title.href = `/posts/${p.postId}?from=activity&tab=${TABS.indexOf(tab)}`;   // 상세의 돌아가기가 '내 활동으로 가기'로 바뀌고 보던 탭으로 돌아온다
         const main = el('div', 'main');
         main.append(title,
             el('p', 'muted', [MATCH_TYPE[p.matchType], p.region, p.meetAt && fmtDateTime(p.meetAt)].filter(Boolean).join(' · ')));
         if (note) main.append(el('p', null, note));
         const ops = el('div', 'ops');
-        ops.append(el('span', 'pill' + (active ? ' dark' : ''), state));
-        if (action) ops.append(action);
+        const line = el('div');
+        line.append(el('span', 'pill' + (active ? ' dark' : ''), state));
+        if (action) line.append(action);
+        ops.append(line);
+        if (link) ops.append(link);
         const r = el('div', 'row' + (dim ? ' dim' : ''));
         r.append(main, ops);
         return r;
@@ -79,35 +83,56 @@
         });
     }
 
+    // 삭제된 글은 일시를 알 수 없어 지난 모임으로 보지 않는다
+    const isPast = (post) => !!post && new Date(post.meetAt) <= new Date();
+
+    // 참여 신청: 아직 일시가 지나지 않은 모임
+    const fetchUpcoming = async () => (await fetchMyParticipations()).filter(m => !isPast(m.post));
+
+    // 지난 모임: 일시가 지났고 참여가 확정됐던 모임 (최근 순) + 이미 평가했는지
+    async function fetchPast() {
+        const [mine, rated] = await Promise.all([fetchMyParticipations(), fetchRatedPostIds()]);
+        return mine.filter(m => isPast(m.post) && m.status === 'ACCEPTED' && m.post.status !== 'CANCELLED')
+            .sort((a, b) => new Date(b.post.meetAt) - new Date(a.post.meetAt))
+            .map(m => ({ ...m, rated: rated.has(m.postId) }));
+    }
+
+    function pastRow(p) {
+        return row({ ...p.post, postId: p.postId }, {
+            state: '참여 완료',
+            action: canRateHost(p.post, p.status) && rateHostButton(p.postId, p.rated, 'btn')
+        });
+    }
+
     function participationRow(p) {
         const post = p.post;
+        const unpaid = needsPayment(post, p.status);
         const alive = p.status === 'APPLIED' || p.status === 'ACCEPTED';
-        // 모집 중이거나 마감 후 1시간 이내만 취소 가능 (서버 DECISION_HOURS 와 같은 기준)
-        const cancellable = alive && (post?.status === 'RECRUITING'
-            || (post?.status === 'CLOSED' && Date.now() - new Date(post.closedAt) < 60 * 60 * 1000));
         return row({ ...post, postId: p.postId }, {
             dim: !alive,
             note: p.message ? `“${p.message}”` : null,
-            state: p.status === 'ACCEPTED' && post?.fee ? '결제 대기' : PARTICIPATION_STATUS[p.status],
+            state: unpaid ? '결제 대기' : PARTICIPATION_STATUS[p.status],
             active: p.status === 'ACCEPTED',
-            action: canRateHost(post, p.status) ? button('주선자 평가', 'btn', () => location.href = `/posts/${p.postId}/rating`)
-                : cancellable && button('신청 취소', 'btn', async () => {
+            action: unpaid && payButton('btn'),
+            link: post && alive && (!isChangeable(post) ? el('span', 'muted', CANCEL_CLOSED) : button('신청 취소', 'link', async () => {
                 if (!confirm('신청을 취소할까요?')) return;
                 try {
                     await api(`/api/posts/${p.postId}/participations/cancel`, { method: 'PUT' });
                     show(TABS[1]);
-                } catch (e) { alert(e.message); }   // 마감 후 1시간 지남 등
-            })
+                } catch (e) { alert(e.message); }
+            }))
         });
     }
 
     const TABS = [
         { label: '내가 쓴 글', load: fetchMyPosts, row: postRow, empty: '아직 작성한 글이 없어요.' },
-        { label: '참여 신청', load: fetchMyParticipations, row: participationRow, empty: '아직 참여 신청한 만남이 없어요.' }
+        { label: '참여 신청', load: fetchUpcoming, row: participationRow, empty: '참여 신청한 예정된 모임이 없어요.' },
+        { label: '지난 모임', load: fetchPast, row: pastRow, empty: '아직 참여한 지난 모임이 없어요.' }
     ];
 
     async function show(t) {
         tab = t;
+        history.replaceState(null, '', `?tab=${TABS.indexOf(t)}`);   // 새로고침·뒤로 가기에도 보던 탭 유지
         document.getElementById('tabs').replaceChildren(...TABS.map(x => {
             const b = button(x.label, x === t ? 'active' : '', () => show(x));
             b.setAttribute('role', 'tab');
@@ -127,7 +152,7 @@
         if (tab === t) list.replaceChildren(...nodes);   // 불러오는 동안 탭을 바꿨으면 버린다
     }
 
-    show(TABS[0]);
+    show(TABS[Number(new URLSearchParams(location.search).get('tab'))] ?? TABS[0]);
 </script>
 </body>
 </html>

@@ -18,8 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.Set;
 
-// 게시글과 프로필은 어느 한쪽이라도 차단하면 서로 볼 수 없다.
-// 댓글과 팔로우 목록은 차단한 회원에게만 상대가 보이지 않고, 채팅은 차단의 영향을 받지 않는다.
+// 차단 관계에 있는 두 회원의 콘텐츠 접근 및 상호작용을 제한한다.
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -68,17 +67,21 @@ public class BlockService {
                 .toList();
     }
 
-    // 보는 사람이 차단한 회원 번호들을 조회한다. 비로그인이면 비어 있다.
+    // 양방향 차단 관계에 있는 회원 ID 목록 조회
     public Set<Long> findBlockedIds(Long viewerId) {
-        return viewerId == null ? Set.of() : blockRepository.findBlockedIds(viewerId);
+
+        return viewerId == null
+                ? Set.of()
+                : blockRepository.findRelatedBlockedIds(viewerId);
     }
+
 
     // 이 회원을 차단한 회원 번호들을 조회한다.
     public Set<Long> findBlockerIds(Long blockedId) {
         return blockRepository.findBlockerIds(blockedId);
     }
 
-    // 두 회원 중 어느 한쪽이라도 상대를 차단했으면 403 을 던진다. 비로그인은 통과한다.
+    // 양방향 차단 여부 검증
     public void validateNotBlocked(Long viewerId, Long targetId) {
         if (viewerId == null) {
             return;
@@ -109,5 +112,20 @@ public class BlockService {
 
     private static ResponseStatusException alreadyBlocked() {
         return new ResponseStatusException(HttpStatus.CONFLICT, "이미 차단한 회원입니다.");
+    }
+
+    // 차단 관계에 있는 회원의 콘텐츠 조회 방지
+    public void validateContentVisible(Long viewerId, Long targetId) {
+
+        if (viewerId != null
+                && blockRepository.existsBetweenMembers(
+                viewerId, targetId
+        )) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "존재하지 않는 콘텐츠입니다."
+            );
+        }
     }
 }

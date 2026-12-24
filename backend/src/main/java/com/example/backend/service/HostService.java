@@ -135,8 +135,7 @@ public class HostService {
         HostApplication application = getApproved(memberId);
         application.updater().subscription(subscription);
 
-        Member member = application.getMember();
-        if (member.getRole() != MemberRole.ADMIN) member.updateRole(MemberRole.HOST);
+        memberRepository.grantHost(memberId);
     }
 
     private HostApplication getApproved(Long memberId) {

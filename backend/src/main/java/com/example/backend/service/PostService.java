@@ -248,6 +248,9 @@ public class PostService {
         // 3. 조회수가 반영된 게시글 조회
         Post post = findPost(postId);
 
+        // 차단한 회원의 글은 볼 수 없다 (예외가 나면 조회수 증가도 롤백된다)
+        blockService.validateContentVisible(memberId, post.getMember().getId());
+
         // 어느 한쪽이라도 차단했으면 글을 볼 수 없다 (예외가 나면 조회수 증가도 롤백된다)
         blockService.validateNotBlocked(memberId, post.getMember().getId());
 

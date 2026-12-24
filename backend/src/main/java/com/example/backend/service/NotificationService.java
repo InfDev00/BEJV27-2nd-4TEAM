@@ -56,6 +56,12 @@ public class NotificationService {
     }
 
     @Transactional
+    public void notifyHostExpired(Member member) {
+        notify(member, null, NotificationType.SUBSCRIPTION,
+                NotificationTargetType.MEMBER, member.getId(), "주선자 구독이 만료되어 권한이 해지되었습니다.");
+    }
+
+    @Transactional
     public void notifyHostApply(HostApplication application) {
         Member applicant = application.getMember();
         String content = String.format("%s님이 주선자를 신청했습니다.", applicant.getNickname());
@@ -142,7 +148,7 @@ public class NotificationService {
     // 저장은 호출측 트랜잭션에 합류, SSE 전송은 커밋 후 리스너에서 수행
     private void notify(Member receiver, Member sender, NotificationType type,
                         NotificationTargetType targetType, Long targetId, String content) {
-        if (receiver.getId().equals(sender.getId())) return;
+        if (sender != null && receiver.getId().equals(sender.getId())) return;
         // 받는 사람이 차단한 회원의 팔로우·댓글 알림은 만들지 않는다 (참여 알림은 수락/거절에 필요해 유지)
         if ((type == NotificationType.FOLLOW || type == NotificationType.COMMENT)
                 && blockRepository.existsByBlocker_IdAndBlockedUser_Id(receiver.getId(), sender.getId())) return;
