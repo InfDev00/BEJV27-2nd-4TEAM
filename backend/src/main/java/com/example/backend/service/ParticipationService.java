@@ -4,6 +4,7 @@ import com.example.backend.model.dto.participation.ApplicantProfileDto;
 import com.example.backend.model.dto.participation.ParticipationRequestDto;
 import com.example.backend.model.dto.participation.ParticipationResponseDto;
 import com.example.backend.model.dto.profile.ProfileResponseDto;
+import com.example.backend.model.entity.Participation;
 import com.example.backend.model.enums.ParticipationStatus;
 
 import java.util.List;
@@ -49,4 +50,13 @@ public interface ParticipationService {
 
     // 신청자 프로필 보기 (REQ-PST-010)
     ProfileResponseDto findApplicantProfile(Long postId, Long participationId, Long memberId);
+
+    // 참가비가 있는 미팅 : 신청을 결제 대기 상태로 준비
+    Participation preparePaid(Long postId, Long memberId, String message);
+
+    // 참가비 결제 전 확인
+    void validatePayable(Long participationId, Long memberId);
+
+    // 참가비 결제 완료
+    ParticipationResponseDto completePaid(Long participationId, Long memberId);
 }

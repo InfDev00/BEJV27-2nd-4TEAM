@@ -61,14 +61,10 @@ public class ParticipationServiceImpl implements ParticipationService {
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회원이 존재하지 않습니다."));
 
-        if (post.getStatus() != PostStatus.RECRUITING) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "모집 중인 게시글이 아닙니다.");
+        validateApplicable(post, memberId);
+        if (post.getFee() > 0) {    // 참가비가 없는 미팅은 결제 없이 신청 가능
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "결제 후 참여 가능한 미팅입니다.");
         }
-        if (post.getMember().getId().equals(memberId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "자신이 쓴 게시글에는 신청할 수 없습니다.");
-        }
-        // 내가 차단한 회원의 글에는 신청할 수 없다
-        blockService.validateNotBlocked(memberId, post.getMember().getId());
 
         // 신청한 적이 없으면 새로 만든다 (상태 기본값은 APPLIED)
         Participation participation = participationRepository.findByPost_IdAndMember_Id(postId, memberId)
@@ -86,7 +82,7 @@ public class ParticipationServiceImpl implements ParticipationService {
         }
 
         // 한 게시글에 한 사람은 한 줄만 저장 가능 (UNIQUE), 취소했던 신청은 다시 대기로 바꾼다
-        if (participation.getStatus() != ParticipationStatus.CANCELLED) {
+        if (participation.getStatus() != ParticipationStatus.CANCELLED && participation.getStatus() != ParticipationStatus.PAYMENT_PENDING) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 신청한 게시글입니다.");
         }
         participation.setStatus(ParticipationStatus.APPLIED);
@@ -95,6 +91,41 @@ public class ParticipationServiceImpl implements ParticipationService {
 
         notificationService.notifyParticipate(post.getMember(), member, post, NotificationType.APPLY);
         return ParticipationResponseDto.from(participation);
+    }
+
+    @Override
+    @Transactional
+    public Participation preparePaid(Long postId, Long memberId, String message) {
+        Post post = findPostForUpdate(postId);
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회원이 존재하지 않습니다."));
+
+        validateApplicable(post, memberId);
+        if (post.getFee() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "참가비가 없는 미팅은 결제 없이 바로 신청 가능");
+        }
+
+        Participation participation = participationRepository.findByPost_IdAndMember_Id(postId, memberId)
+                .orElse(null);
+        if (participation == null) { // 처음신청 시 결제 대기 상태
+            participation = Participation.builder()
+                    .post(post)
+                    .member(member)
+                    .message(message)
+                    .status(ParticipationStatus.PAYMENT_PENDING)
+                    .build();
+            return participationRepository.save(participation);
+        }
+
+        // 한 게시글에 한 신청자
+        if (participation.getStatus() != ParticipationStatus.CANCELLED
+                && participation.getStatus() != ParticipationStatus.PAYMENT_PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 신청한 게시글입니다.");
+        }
+        participation.setStatus(ParticipationStatus.PAYMENT_PENDING);
+        participation.setMessage(message);
+        participation.setDecidedAt(null);
+        return participation;
     }
 
     @Override
@@ -111,6 +142,7 @@ public class ParticipationServiceImpl implements ParticipationService {
                     .findByPost_IdAndHostFalseAndStatusOrderByCreatedAtAsc(postId, status);
         }
         return participations.stream()
+                .filter(p -> p.getStatus() != ParticipationStatus.PAYMENT_PENDING)
                 .map(ParticipationResponseDto::from)
                 .toList();
     }
@@ -126,6 +158,7 @@ public class ParticipationServiceImpl implements ParticipationService {
     public List<ParticipationResponseDto> findAllMine(Long memberId) {
         return
                 participationRepository.findByMember_IdAndHostFalseOrderByCreatedAtDesc(memberId).stream()
+                        .filter(p -> p.getStatus() != ParticipationStatus.PAYMENT_PENDING)
                         .map(ParticipationResponseDto::from)
                         .toList();
     }
@@ -138,6 +171,7 @@ public class ParticipationServiceImpl implements ParticipationService {
         // 탈퇴 회원도 막히지 않도록 memberService 대신 신청에 붙은 회원을 바로 쓴다
         List<Member> members = participationRepository
                 .findByPost_IdAndHostFalseOrderByCreatedAtAsc(postId).stream()
+                .filter(p -> p.getStatus() != ParticipationStatus.PAYMENT_PENDING)
                 .map(Participation::getMember)
                 .toList();
 
@@ -160,6 +194,16 @@ public class ParticipationServiceImpl implements ParticipationService {
     private void checkHost(Post post, Long memberId) {
         if (!post.getMember().getId().equals(memberId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "게시글을 쓴 주선자만 할 수 있습니다.");
+        }
+    }
+
+    // 신청 가능한 게시글인지 확인
+    private void validateApplicable(Post post, Long memberId) {
+        if (post.getStatus() != PostStatus.RECRUITING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "모집 중인 게시글이 아닙니다.");
+        }
+        if (post.getMember().getId().equals(memberId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "자신이 쓴 게시글에는 신청할 수 없습니다.");
         }
     }
 
@@ -377,5 +421,38 @@ public class ParticipationServiceImpl implements ParticipationService {
         }
 
         return profileService.findByMemberId(participation.getMember().getId(), memberId);
+    }
+
+    @Override
+    @Transactional
+    public void validatePayable(Long participationId, Long memberId) {
+        Participation participation = participationRepository.findWithLockById(participationId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "신청 내역이 존재하지 않습니다."));
+        checkPaymentPending(participation, memberId);
+        validateApplicable(participation.getPost(), memberId);
+    }
+
+    @Override
+    @Transactional
+    public ParticipationResponseDto completePaid(Long participationId, Long memberId) {
+        Participation participation = participationRepository.findById(participationId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "신청 내역이 존재하지 않습니다."));
+        checkPaymentPending(participation, memberId);
+
+        participation.setStatus(ParticipationStatus.APPLIED);
+        participation.setDecidedAt(null);
+
+        Post post = participation.getPost();
+        notificationService.notifyParticipate(post.getMember(), participation.getMember(), post, NotificationType.APPLY);
+        return ParticipationResponseDto.from(participation);
+    }
+
+    private void checkPaymentPending(Participation participation, Long memberId) {
+        if (!participation.getMember().getId().equals(memberId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "본인의 신청만 결제할 수 있습니다.");
+        }
+        if (participation.getStatus() != ParticipationStatus.PAYMENT_PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "결제 대기 중인 신청이 아닙니다.");
+        }
     }
 }
