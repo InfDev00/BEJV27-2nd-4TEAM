@@ -72,6 +72,9 @@ const isChangeable = (post) => post.status === 'RECRUITING'
     || (post.status === 'CLOSED' && Date.now() - new Date(post.closedAt) < 60 * 60 * 1000);
 const CANCEL_CLOSED = '마감 후 1시간이 지나 취소할 수 없어요';
 
+// 수락된 소개팅은 매칭이 확정돼 되돌리거나 취소할 수 없다 (서버 checkBlindDate 와 같은 기준)
+const isMatched = (post, status) => post.matchType === 'BLIND_DATE' && status === 'ACCEPTED';
+
 // 참가비 결제 대상: 신청이 수락됐고 참가비가 있으며 아직 지나지 않은 모임
 const needsPayment = (post, participationStatus) => participationStatus === 'ACCEPTED'
     && post?.fee > 0 && new Date(post.meetAt) > new Date();

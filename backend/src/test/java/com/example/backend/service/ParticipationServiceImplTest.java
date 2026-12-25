@@ -6,6 +6,7 @@ import com.example.backend.model.entity.Post;
 import com.example.backend.model.enums.MatchType;
 import com.example.backend.model.enums.NotificationType;
 import com.example.backend.model.enums.ParticipationStatus;
+import com.example.backend.model.enums.PostStatus;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.MemberTagRepository;
 import com.example.backend.model.repository.ParticipationRepository;
@@ -17,6 +18,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -50,6 +52,8 @@ class ParticipationServiceImplTest {
     private NotificationService notificationService;
     @Mock
     private BlockService blockService;
+    @Mock
+    private ChatRoomService chatRoomService;
     @InjectMocks
     private ParticipationServiceImpl participationService;
 
@@ -127,5 +131,50 @@ class ParticipationServiceImplTest {
 
         assertTrue(participationService.hasBlockedAccepted(POST_ID, 3L));
         assertFalse(participationService.hasBlockedAccepted(POST_ID, 4L));
+    }
+
+    private void blindDate() {
+        Member host = member(HOST);
+        ReflectionTestUtils.setField(host, "gender", "MALE");   // 작성자도 성별 정원 한 자리를 차지한다
+        post = new Post(host, MatchType.BLIND_DATE, "소개팅", "내용", null, "서울", null,
+                LocalDateTime.now().plusDays(1), (byte) 1, (byte) 1, 0);
+        ReflectionTestUtils.setField(post, "id", POST_ID);
+    }
+
+    @Test
+    void 소개팅은_수락하면_마감하고_대화방을_만든다() {
+        blindDate();
+        Participation target = participation(TARGET, ParticipationStatus.APPLIED);
+        stubAccept(target);
+
+        participationService.accept(POST_ID, target.getId(), HOST);
+
+        assertEquals(PostStatus.CLOSED, post.getStatus());
+        verify(chatRoomService).create(POST_ID);
+    }
+
+    @Test
+    void 미팅은_수락해도_대화방을_만들지_않는다() {
+        Participation target = participation(TARGET, ParticipationStatus.APPLIED);
+        stubAccept(target);
+
+        participationService.accept(POST_ID, target.getId(), HOST);
+
+        assertEquals(PostStatus.RECRUITING, post.getStatus());
+        verify(chatRoomService, never()).create(any());
+    }
+
+    @Test
+    void 수락된_소개팅은_되돌리거나_취소할_수_없다() {
+        blindDate();
+        Participation target = participation(TARGET, ParticipationStatus.ACCEPTED);
+        stubAccept(target);
+        when(participationRepository.findByPost_IdAndMember_Id(POST_ID, TARGET)).thenReturn(Optional.of(target));
+
+        assertEquals(409, assertThrows(ResponseStatusException.class,
+                () -> participationService.reset(POST_ID, target.getId(), HOST)).getStatusCode().value());
+        assertEquals(409, assertThrows(ResponseStatusException.class,
+                () -> participationService.cancel(POST_ID, TARGET)).getStatusCode().value());
+        assertEquals(ParticipationStatus.ACCEPTED, target.getStatus());
     }
 }

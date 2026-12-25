@@ -36,6 +36,7 @@ public class ParticipationServiceImpl implements ParticipationService {
     private final ProfileService profileService;
     private final NotificationService notificationService;
     private final BlockService blockService;
+    private final ChatRoomService chatRoomService;
 
     @Autowired
     public ParticipationServiceImpl(ParticipationRepository participationRepository,
@@ -44,7 +45,7 @@ public class ParticipationServiceImpl implements ParticipationService {
                                     MemberTagRepository memberTagRepository,
                                     ProfileService profileService,
                                     NotificationService notificationService,
-                                    BlockService blockService) {
+                                    BlockService blockService, ChatRoomService chatRoomService) {
         this.participationRepository = participationRepository;
         this.postRepository = postRepository;
         this.memberRepository = memberRepository;
@@ -52,6 +53,7 @@ public class ParticipationServiceImpl implements ParticipationService {
         this.profileService = profileService;
         this.notificationService = notificationService;
         this.blockService = blockService;
+        this.chatRoomService = chatRoomService;
     }
 
     @Override
@@ -224,7 +226,7 @@ public class ParticipationServiceImpl implements ParticipationService {
     public ParticipationResponseDto accept(Long postId, Long participationId, Long memberId) {
 
         // 수락이 동시에 들어와도 정원을 넘지 않도록 게시글을 먼저 잠근다 (다른 조회보다 먼저 해야 한다)
-        findPostForUpdate(postId);
+        Post post = findPostForUpdate(postId);
 
         Participation participation = findForHost(postId, participationId, memberId);
         checkDecidable(participation.getPost());
@@ -236,6 +238,13 @@ public class ParticipationServiceImpl implements ParticipationService {
 
         notificationService.notifyParticipate(participation.getMember().getId(), memberId, postId, NotificationType.ACCEPT);
         notifyBlockers(participation);
+
+        // 소개팅일 경우 바로 마감 후 채팅방 생성
+        if(post.getMatchType() == MatchType.BLIND_DATE) {
+            if(post.getStatus() == PostStatus.RECRUITING) post.closePost();
+            chatRoomService.create(postId);
+        }
+
         return ParticipationResponseDto.from(participation);
     }
 
@@ -276,6 +285,7 @@ public class ParticipationServiceImpl implements ParticipationService {
 
         Participation participation = findForHost(postId, participationId, memberId);
         checkDecidable(participation.getPost());
+        checkBlindDate(participation);
 
         if (participation.getStatus() != ParticipationStatus.ACCEPTED
                 && participation.getStatus() != ParticipationStatus.REJECTED) {
@@ -298,6 +308,7 @@ public class ParticipationServiceImpl implements ParticipationService {
         if (participation.isHost()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "주선자 본인은 변경할 수 없습니다.");
         }
+        checkBlindDate(participation);
 
         // 마감 1시간 뒤에는 채팅방이 만들어지므로 그때부터는 취소할 수 없다
         checkDecidable(participation.getPost());
@@ -367,6 +378,13 @@ public class ParticipationServiceImpl implements ParticipationService {
             return;
         }
         throw new ResponseStatusException(HttpStatus.CONFLICT, "취소됐거나 마감 후 1시간이 지난 게시글입니다.");
+    }
+
+    private void checkBlindDate(Participation participation) {
+        if(participation.getPost().getMatchType() == MatchType.BLIND_DATE
+        && participation.getStatus() == ParticipationStatus.ACCEPTED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "매칭이 확정된 소개팅은 변경할 수 없습니다.");
+        }
     }
 
     @Override
