@@ -56,6 +56,20 @@ public class NotificationService {
     }
 
     @Transactional
+    public void notifyMatchRequest(Member receiver, Member sender, Post post) {
+        notify(receiver, sender, NotificationType.MATCH_REQUEST,
+                NotificationTargetType.POST, post.getId(),
+                String.format("%s님이 '%s' 에서 매칭을 요청했습니다.", sender.getNickname(), post.getTitle()));
+    }
+
+    @Transactional
+    public void notifyMatch(Member receiver, Member sender, Long roomId) {
+        notify(receiver, sender, NotificationType.MATCH_ACCEPTED,
+                NotificationTargetType.CHAT_ROOM, roomId,
+                String.format("%s님과 매칭되었습니다.", sender.getNickname()));
+    }
+
+    @Transactional
     public void notifyHostExpired(Member member) {
         notify(member, null, NotificationType.SUBSCRIPTION,
                 NotificationTargetType.MEMBER, member.getId(), "주선자 구독이 만료되어 권한이 해지되었습니다.");
