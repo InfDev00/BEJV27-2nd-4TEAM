@@ -6,16 +6,14 @@ import com.example.backend.model.entity.Profile;
 import com.example.backend.model.entity.ProfileImage;
 import com.example.backend.model.repository.ProfileImageRepository;
 import com.example.backend.model.repository.ProfileRepository;
-
+import com.example.backend.model.enums.ImageType;
 import lombok.RequiredArgsConstructor;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
-
 import java.io.IOException;
 import java.nio.file.NoSuchFileException;
 import java.util.List;
@@ -67,10 +65,7 @@ public class ProfileImageService {
 
     // 회원가입 시 최초 사진 등록
     @Transactional(propagation = Propagation.MANDATORY)
-    public void registerFirstPhoto(
-            Long memberId,
-            MultipartFile file
-    ) {
+    public void registerFirstPhoto(Long memberId,MultipartFile file) {
 
         Profile profile = lockProfile(memberId);
 
@@ -133,7 +128,7 @@ public class ProfileImageService {
         images.delete(image);
 
         // 6. 커밋 성공 이후 실제 이미지 파일 삭제
-        files.removeAfterCommit(image.getImageUrl());
+        files.removeAfterCommit(ImageType.PROFILE, image.getImageUrl());
     }
 
     // 회원 탈퇴 시 전체 사진 삭제
@@ -162,8 +157,7 @@ public class ProfileImageService {
 
         // 5. 커밋 성공 이후 실제 파일 삭제
         for (ProfileImage image : memberImages) {
-
-            files.removeAfterCommit(image.getImageUrl());
+            files.removeAfterCommit(ImageType.PROFILE, image.getImageUrl());
         }
     }
 
@@ -253,7 +247,7 @@ public class ProfileImageService {
 
             // 5. 실제 이미지 데이터 반환
             return new ImageContent(
-                    storage.read(image.getImageUrl()),
+                    storage.read(ImageType.PROFILE, image.getImageUrl()),
 
                     image.getImageUrl().endsWith(".png")
                             ? "image/png"
@@ -291,6 +285,7 @@ public class ProfileImageService {
         try {
 
             key = storage.save(
+                    ImageType.PROFILE,
                     processed.bytes(),
                     processed.extension()
             );
@@ -307,11 +302,11 @@ public class ProfileImageService {
         // 3. DB 롤백 발생 시 저장된 파일 정리 예약
         try {
 
-            files.removeOnRollback(key);
+            files.removeOnRollback(ImageType.PROFILE, key);
 
         } catch (RuntimeException e) {
 
-            files.removeOrRetry(key);
+            files.removeOrRetry(ImageType.PROFILE, key);
 
             throw e;
         }

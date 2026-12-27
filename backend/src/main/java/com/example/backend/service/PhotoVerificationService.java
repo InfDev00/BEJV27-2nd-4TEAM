@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import com.example.backend.model.enums.ImageType;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
@@ -41,27 +42,27 @@ public class PhotoVerificationService {
         Profile profile = profileRepository.findByMemberIdForUpdate(memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "프로필이 없습니다."));
 
-            if (profile.getRepresentativeImageId() == null) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "대표 사진을 먼저 등록해 주세요.");
-            }
+        if (profile.getRepresentativeImageId() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "대표 사진을 먼저 등록해 주세요.");
+        }
 
         Verification verification = verificationRepository
                 .findByMember_IdAndVerifyType(memberId, VerifyType.PHOTO)
                 .orElse(null);
 
         if (verification == null) {
-                verification = Verification.builder()
-                        .member(profile.getMember())
-                        .verifyType(VerifyType.PHOTO)
-                        .build();
-            } else if (verification.getStatus() == VerificationStatus.PENDING) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 확인 중인 신청이 있습니다.");
-            }
+            verification = Verification.builder()
+                    .member(profile.getMember())
+                    .verifyType(VerifyType.PHOTO)
+                    .build();
+        } else if (verification.getStatus() == VerificationStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 확인 중인 신청이 있습니다.");
+        }
 
-            verification.setStatus(VerificationStatus.PENDING);
-            verification.setVerifiedValue(saveSelfie(selfie));
-            verification.setVerifiedAt(null);
-            return toDto(verificationRepository.save(verification));
+        verification.setStatus(VerificationStatus.PENDING);
+        verification.setVerifiedValue(saveSelfie(selfie));
+        verification.setVerifiedAt(null);
+        return toDto(verificationRepository.save(verification));
     }
 
     // 내 사진 인증 상태 : 승인 받은 뒤 대표 사진을 바꾸면 인증 전으로 본다
@@ -82,8 +83,9 @@ public class PhotoVerificationService {
         String key = findPending(verificationId).getVerifiedValue();
 
         try {
-            return new ProfileImageService.ImageContent(imageStorage.read(key),
-                    key.endsWith(".png") ? "image/png" : "image/jpeg");
+            return new ProfileImageService.ImageContent(imageStorage.read(ImageType.VERIFICATION, key),
+                    key.endsWith(".png") ? "image/png" : "image/jpeg"
+            );
         } catch (IOException e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "사진을 불러올 수 없습니다.", e);
         }
@@ -109,22 +111,37 @@ public class PhotoVerificationService {
 
     // 확인이 끝난 셀카는 더 필요 없으므로 지운다
     private void finish(Verification verification, VerificationStatus status, String value, LocalDateTime verifiedAt) {
-        imageCleanup.removeAfterCommit(verification.getVerifiedValue());
-            verification.setStatus(status);
-            verification.setVerifiedValue(value);
-            verification.setVerifiedAt(verifiedAt);
+        imageCleanup.removeAfterCommit(ImageType.VERIFICATION, verification.getVerifiedValue());
+        verification.setStatus(status);
+        verification.setVerifiedValue(value);
+        verification.setVerifiedAt(verifiedAt);
     }
 
     private String saveSelfie(MultipartFile selfie) {
-        ImageProcessingService.ProcessedImage image = imageProcessor.process(selfie);
 
+        ImageProcessingService.ProcessedImage image = imageProcessor.process(selfie);
+        String key;
+
+        // 1. 인증 이미지 파일 저장
         try {
-            String key = imageStorage.save(image.bytes(), image.extension());
-            imageCleanup.removeOnRollback(key);
-            return key;
+            key = imageStorage.save(ImageType.VERIFICATION, image.bytes(), image.extension());
         } catch (IOException e) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "사진을 저장 할 수 없습니다.", e);
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "사진을 저장 할 수 없습니다.", e);
         }
+
+        // 2. DB 롤백 시 신규 파일 정리 예약
+        try {
+            imageCleanup.removeOnRollback(ImageType.VERIFICATION, key);
+        } catch (RuntimeException e) {
+
+            // 정리 예약 자체가 실패하면 저장된 파일을 정리한다.
+            imageCleanup.removeOrRetry(ImageType.VERIFICATION, key);
+            throw e;
+        }
+
+        return key;
     }
 
     private Verification findPending(Long verificationId) {
