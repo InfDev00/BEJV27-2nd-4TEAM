@@ -6,8 +6,12 @@ const csrfToken = () => decodeURIComponent(document.cookie.match(/(?:^|; )XSRF-T
 // ApiResponse{success,message,data}는 data만, DTO를 그대로 주는 API(참여)는 그대로 돌려준다.
 async function api(url, { method = 'GET', body } = {}) {
     const headers = { 'X-XSRF-TOKEN': csrfToken() };
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
-    const res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+
+    const isForm = body instanceof  FormData; // 파일 업로드는 브라우저가 Content-Type 을 직접 정한다
+    if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
+    const res =
+        await fetch(url, { method, headers, body: body === undefined || isForm ? body : JSON.stringify(body) });
+
     if (res.status === 401 && !url.startsWith('/api/auth/')) {
         location.href = '/login?redirect=' + encodeURIComponent(location.pathname + location.search);
         throw new Error('로그인이 필요합니다.');
