@@ -38,6 +38,9 @@ public class Post {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String content;
 
+    @Column(name = "image_url", length = 500)
+    private String imageUrl;
+
     @Column(nullable = true, length = 20, name = "meeting_purpose")
     private String meetingPurpose;
 
@@ -146,6 +149,27 @@ public class Post {
 
     }
 
+    // 이미지 변경용 메서드
+    public void changeImage(String imageUrl) {
+
+        if (this.deletedAt != null) {
+            throw new IllegalStateException(
+                    "삭제된 게시글은 수정할 수 없습니다."
+            );
+        }
+
+        if (this.status != PostStatus.RECRUITING) {
+            throw new IllegalStateException(
+                    "모집 중인 게시글만 수정할 수 있습니다."
+            );
+        }
+
+        if (!Objects.equals(this.imageUrl, imageUrl)) {
+            this.imageUrl = imageUrl;
+            this.updatedAt = LocalDateTime.now();
+        }
+    }
+
     // 모집 마감은 신규 참여 신청을 제한하기 위한 상태 변경이다.
     public void closePost() {
 
@@ -199,6 +223,7 @@ public class Post {
     public void deletePost() {
         if (this.deletedAt == null) {
             this.deletedAt = LocalDateTime.now();
+            this.imageUrl = null;
         }
     }
 

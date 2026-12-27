@@ -36,4 +36,5 @@ build/
 src/main/resources/db.properties
 
 # 로컬에 저장된 프로필 이미지
+**/data/images/
 **/data/profile-images/
