@@ -24,7 +24,7 @@ public class LocalImageStorageService {
     private final Path root;
 
     public LocalImageStorageService(
-            @Value("${heartbit.profile-image.storage-root}")
+            @Value("${heartbit.image.storage-root}")
             String directory
     ) {
         this.root = Path.of(directory)

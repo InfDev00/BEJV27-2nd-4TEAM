@@ -175,6 +175,7 @@ CREATE TABLE posts
     match_type      VARCHAR(20)  NOT NULL,
     title           VARCHAR(100) NOT NULL,
     content         TEXT         NOT NULL,
+    image_url       VARCHAR(500) NULL,
     meeting_purpose VARCHAR(20) NULL,
     region          VARCHAR(50)  NOT NULL,
     place           VARCHAR(100) NULL,

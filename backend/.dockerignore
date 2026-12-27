@@ -10,3 +10,6 @@ target/
 mvnw
 mvnw.cmd
 Dockerfile
+
+**/data/images/
+**/data/profile-images/
