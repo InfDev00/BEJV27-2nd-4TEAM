@@ -20,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.nio.file.NoSuchFileException;
+import com.example.backend.model.enums.ImageType;
 
 import java.util.Map;
 
@@ -488,7 +489,7 @@ public class PostService {
 
         // DB 커밋 성공 이후 실제 파일 삭제
         if (oldKey != null) {
-            imageCleanup.removeAfterCommit(oldKey);
+            imageCleanup.removeAfterCommit(ImageType.POST, oldKey);
         }
 
     }
@@ -521,7 +522,7 @@ public class PostService {
             post.changeImage(null);
 
             if (oldKey != null) {
-                imageCleanup.removeAfterCommit(oldKey);
+                imageCleanup.removeAfterCommit(ImageType.POST, oldKey);
             }
 
             return;
@@ -536,6 +537,7 @@ public class PostService {
 
         try {
             newKey = imageStorage.save(
+                    ImageType.POST,
                     processed.bytes(),
                     processed.extension()
             );
@@ -549,9 +551,9 @@ public class PostService {
 
         // DB 롤백 시 신규 파일을 삭제하도록 예약
         try {
-            imageCleanup.removeOnRollback(newKey);
+            imageCleanup.removeOnRollback(ImageType.POST, newKey);
         } catch (RuntimeException e) {
-            imageCleanup.removeOrRetry(newKey);
+            imageCleanup.removeOrRetry(ImageType.POST, newKey);
             throw e;
         }
 
@@ -560,7 +562,7 @@ public class PostService {
 
         // DB 커밋 성공 이후 기존 이미지 파일 삭제
         if (oldKey != null) {
-            imageCleanup.removeAfterCommit(oldKey);
+            imageCleanup.removeAfterCommit(ImageType.POST, oldKey);
         }
     }
 
@@ -589,7 +591,7 @@ public class PostService {
 
         try {
             return new PostImageContentDto(
-                    imageStorage.read(key),
+                    imageStorage.read(ImageType.POST, key),
                     key.endsWith(".png")
                             ? "image/png"
                             : "image/jpeg"
