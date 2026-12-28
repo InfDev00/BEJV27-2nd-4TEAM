@@ -169,7 +169,7 @@ public class PostLikeService {
 
     // 회원 조회
     private Member findMember(Long memberId){
-        Member member = memberRepository.findWithLockById(memberId)
+        Member member = memberRepository.findByIdForShare(memberId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "회원이 존재하지 않습니다."
                 ));

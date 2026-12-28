@@ -185,7 +185,7 @@ public class ChatRoomService {
         Post linkedPost = roomMember.getRoom().getPost();
 
         if (linkedPost != null) {
-            Post post = postRepository.findByIdForUpdate(linkedPost.getId())
+            Post post = postRepository.findByIdForShare(linkedPost.getId())
                     .orElseThrow(() -> new ResponseStatusException(
                             HttpStatus.CONFLICT, "이용할 수 없는 모임의 채팅방입니다."));
 

@@ -29,7 +29,6 @@ import java.nio.file.NoSuchFileException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
-import java.util.List;
 
 @Service
 @Transactional(readOnly = true)
@@ -741,7 +740,7 @@ public class PostService {
 
     @Transactional
     public PostImageContentDto getPostImage(Long postId, Long memberId) {
-        Post post = postRepository.findByIdForImageRead(postId)
+        Post post = postRepository.findByIdForShare(postId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "게시글이 존재하지 않습니다."
