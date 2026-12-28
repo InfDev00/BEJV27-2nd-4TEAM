@@ -1,7 +1,6 @@
 package com.example.backend.config;
 
 import com.example.backend.model.repository.ChatRoomMemberRepository;
-import com.example.backend.service.AdminService;
 import org.jspecify.annotations.Nullable;
 import com.example.backend.security.MemberSessionsRevoked;
 import org.slf4j.Logger;

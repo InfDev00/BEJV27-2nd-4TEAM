@@ -22,16 +22,9 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     // 삭제되지 않은 게시글 상세 조회
     Optional<Post> findByIdAndDeletedAtIsNull(Long id);
 
-    // 삭제되지 않은 게시글 목록 조회 (페이징)
-    Page<Post> findByDeletedAtIsNull(Pageable pageable);
-
     long countByMember_IdAndDeletedAtIsNull(Long memberId);
 
     long countByDeletedAtIsNull();
-
-    // 작성자별 삭제되지 않은 게시글 조회 (페이징)
-    Page<Post> findByMemberAndDeletedAtIsNull(
-            Member member, Pageable pageable);
 
     // 동시 조회 시 조회수 누락을 방지하기 위한 원자적 증가
     @Modifying(flushAutomatically = true, clearAutomatically = true)

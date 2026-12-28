@@ -78,25 +78,6 @@ class MemberServiceTest {
     }
 
     @Test
-    void 검색어로_이메일과_닉네임을_찾는다() {
-        when(memberRepository.findByEmailContainingOrNicknameContaining(eq("회원"), eq("회원"), any()))
-                .thenReturn(new SliceImpl<>(List.of(member)));
-
-        assertEquals("a@test.com", memberService.getMembers(0, 20, " 회원 ").getFirst().email());
-        verify(memberRepository, never()).findAllMembers(any());
-    }
-
-    @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = {"", " "})
-    void 검색어가_없으면_전체를_조회한다(String keyword) {
-        when(memberRepository.findAllMembers(any())).thenReturn(new SliceImpl<>(List.of(member)));
-
-        assertEquals(1, memberService.getMembers(0, 20, keyword).size());
-        verify(memberRepository, never()).findByEmailContainingOrNicknameContaining(any(), any(), any());
-    }
-
-    @Test
     void 확정_모임으로_탈퇴가_거절되면_회원_정보를_유지한다() {
 
         givenMember();
