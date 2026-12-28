@@ -2,6 +2,7 @@ package com.example.backend.model.repository;
 
 import com.example.backend.model.dto.verification.PhotoVerificationDto;
 import com.example.backend.model.entity.Verification;
+import com.example.backend.model.enums.VerificationStatus;
 import com.example.backend.model.enums.VerifyType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -13,6 +14,11 @@ public interface VerificationRepository extends JpaRepository<Verification, Long
 
     // 회원당 인증 종류별로 한 줄 (UNIQUE)
     Optional<Verification> findByMember_IdAndVerifyType(Long memberId, VerifyType verifyType);
+
+    // 회원이 마친 인증 중 필요한 종류만
+    List<Verification> findByMember_IdAndVerifyTypeInAndStatus(Long memberId,
+                                                               List<VerifyType> verifyTypes,
+                                                               VerificationStatus status);
 
     // 확인을 기다리는 사진 인증 신청 (오래된 순)
     @Query("""

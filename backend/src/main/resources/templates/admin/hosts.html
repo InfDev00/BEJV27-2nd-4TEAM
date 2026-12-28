@@ -124,13 +124,24 @@
             ['받은 신고', reports ? `${reports.filter(r => r.reportedMemberId === a.memberId).length}건` : '불러오지 못했어요']
         ]) history.append(el('dt', null, k), el('dd', null, v));
 
-        // TODO: 본인·동네 인증 API가 생기면 결과를 표시하고, 인증 미완료 신청은 승인을 막는다 (설계서 SCR-ADM-001)
         detail.replaceChildren(who,
-            el('h3', null, '인증 결과'), el('p', 'gray muted', '본인 인증·동네 인증 기능은 준비 중이에요.'),
+            el('h3', null, '인증 결과'), verifications(a),
             el('h3', null, '소개글'), el('p', 'gray', a.introduction || '작성한 소개글이 없어요.'),
             el('h3', null, '회원 이력'), history);
         if (a.status === 'REJECTED') detail.append(el('h3', null, '반려 사유'), el('p', 'gray', a.rejectReason));
         if (a.status === 'PENDING') detail.append(...reviewForm(a));
+    }
+
+    // 휴대폰·동네 인증 결과. 하나라도 안 했으면 서버가 승인을 막는다
+    function verifications(a) {
+        const box = el('dl', 'gray');
+        box.append(el('dt', null, '불러오는 중…'));
+        api(`/api/admin/members/${a.memberId}/verifications`).then(done => {
+            const find = type => done.find(v => v.verifyType === type)?.verifiedValue ?? '인증 전';
+            box.replaceChildren(el('dt', null, '휴대폰 인증'), el('dd', null, find('PHONE')),
+                el('dt', null, '동네 인증'), el('dd', null, find('REGION')));
+        }).catch(e => box.replaceChildren(el('dt', null, '조회 실패'), el('dd', null, e.message)));
+        return box;
     }
 
     function reviewForm(a) {
