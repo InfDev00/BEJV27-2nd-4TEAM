@@ -15,14 +15,14 @@ public record ChatRoomDto(Long id,
 
     public static ChatRoomDto from(ChatRoom room, List<Member> members) {
         return new ChatRoomDto(room.getRoomId(), room.getRoomType(),
-                members.stream().map(m -> new MemberDto(m.getId(), m.getNickname())).toList(),
+                members.stream().map(m -> new MemberDto(m.getId(), m.getNickname(), null)).toList(),
                 List.of(),
                 false);
     }
 
-    public record MemberDto(Long memberId, String nickname) {
+    public record MemberDto(Long memberId, String nickname, Long lastReadMessageId) {
         public static MemberDto from(ChatRoomMember m) {
-            return new MemberDto(m.getMember().getId(), m.getMember().getNickname());
+            return new MemberDto(m.getMember().getId(), m.getMember().getNickname(), m.getLastReadMessageId());
         }
     }
 }

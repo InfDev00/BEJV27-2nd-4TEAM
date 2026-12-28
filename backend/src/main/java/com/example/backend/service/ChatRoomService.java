@@ -1,6 +1,7 @@
 package com.example.backend.service;
 
 import com.example.backend.model.dto.chat.ChatMessageResponseDto;
+import com.example.backend.model.dto.chat.ChatReadDto;
 import com.example.backend.model.dto.chat.ChatRoomDto;
 import com.example.backend.model.dto.chat.ChatRoomSummaryDto;
 import com.example.backend.model.entity.*;
@@ -291,7 +292,17 @@ public class ChatRoomService {
         ChatRoomMember member = chatRoomMemberRepository.findActiveByRoomIdAndMemberId(roomId, memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 멤버가 아닙니다."));
         chatMessageRepository.findLastByRoomId(roomId)
-                .ifPresent(last -> member.setLastReadMessageId(last.getMessageId()));
+                .map(ChatMessage::getMessageId)
+                .filter(lastId -> !lastId.equals(member.getLastReadMessageId())) // 바뀐게 없으면 넘어가기
+                .ifPresent(lastId -> {
+                    member.setLastReadMessageId(lastId);
+                    eventPublisher.publishEvent(new ChatReadDto(roomId, memberId, lastId));
+                });
+    }
+
+    @TransactionalEventListener
+    public void broadcastRead(ChatReadDto dto) {
+        messagingTemplate.convertAndSend("/topic/" + dto.roomId() + "/read", dto);
     }
 
     // 1:1 채팅은 둘 중 한 명이라도 차단했으면 메시지를 보낼 수 없다 (단체 채팅은 미팅 진행을 위해 막지 않는다)
