@@ -28,4 +28,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     @EntityGraph(attributePaths = "plan")
     List<Payment> findAllByMember_IdAndPaymentTypeAndStatusInOrderByCreatedAtDesc(
             Long memberId, PaymentType paymentType, Collection<PaymentStatus> statuses);
+
+    // 결제 대기 또는 결제 완료 내역 존재 여부 확인
+    boolean existsByParticipationIdInAndStatusIn(Collection<Long> participationIds,
+            Collection<PaymentStatus> statuses);
 }

@@ -72,4 +72,14 @@ public interface ParticipationRepository extends JpaRepository<Participation, Lo
                             AND n.targetType = POST AND n.targetId = post.id)
             """)
     List<Participation> findRatingRequestTargets(LocalDateTime from, LocalDateTime to);
+
+    // 확정 모임 취소 시 참여 내역 잠금 조회
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT p
+        FROM Participation p
+        WHERE p.post.id = :postId
+        ORDER BY p.id
+        """)
+    List<Participation> findAllForCancellation(@Param("postId") Long postId);
 }

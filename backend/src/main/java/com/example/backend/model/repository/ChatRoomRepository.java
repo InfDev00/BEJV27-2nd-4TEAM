@@ -14,6 +14,9 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
     // 게시글에 연결된 채팅방이 존재하는지 확인
     boolean existsByPost_Id(Long postId);
 
+    // 게시글에 연결된 채팅방 조회
+    Optional<ChatRoom> findByPost_Id(Long postId);
+
     @Query("""
             SELECT c FROM ChatRoom c
             JOIN ChatRoomMember cm

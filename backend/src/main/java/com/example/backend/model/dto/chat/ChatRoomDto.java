@@ -10,12 +10,14 @@ import java.util.List;
 public record ChatRoomDto(Long id,
                           ChatRoomType roomType,
                           List<MemberDto> members,
-                          List<ChatMessageResponseDto> chats) {
+                          List<ChatMessageResponseDto> chats,
+                          boolean readOnly) {
 
     public static ChatRoomDto from(ChatRoom room, List<Member> members) {
         return new ChatRoomDto(room.getRoomId(), room.getRoomType(),
                 members.stream().map(m -> new MemberDto(m.getId(), m.getNickname())).toList(),
-                List.of());
+                List.of(),
+                false);
     }
 
     public record MemberDto(Long memberId, String nickname) {

@@ -267,4 +267,10 @@ public class NotificationService {
         return notificationRepository.findUnreadByReceiverId(memberId, pageable)
                 .map(NotificationDto::from);
     }
+
+    // 확정 모임 취소 신청 결과 및 참여자 안내
+    @Transactional
+    public void notifyPostCancellation(Member receiver, Member reviewer, Post post, String content) {
+        notify(receiver, reviewer, NotificationType.SYSTEM, NotificationTargetType.POST, post.getId(), content);
+    }
 }

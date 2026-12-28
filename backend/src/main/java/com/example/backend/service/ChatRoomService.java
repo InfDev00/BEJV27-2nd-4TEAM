@@ -166,10 +166,26 @@ public class ChatRoomService {
 
         if (content == null || content.isBlank() || content.length() > 1000)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "문장 길이가 맞지 않습니다.");
+
         ChatRoomMember roomMember = chatRoomMemberRepository.findActiveByRoomIdAndMemberId(roomId, memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 멤버 아닙니다."));
 
         validatePartnerNotBlocked(roomMember.getRoom(), memberId);
+
+        // 취소된 모임의 채팅방 메시지 전송 제한
+        Post linkedPost = roomMember.getRoom().getPost();
+
+        if (linkedPost != null) {
+            Post post = postRepository.findByIdForUpdate(linkedPost.getId())
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.CONFLICT, "이용할 수 없는 모임의 채팅방입니다."));
+
+            if (post.getStatus() == PostStatus.CANCELLED) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,"취소된 모임의 채팅방에서는 메시지를 전송할 수 없습니다.");
+            }
+        }
+
 
         ChatMessage message = ChatMessage.builder()
                 .room(roomMember.getRoom())
@@ -194,7 +210,12 @@ public class ChatRoomService {
         // 입장 시에 가장 최신 message만 로드하기 위해 before에 Long.MAX_VALUE 대입;
         List<ChatMessageResponseDto> chats = loadPage(roomId, Long.MAX_VALUE);
 
-        return new ChatRoomDto(room.getRoomId(), room.getRoomType(), members, chats);
+// 취소 또는 삭제된 모임의 채팅방은 읽기 전용으로 제공
+        boolean readOnly = room.getPost() != null
+                && (room.getPost().getStatus() == PostStatus.CANCELLED
+                || room.getPost().getDeletedAt() != null);
+
+        return new ChatRoomDto(room.getRoomId(), room.getRoomType(), members, chats, readOnly);
     }
 
 
@@ -274,5 +295,27 @@ public class ChatRoomService {
     private String formatRemainig(Duration remaining) {
         return String.format("%d시간 %d분 %d초",
                 remaining.toHours(), remaining.toMinutesPart(), remaining.toSecondsPart());
+    }
+
+    // 확정 모임 취소 시 채팅방에 시스템 메시지 등록
+    @Transactional
+    public void notifyConfirmedCancellation(Post post, Member reviewer) {
+        ChatRoom room = chatRoomRepository.findByPost_Id(post.getId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.CONFLICT, "모임에 연결된 채팅방이 존재하지 않습니다."
+                ));
+
+        ChatMessage message = chatMessageRepository.save(
+                ChatMessage.builder()
+                        .room(room)
+                        .sender(reviewer)
+                        .messageType(ChatMessageType.SYSTEM)
+                        .content("관리자 승인으로 모임이 취소되었습니다. 기존 대화 기록만 조회할 수 있습니다.")
+                        .build()
+        );
+
+        eventPublisher.publishEvent(
+                ChatMessageResponseDto.from(message)
+        );
     }
 }
