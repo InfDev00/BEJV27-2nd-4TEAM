@@ -70,6 +70,18 @@ function avatar(memberId, cls = 'avatar') {
     return box;
 }
 
+// 확인을 받고 회원을 차단한다. 차단했으면 true (취소했거나 실패하면 false)
+async function blockMember(memberId, nickname) {
+    if (!confirm(`${nickname}님을 차단할까요? 서로의 프로필과 글을 볼 수 없고, 1:1 메시지도 보낼 수 없게 돼요.`)) return false;
+    try {
+        await api(`/api/blocks/${memberId}`, { method: 'POST' });
+        return true;
+    } catch (e) {
+        alert(e.message);   // 이미 차단한 회원 등
+        return false;
+    }
+}
+
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 function fmtDateTime(iso) {
     if (!iso) return '-';

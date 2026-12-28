@@ -82,6 +82,7 @@
     const LOGGED_IN = /*[[${loggedIn}]]*/ false;
     const TOSS_KEY = /*[[${@environment.getProperty('toss.payments.client-key')}]]*/ '';
     const root = document.getElementById('root');
+    let authorId;   // 게시글 작성자
 
     const requireLogin = () => {
         if (LOGGED_IN) return true;
@@ -110,6 +111,7 @@
             root.replaceChildren(el('p', 'msg', e.message));   // 삭제·없는 게시글
             return;
         }
+        authorId = p.memberId;
         document.title = `${p.title} - 취향저격`;
         const isOwner = MY_ID != null && MY_ID === p.memberId;
         // 내 신청. 신청한 적이 없으면 404 → null
@@ -353,7 +355,13 @@
                         if (confirm('댓글을 삭제할까요?')) await api(`/api/posts/${POST_ID}/comment/${c.id}`, { method: 'DELETE' });
                     }, () => loadComments(section))));
             } else if (LOGGED_IN) {
-                ops.append(button('신고', 'link', () => location.href = `/report?targetType=COMMENT&targetId=${c.id}`));
+                ops.append(
+                    button('차단', 'link', async () => {
+                        if (!await blockMember(c.memberId, c.nickname)) return;
+                        if (c.memberId === authorId) location.replace('/');   // 작성자를 차단하면 이 글은 더 볼 수 없다
+                        else loadComments(section);
+                    }),
+                    button('신고', 'link', () => location.href = `/report?targetType=COMMENT&targetId=${c.id}`));
             }
         }
         item.append(LOGGED_IN && !c.deleted ? avatar(c.memberId, 'avatar sm') : el('div', 'avatar sm'), body);
