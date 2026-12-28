@@ -78,6 +78,7 @@
         .bubble { padding: 9px 14px; border-radius: 16px; background: #fff; border: 1px solid #eee; white-space: pre-wrap; word-break: break-word; }
         .mine .bubble { background: #333; color: #fff; border-color: #333; }
         .stamp { font-size: 11px; color: #aaa; flex-shrink: 0; }
+        .report-msg { flex-shrink: 0; font-size: 11px; color: #888; }
         .unread { font-size: 11px; font-weight: 700; color: #b7791f; flex-shrink: 0; }
         .system { margin: 14px auto; padding: 6px 14px; width: fit-content; border-radius: 999px; background: #eeeeea; color: #666; font-size: 13px; }
         .older { display: block; margin: 0 auto 8px; }
@@ -221,7 +222,14 @@
         const stamp = el('span', 'stamp', timeOf(m.createdAt));
         const unread = el('span', 'unread', unreadBy(m) || '');
         unread.dataset.id = m.messageId;
-        mine ? row.append(unread, stamp, col) : row.append(col, stamp, unread);
+        if (mine) {
+            row.append(unread, stamp, col);
+        } else {
+            const report = el('a', 'link report-msg', '신고');
+            report.href = `/report?targetType=CHAT_MESSAGE&targetId=${m.messageId}`;
+            report.setAttribute('aria-label', `${m.senderNickName}님의 메시지 신고`);
+            row.append(col, stamp, unread, report);
+        }
         return row;
     }
 

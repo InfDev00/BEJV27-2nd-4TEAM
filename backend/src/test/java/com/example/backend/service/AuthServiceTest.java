@@ -52,7 +52,7 @@ class AuthServiceTest {
     private AuthService authService;
 
     private static MemberSignupDto signup(String phone) {
-        return new MemberSignupDto("a@test.com", "pw", "홍길동", "닉네임", "FEMALE",
+        return new MemberSignupDto("a@test.com", "pw123456", "홍길동", "닉네임", "FEMALE",
                 LocalDate.now().minusYears(25), phone, true, null, List.of(), List.of());
     }
 

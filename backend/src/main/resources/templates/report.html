@@ -14,7 +14,7 @@
 
 <main class="narrow">
     <h1 class="page-title" id="heading">신고하기</h1>
-    <!-- 사용: /report?targetType=POST|COMMENT|PROFILE&targetId=... -->
+    <!-- 사용: /report?targetType=POST|COMMENT|PROFILE|CHAT_MESSAGE&targetId=... -->
     <form id="form" novalidate>
         <div class="field reasons">
             <span class="label">신고 사유</span>
@@ -36,7 +36,7 @@
 
 <script src="/js/common.js"></script>
 <script>
-    const TARGET = { POST: '게시글', COMMENT: '댓글', PROFILE: '회원' };
+    const TARGET = { POST: '게시글', COMMENT: '댓글', PROFILE: '회원', CHAT_MESSAGE: '채팅 메시지' };
     const params = new URLSearchParams(location.search);
     const targetType = params.get('targetType');
     const targetId = params.get('targetId');

@@ -12,6 +12,7 @@ import com.example.backend.model.dto.*;
 import com.example.backend.service.AccountRecoveryService;
 import com.example.backend.service.AuthService;
 import com.example.backend.service.ProfileService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -73,8 +74,8 @@ public class AuthController {
 
     // 로그인 시 jwt 토큰을 쿠키에 저장하도록 설정한다.
     @PostMapping("/login")
-    public ResponseEntity<ApiResponse<Void>> login(@RequestBody MemberLoginDto dto) {
-        TokenResult result = authService.login(dto);
+    public ResponseEntity<ApiResponse<Void>> login(@RequestBody MemberLoginDto dto, HttpServletRequest request) {
+        TokenResult result = authService.login(dto, request.getRemoteAddr());
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookieManager.accessCookie(result.accessToken()).toString())
                 .header(HttpHeaders.SET_COOKIE, cookieManager.refreshCookie(result.refreshToken()).toString())

@@ -26,8 +26,10 @@ public class ReportApiController {
 
     @GetMapping("/admin/reports")
     public ResponseEntity<ApiResponse<List<ReportResponseDto>>> getReports(@RequestParam(name = "pageNumber") Integer pageNumber,
-                                                                           @RequestParam(name = "pageSize") Integer pageSize) {
-        List<ReportResponseDto> reports = reportService.getReports(pageNumber, pageSize);
+                                                                           @RequestParam(name = "pageSize") Integer pageSize,
+                                                                           @RequestParam(name = "memberId", required = false) Long memberId,
+                                                                           @RequestParam(name = "status", required = false) ReportStatus status) {
+        List<ReportResponseDto> reports = reportService.getReports(pageNumber, pageSize, memberId, status);
 
         return ResponseEntity.ok()
                 .body(ApiResponse.success("신고 목록을 성공적으로 가져왔습니다.", reports));

@@ -70,6 +70,11 @@ public class MemberController {
     @GetMapping("/mypage/host")
     public String hostApply() {return "host-apply";}
 
+    @GetMapping("/mypage/restrictions")
+    public String myRestrictions() {
+        return "my-restrictions";
+    }
+
     @GetMapping("/mypage/contacts")
     public String contactBlock() {
         return "contact-block";

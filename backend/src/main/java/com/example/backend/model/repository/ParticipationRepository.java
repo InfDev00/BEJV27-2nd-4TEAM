@@ -75,6 +75,14 @@ public interface ParticipationRepository extends JpaRepository<Participation, Lo
     // 내 신청 목록 (최근 신청 순)
     List<Participation> findByMember_IdAndHostFalseOrderByCreatedAtDesc(Long memberId);
 
+    @Query("""
+            SELECT COUNT(p) FROM Participation p
+            WHERE p.member.id = :memberId AND p.host = FALSE AND p.status = ACCEPTED
+            AND p.post.matchType = MEETING AND p.post.status <> CANCELLED AND p.post.deletedAt IS NULL
+            AND p.post.meetAt <= :now
+            """)
+    long countAttendedMeetings(@Param("memberId") Long memberId, @Param("now") LocalDateTime now);
+
     // 중복 결제 방지
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Participation> findWithLockById(Long id);

@@ -10,6 +10,7 @@ import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.BlockRepository;
 import com.example.backend.model.repository.NotificationRepository;
 import com.example.backend.model.repository.PostRepository;
+import com.example.backend.security.MemberSessionsRevoked;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -25,6 +26,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -119,7 +121,7 @@ public class NotificationService {
             case REJECTED -> "주선자 신청이 거절되었습니다. 수정 후 다시 시도해 주세요";
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "적절하지 않은 타입입니다.");
         };
-        notify(application.getMember(), application.getReviewer(),
+        notify(application.getMember(), null,
                 NotificationType.SUBSCRIPTION, NotificationTargetType.MEMBER,
                 application.getMember().getId(), content);
     }
@@ -140,10 +142,10 @@ public class NotificationService {
     }
 
     @Transactional
-    public void notifyWarningToSuspension(Member member, int count, int days){
+    public void notifyWarningToSuspension(Member member, int count, LocalDateTime endAt){
         notifySystem(member, String.format(
-                "경고가 %d회 누적되어 %d일간 서비스 이용이 정지되었습니다.",
-                count, days));
+                "경고가 %d회 누적되어 %s까지 서비스 이용이 정지됩니다.",
+                count, endAt.format(DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm"))));
     }
 
     @Transactional
@@ -267,7 +269,7 @@ public class NotificationService {
     }
 
     @TransactionalEventListener
-    public void disconnectSuspendedMember(AdminService.MemberSuspended event) {
+    public void disconnectRevokedMember(MemberSessionsRevoked event) {
         List<SseEmitter> connections = emitters.remove(event.memberId());
         if (connections != null) connections.forEach(SseEmitter::complete);
     }
@@ -325,6 +327,6 @@ public class NotificationService {
     // 확정 모임 취소 신청 결과 및 참여자 안내
     @Transactional
     public void notifyPostCancellation(Member receiver, Member reviewer, Post post, String content) {
-        notify(receiver, reviewer, NotificationType.SYSTEM, NotificationTargetType.POST, post.getId(), content);
+        notify(receiver, null, NotificationType.SYSTEM, NotificationTargetType.POST, post.getId(), content);
     }
 }

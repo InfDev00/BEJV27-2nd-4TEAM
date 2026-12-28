@@ -23,6 +23,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     public static final String BLACKLIST_PREFIX = "BL:";
     public static final String WITHDRAWN_PREFIX = "WD:";
+    public static final String PASSWORD_CHANGED_PREFIX = "PW:";
 
     private final JwtProvider jwtProvider;
     private final StringRedisTemplate redisTemplate;
@@ -55,7 +56,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 Long memberId = Long.valueOf(claims.getSubject());
                 String role = claims.get("role", String.class);
 
-                if (!isWithdrawn(memberId) && memberRestrictionRepository.findFinalRestriction(
+                if (!isWithdrawn(memberId) && !isIssuedBeforePasswordChange(memberId, claims)
+                        && memberRestrictionRepository.findFinalRestriction(
                         LocalDateTime.now(), memberId, RestrictionType.SUSPENSION).isEmpty()) {
                     UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                             memberId, null, List.of(new SimpleGrantedAuthority(role)));
@@ -76,6 +78,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     /** 탈퇴한 회원이면 다른 기기에서 발급받은 토큰도 인정하지 않는다. */
     private boolean isWithdrawn(Long memberId) {
         return Boolean.TRUE.equals(redisTemplate.hasKey(WITHDRAWN_PREFIX + memberId));
+    }
+
+    private boolean isIssuedBeforePasswordChange(Long memberId, Claims claims) {
+        String key = PASSWORD_CHANGED_PREFIX + memberId;
+        if (!Boolean.TRUE.equals(redisTemplate.hasKey(key))) return false;
+        String changedAt = redisTemplate.opsForValue().get(key);
+        return changedAt != null && jwtProvider.getIssuedAtMillis(claims) < Long.parseLong(changedAt);
     }
 
 }

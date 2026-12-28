@@ -44,6 +44,9 @@ public class Report {
     @Column(name = "detail", length = 1000)
     private String detail;
 
+    @Column(name = "target_snapshot", columnDefinition = "MEDIUMTEXT")
+    private String targetSnapshot;
+
     @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)

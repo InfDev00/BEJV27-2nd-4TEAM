@@ -21,6 +21,12 @@ public class AdminController {
         return "admin/members";
     }
 
+    @GetMapping("/members/{id}")
+    public String memberDetailPage(@PathVariable(name = "id") Long id, Model model) {
+        model.addAttribute("id", id);
+        return "admin/member-detail";
+    }
+
     @GetMapping("/reports")
     public String reportPage() {
         return "admin/reports";
