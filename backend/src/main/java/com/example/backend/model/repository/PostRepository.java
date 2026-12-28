@@ -64,7 +64,8 @@ public interface PostRepository extends JpaRepository<Post, Long> {
             p.fee,
             p.viewCount,
             p.createdAt,
-            p.closedAt
+            p.closedAt,
+            p.imageUrl
         )
         FROM Post p
         JOIN p.member m
@@ -104,6 +105,17 @@ public interface PostRepository extends JpaRepository<Post, Long> {
             @Param("keyword") String keyword,
             @Param("viewerId") Long viewerId,
             Pageable pageable
+
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("""
+    SELECT p FROM Post p
+    WHERE p.id = :postId
+    AND p.deletedAt IS NULL
+    """)
+    Optional<Post> findByIdForImageRead(
+            @Param("postId") Long postId
     );
 
 }

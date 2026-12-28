@@ -17,6 +17,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.multipart.MultipartFile;
+import java.io.IOException;
+import java.nio.file.NoSuchFileException;
+import com.example.backend.model.enums.ImageType;
 
 import java.util.Map;
 
@@ -30,24 +34,33 @@ public class PostService {
     private final ParticipationRepository participationRepository;
     private final ParticipationService participationService;
     private final BlockService blockService;
+    private final ImageProcessingService imageProcessor;
+    private final LocalImageStorageService imageStorage;
+    private final ImageCleanupService imageCleanup;
 
 
     @Autowired
     public PostService(PostRepository postRepository, MemberRepository memberRepository,
                        PostLikeService postLikeService, ParticipationRepository participationRepository,
-                       ParticipationService participationService, BlockService blockService) {
+                       ParticipationService participationService, BlockService blockService,
+                       ImageProcessingService imageProcessor, LocalImageStorageService imageStorage,
+                       ImageCleanupService imageCleanup) {
+
         this.postRepository = postRepository;
         this.memberRepository = memberRepository;
         this.postLikeService = postLikeService;
         this.participationRepository = participationRepository;
         this.participationService = participationService;
         this.blockService = blockService;
+        this.imageProcessor = imageProcessor;
+        this.imageStorage = imageStorage;
+        this.imageCleanup = imageCleanup;
     }
 
 
     // 게시글 작성 메서드
     @Transactional
-    public Long createPost(Long memberId, PostCreateRequestDto request) {
+    public Long createPost(Long memberId, PostCreateRequestDto request, MultipartFile image) {
 
 
         // 1. 작성자 조회
@@ -103,10 +116,13 @@ public class PostService {
             );
         }
 
-        //6. 게시글 저장
+        //6. 선택적으로 게시글 대표 이미지 등록
+        changePostImage(post, image, false);
+
+        //7. 게시글 저장
         Post savedPost = postRepository.save(post);
 
-        //7. 생성된 게시글 ID 반환
+        //8. 생성된 게시글 ID 반환
         return savedPost.getId();
 
     }
@@ -226,7 +242,8 @@ public class PostService {
                 post.createdAt(),
                 post.closedAt(),
                 likeInfo.likeCount(),
-                likeInfo.liked()
+                likeInfo.liked(),
+                toImageUrl(post.postId(), post.imageKey())
         );
     }
 
@@ -301,7 +318,8 @@ public class PostService {
                 post.getUpdatedAt(),
                 post.getClosedAt(),
                 likeInfo.likeCount(),
-                likeInfo.liked()
+                likeInfo.liked(),
+                toImageUrl(post.getId(), post.getImageUrl())
         );
     }
 
@@ -318,7 +336,8 @@ public class PostService {
 
     //게시글 수정 메서드
     @Transactional
-    public void updatePost(Long postId, Long memberId, PostUpdateRequestDto request) {
+    public void updatePost(Long postId, Long memberId, PostUpdateRequestDto request, MultipartFile image,
+                           boolean removeImage) {
 
         // 1. 기존 게시글 조회
         Post post = findPostForUpdate(postId);
@@ -353,6 +372,10 @@ public class PostService {
                     femaleCapacity,
                     fee
             );
+
+            // 이미지 추가, 유지, 교체 또는 삭제
+            changePostImage(post, image, removeImage);
+
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, e.getMessage()
@@ -405,6 +428,13 @@ public class PostService {
         // 2. 작성자 권한 확인
         validateAuthor(post, memberId);
 
+        int maleCount = countAccepted(post, "MALE");
+        int femaleCount = countAccepted(post, "FEMALE");
+        if(post.getMatchType() == MatchType.BLIND_DATE
+            && maleCount == femaleCount && maleCount == 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "매칭이 확정된 소개팅은 다시 모집할 수 없습니다.");
+        }
+
         // 3. 모집 재개 처리
         try {
             post.reopenPost();
@@ -447,10 +477,10 @@ public class PostService {
     @Transactional
     public void deletePost(Long postId, Long memberId) {
 
-        // 1. 기존 게시글 조회
+        // 기존 게시글 조회
         Post post = findPostForUpdate(postId);
 
-        // 2. 작성자 권한 확인
+        // 작성자 권한 확인
         validateAuthor(post, memberId);
 
         // 아직 모집이 취소되지 않았다면 모집 취소 처리
@@ -458,8 +488,133 @@ public class PostService {
             cancelRecruitment(post);
         }
 
-        // 3. 게시글 논리 삭제
+        // 삭제 전 기존 이미지 키 확보
+        String oldKey = post.getImageUrl();
+
+        // 게시글 논리 삭제 및 이미지 참조 해제
         post.deletePost();
+
+        // DB 커밋 성공 이후 실제 파일 삭제
+        if (oldKey != null) {
+            imageCleanup.removeAfterCommit(ImageType.POST, oldKey);
+        }
+
+    }
+
+    private String toImageUrl(Long postId, String imageKey) {
+        return imageKey == null
+                ? null
+                : "/api/posts/" + postId + "/image";
+    }
+
+    private void changePostImage(Post post, MultipartFile image, boolean removeImage) {
+
+        // 이미지 교체와 삭제를 동시에 요청하는 것은 허용하지 않는다.
+        if (image != null && removeImage) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "이미지 첨부와 삭제를 동시에 요청할 수 없습니다."
+            );
+        }
+
+        // 이미지 변경 요청이 없으면 기존 이미지를 유지한다.
+        if (image == null && !removeImage) {
+            return;
+        }
+
+        String oldKey = post.getImageUrl();
+
+        // 기존 이미지 삭제
+        if (removeImage) {
+            post.changeImage(null);
+
+            if (oldKey != null) {
+                imageCleanup.removeAfterCommit(ImageType.POST, oldKey);
+            }
+
+            return;
+        }
+
+        // 이미지 검증 및 가공
+        ImageProcessingService.ProcessedImage processed =
+                imageProcessor.process(image);
+
+        // 신규 이미지 파일 저장
+        String newKey;
+
+        try {
+            newKey = imageStorage.save(
+                    ImageType.POST,
+                    processed.bytes(),
+                    processed.extension()
+            );
+        } catch (IOException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "게시글 이미지를 저장할 수 없습니다.",
+                    e
+            );
+        }
+
+        // DB 롤백 시 신규 파일을 삭제하도록 예약
+        try {
+            imageCleanup.removeOnRollback(ImageType.POST, newKey);
+        } catch (RuntimeException e) {
+            imageCleanup.removeOrRetry(ImageType.POST, newKey);
+            throw e;
+        }
+
+        // Entity의 이미지 정보 변경
+        post.changeImage(newKey);
+
+        // DB 커밋 성공 이후 기존 이미지 파일 삭제
+        if (oldKey != null) {
+            imageCleanup.removeAfterCommit(ImageType.POST, oldKey);
+        }
+    }
+
+    @Transactional
+    public PostImageContentDto  getPostImage(Long postId, Long memberId) {
+        Post post = postRepository.findByIdForImageRead(postId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "게시글이 존재하지 않습니다."
+                ));
+
+        // 기존 게시글 상세 조회와 동일한 차단 정책 적용
+        blockService.validateContentVisible(
+                memberId,
+                post.getMember().getId()
+        );
+
+        String key = post.getImageUrl();
+
+        if (key == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "등록된 이미지가 없습니다."
+            );
+        }
+
+        try {
+            return new PostImageContentDto(
+                    imageStorage.read(ImageType.POST, key),
+                    key.endsWith(".png")
+                            ? "image/png"
+                            : "image/jpeg"
+            );
+        } catch (NoSuchFileException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "이미지 파일을 찾을 수 없습니다."
+            );
+        } catch (IOException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "이미지를 불러올 수 없습니다.",
+                    e
+            );
+        }
     }
 
 }

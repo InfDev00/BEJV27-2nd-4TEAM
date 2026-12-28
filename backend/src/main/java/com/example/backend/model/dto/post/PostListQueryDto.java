@@ -19,6 +19,7 @@ public record PostListQueryDto(
         int fee,
         int viewCount,
         LocalDateTime createdAt,
-        LocalDateTime closedAt
+        LocalDateTime closedAt,
+        String imageKey
 ) {
 }

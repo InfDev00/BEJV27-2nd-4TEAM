@@ -63,4 +63,9 @@ public class MemberController {
 
     @GetMapping("/mypage/host")
     public String hostApply() {return "host-apply";}
+
+    @GetMapping("/mypage/contacts")
+    public String contactBlock() {
+        return "contact-block";
+    }
 }

@@ -8,6 +8,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import com.example.backend.model.enums.ImageType;
 
 import java.io.IOException;
 import java.util.Set;
@@ -22,28 +23,29 @@ public class ImageCleanupService {
 
     private final LocalImageStorageService storage;
 
+    // 삭제할 파일 식별을 위한 객체
+    private record ImageFileRef(ImageType type, String key) {}
+
     // 삭제에 실패한 파일 목록
-    private final Set<String> pendingDeletes =
+    private final Set<ImageFileRef> pendingDeletes =
             ConcurrentHashMap.newKeySet();
 
     // DB 롤백 시 새로 저장한 파일 삭제
-    public void removeOnRollback(String key) {
+    public void removeOnRollback(ImageType type, String key) {
 
         TransactionSynchronizationManager
                 .registerSynchronization(
                         new TransactionSynchronization() {
-
                             @Override
                             public void afterCompletion(int status) {
 
                                 if (status == STATUS_ROLLED_BACK) {
-
-                                    removeOrRetry(key);
+                                    removeOrRetry(type, key);
 
                                 } else if (status == STATUS_UNKNOWN) {
-
                                     log.error(
-                                            "이미지 트랜잭션 결과 확인 필요: {}",
+                                            "이미지 트랜잭션 결과 확인 필요: type={}, key={}",
+                                            type,
                                             key
                                     );
                                 }
@@ -52,35 +54,35 @@ public class ImageCleanupService {
     }
 
     // DB 커밋 성공 이후 기존 파일 삭제
-    public void removeAfterCommit(String key) {
+    public void removeAfterCommit(ImageType type, String key) {
 
         TransactionSynchronizationManager
                 .registerSynchronization(
                         new TransactionSynchronization() {
-
                             @Override
                             public void afterCommit() {
-
-                                removeOrRetry(key);
+                                removeOrRetry(type, key);
                             }
                         });
     }
 
     // 파일 삭제 및 실패 처리
-    public void removeOrRetry(String key) {
+    public void removeOrRetry(ImageType type, String key) {
+
+        ImageFileRef file = new ImageFileRef(type, key);
 
         try {
+            storage.delete(type, key);
 
-            storage.delete(key);
-
-            pendingDeletes.remove(key);
+            pendingDeletes.remove(file);
 
         } catch (IOException | RuntimeException e) {
 
-            pendingDeletes.add(key);
+            pendingDeletes.add(file);
 
             log.error(
-                    "이미지 파일 삭제 실패. 재시도 예정: {}",
+                    "이미지 파일 삭제 실패. 재시도 예정: type={}, key={}",
+                    type,
                     key,
                     e
             );
@@ -91,8 +93,8 @@ public class ImageCleanupService {
     @Scheduled(fixedDelay = 60_000)
     public void retryFailedDeletes() {
 
-        for (String key : pendingDeletes) {
-            removeOrRetry(key);
+        for (ImageFileRef file : pendingDeletes) {
+            removeOrRetry(file.type(), file.key());
         }
     }
 }

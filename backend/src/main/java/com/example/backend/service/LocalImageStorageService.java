@@ -2,6 +2,7 @@ package com.example.backend.service;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import com.example.backend.model.enums.ImageType;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -24,7 +25,7 @@ public class LocalImageStorageService {
     private final Path root;
 
     public LocalImageStorageService(
-            @Value("${heartbit.profile-image.storage-root}")
+            @Value("${heartbit.image.storage-root}")
             String directory
     ) {
         this.root = Path.of(directory)
@@ -33,23 +34,23 @@ public class LocalImageStorageService {
     }
 
     // 이미지 파일 저장
-    public String save(byte[] content, String extension)
+    public String save(ImageType type, byte[] content, String extension)
             throws IOException {
 
-        // 1. 저장 폴더 생성
-        Files.createDirectories(root);
-
-        // 2. UUID를 이용한 고유 파일명 생성
+        // 1. UUID를 이용한 고유 파일명 생성
         String key = UUID.randomUUID() + "." + extension;
 
-        // 3. 저장 경로 검증
-        Path target = resolve(key);
+        // 2. 이미지 종류에 따른 저장 경로 검증
+        Path target = resolve(type, key);
+
+        // 3. 해당 이미지의 저장 디렉터리 생성
+        Files.createDirectories(target.getParent());
 
         // 4. 기존 파일을 덮어쓰지 않도록 신규 파일 생성
         Files.createFile(target);
 
-        try {
 
+        try {
             // 5. 이미지 데이터 저장
             Files.write(
                     target,
@@ -61,8 +62,6 @@ public class LocalImageStorageService {
             return key;
 
         } catch (IOException | RuntimeException e) {
-
-            // 파일 저장 실패 시 불완전한 파일 정리
             try {
                 Files.deleteIfExists(target);
             } catch (IOException cleanup) {
@@ -74,10 +73,10 @@ public class LocalImageStorageService {
     }
 
     // 이미지 파일 조회
-    public byte[] read(String key) throws IOException {
+    public byte[] read(ImageType type, String key) throws IOException {
 
         try (InputStream in = Files.newInputStream(
-                resolve(key),
+                resolve(type, key),
                 LinkOption.NOFOLLOW_LINKS
         )) {
             return in.readAllBytes();
@@ -85,24 +84,37 @@ public class LocalImageStorageService {
     }
 
     // 이미지 파일 삭제
-    public void delete(String key) throws IOException {
+    public void delete(ImageType type, String key) throws IOException {
 
-        Files.deleteIfExists(resolve(key));
+        Files.deleteIfExists(resolve(type, key));
     }
 
     // 파일명 및 저장 경로 검증
-    private Path resolve(String key) throws IOException {
+    private Path resolve(ImageType type, String key) throws IOException {
 
-        // 1. 허용된 파일명인지 확인
+        // 1. 이미지 종류 검증
+        if (type == null) {
+            throw new IOException("올바르지 않은 이미지 종류입니다.");
+        }
+
+        // 2. 기존 파일명 형식 검증 유지
         if (key == null || !KEY.matcher(key).matches()) {
             throw new IOException("올바르지 않은 이미지 파일명입니다.");
         }
 
-        // 2. 저장 경로 구성
-        Path path = root.resolve(key).normalize();
+        // 3. 이미지 종류에 따른 디렉터리 구성
+        Path directory = root.resolve(type.getDirectory()).normalize();
 
-        // 3. 저장소 외부 경로 접근 방지
-        if (!path.startsWith(root)) {
+        // 4. 저장소 외부 경로 접근 방지
+        if (!directory.startsWith(root)) {
+            throw new IOException("올바르지 않은 이미지 디렉터리입니다.");
+        }
+
+        // 5. 최종 파일 경로 구성
+        Path path = directory.resolve(key).normalize();
+
+        // 6. 해당 종류의 디렉터리 외부 접근 방지
+        if (!path.startsWith(directory)) {
             throw new IOException("올바르지 않은 이미지 경로입니다.");
         }
 

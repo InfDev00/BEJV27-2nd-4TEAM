@@ -27,6 +27,7 @@ public record PostDetailResponseDto(
         LocalDateTime updatedAt,
         LocalDateTime closedAt,
         long likeCount,
-        boolean liked
+        boolean liked,
+        String imageUrl
 ) {
 }

@@ -6,8 +6,12 @@ const csrfToken = () => decodeURIComponent(document.cookie.match(/(?:^|; )XSRF-T
 // ApiResponse{success,message,data}는 data만, DTO를 그대로 주는 API(참여)는 그대로 돌려준다.
 async function api(url, { method = 'GET', body } = {}) {
     const headers = { 'X-XSRF-TOKEN': csrfToken() };
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
-    const res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+
+    const isForm = body instanceof  FormData; // 파일 업로드는 브라우저가 Content-Type 을 직접 정한다
+    if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
+    const res =
+        await fetch(url, { method, headers, body: body === undefined || isForm ? body : JSON.stringify(body) });
+
     if (res.status === 401 && !url.startsWith('/api/auth/')) {
         location.href = '/login?redirect=' + encodeURIComponent(location.pathname + location.search);
         throw new Error('로그인이 필요합니다.');
@@ -71,6 +75,9 @@ const canRateHost = (post, participationStatus) => participationStatus === 'ACCE
 const isChangeable = (post) => post.status === 'RECRUITING'
     || (post.status === 'CLOSED' && Date.now() - new Date(post.closedAt) < 60 * 60 * 1000);
 const CANCEL_CLOSED = '마감 후 1시간이 지나 취소할 수 없어요';
+
+// 수락된 소개팅은 매칭이 확정돼 되돌리거나 취소할 수 없다 (서버 checkBlindDate 와 같은 기준)
+const isMatched = (post, status) => post.matchType === 'BLIND_DATE' && status === 'ACCEPTED';
 
 // 참가비 결제 대상: 신청이 수락됐고 참가비가 있으며 아직 지나지 않은 모임
 const needsPayment = (post, participationStatus) => participationStatus === 'ACCEPTED'

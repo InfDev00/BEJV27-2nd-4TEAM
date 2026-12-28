@@ -38,7 +38,7 @@ services:
       LOGGING_LOGBACK_ROLLINGPOLICY_TOTALSIZECAP: 1GB
     volumes:
       - app-logs:/app/logs
-      - profile-images:/app/data/profile-images
+      - images:/app/data/images
     depends_on:
       db:
         condition: service_healthy
@@ -53,4 +53,4 @@ services:
 volumes:
   db-data:
   app-logs:
-  profile-images:
+  images:

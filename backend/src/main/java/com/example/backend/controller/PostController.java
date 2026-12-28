@@ -18,7 +18,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
-
+import org.springframework.http.MediaType;
+import org.springframework.http.CacheControl;
+import org.springframework.web.multipart.MultipartFile;
+import com.example.backend.model.dto.post.PostImageContentDto;
+import java.util.List;
 import java.net.URI;
 import java.util.Map;
 import java.util.Set;
@@ -41,17 +45,54 @@ public class PostController {
     }
 
     // 1. 게시글 작성
-    @PostMapping
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiResponse<Long>> createPost(
             @AuthenticationPrincipal Long memberId,
             @RequestBody PostCreateRequestDto request
     ) {
-        Long postId = postService.createPost(memberId, request);
+        Long postId = postService.createPost(memberId, request, null);
 
         return ResponseEntity
                 .created(URI.create("/api/posts/" + postId))
                 .body(ApiResponse.success("게시글 작성 성공", postId));
     }
+
+    // 1-1. 게시글 작성 (이미지포함)
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<Long>> createPostWithImage(
+            @AuthenticationPrincipal Long memberId,
+            @RequestPart("post") PostCreateRequestDto request,
+            @RequestParam(value = "image", required = false)
+            List<MultipartFile> images
+    ) {
+        Long postId = postService.createPost(
+                memberId,
+                request,
+                singleImage(images)
+        );
+
+        return ResponseEntity
+                .created(URI.create("/api/posts/" + postId))
+                .body(ApiResponse.success("게시글 작성 성공", postId));
+    }
+
+    // 이미지 한 장 검증 메서드
+    private MultipartFile singleImage(List<MultipartFile> images) {
+
+        if (images == null || images.isEmpty()) {
+            return null;
+        }
+
+        if (images.size() > 1) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "이미지는 최대 1장만 첨부할 수 있습니다."
+            );
+        }
+
+        return images.get(0);
+    }
+
 
     // 2. 게시글 목록 및 검색
     @GetMapping
@@ -90,15 +131,63 @@ public class PostController {
     }
 
     // 4. 게시글 수정
-    @PutMapping("/{postId}")
+    @PutMapping(value = "/{postId}",
+            consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiResponse<Void>> updatePost(
             @PathVariable("postId") Long postId,
             @AuthenticationPrincipal Long memberId,
             @RequestBody PostUpdateRequestDto request
     ) {
-        postService.updatePost(postId, memberId, request);
+        postService.updatePost(postId, memberId, request, null, false);
 
         return ResponseEntity.ok(ApiResponse.success("게시글 수정 성공", null));
+    }
+
+    // 4-1. 이미지 포함 게시글 수정
+    @PutMapping(
+            value = "/{postId}",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+    )
+    public ResponseEntity<ApiResponse<Void>> updatePostWithImage(
+            @PathVariable("postId") Long postId,
+            @AuthenticationPrincipal Long memberId,
+            @RequestPart("post") PostUpdateRequestDto request,
+            @RequestParam(value = "image", required = false)
+            List<MultipartFile> images,
+            @RequestParam(
+                    value = "removeImage",
+                    defaultValue = "false"
+            ) boolean removeImage
+    ) {
+        postService.updatePost(
+                postId,
+                memberId,
+                request,
+                singleImage(images),
+                removeImage
+        );
+
+        return ResponseEntity.ok(
+                ApiResponse.success("게시글 수정 성공", null)
+        );
+    }
+
+    // 게시글 이미지 조회
+    @GetMapping("/{postId}/image")
+    public ResponseEntity<byte[]> getPostImage(
+            @PathVariable("postId") Long postId,
+            @AuthenticationPrincipal Long memberId
+    ) {
+        PostImageContentDto image =
+                postService.getPostImage(postId, memberId);
+
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(
+                        MediaType.parseMediaType(image.contentType())
+                )
+                .body(image.bytes());
     }
 
     // 5. 게시글 모집 마감

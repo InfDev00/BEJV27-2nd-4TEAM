@@ -36,4 +36,9 @@ public class AdminController {
     public String hostPage() {
         return "admin/hosts";
     }
+
+    @GetMapping("/photos")
+    public String photoPage() {
+        return "admin/photos";
+    }
 }

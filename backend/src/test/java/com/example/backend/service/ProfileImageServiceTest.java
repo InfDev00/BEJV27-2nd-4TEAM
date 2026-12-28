@@ -5,6 +5,7 @@ import com.example.backend.model.entity.Profile;
 import com.example.backend.model.entity.ProfileImage;
 import com.example.backend.model.repository.ProfileImageRepository;
 import com.example.backend.model.repository.ProfileRepository;
+import com.example.backend.model.enums.ImageType;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -182,7 +183,7 @@ class ProfileImageServiceTest {
         );
 
         verify(images).delete(image);
-        verify(files).removeAfterCommit("test-image.jpg");
+        verify(files).removeAfterCommit(ImageType.PROFILE, "test-image.jpg" );
 
         assertEquals(1L, profile.getRepresentativeImageId());
     }
@@ -215,7 +216,7 @@ class ProfileImageServiceTest {
 
         when(processor.process(file)).thenReturn(processed);
 
-        when(storage.save(processedBytes, "jpg"))
+        when(storage.save(ImageType.PROFILE, processedBytes, "jpg"))
                 .thenReturn("test-image.jpg");
 
         when(images.countByMember_Id(1L))
@@ -234,6 +235,6 @@ class ProfileImageServiceTest {
 
         assertEquals(2L, profile.getRepresentativeImageId());
 
-        verify(files).removeOnRollback("test-image.jpg");
+        verify(files).removeOnRollback(ImageType.PROFILE, "test-image.jpg");
     }
 }
