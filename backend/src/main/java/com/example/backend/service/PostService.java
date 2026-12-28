@@ -322,7 +322,8 @@ public class PostService {
                 post.getClosedAt(),
                 likeInfo.likeCount(),
                 likeInfo.liked(),
-                toImageUrl(post.getId(), post.getImageUrl())
+                toImageUrl(post.getId(), post.getImageUrl()),
+                chatRoomRepository.existsByPost_Id(post.getId())
         );
     }
 
@@ -430,6 +431,14 @@ public class PostService {
 
         // 2. 작성자 권한 확인
         validateAuthor(post, memberId);
+
+        // 채팅방이 생성된 모임은 모집 재개 불가
+        if (chatRoomRepository.existsByPost_Id(postId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "채팅방이 생성된 모임은 모집을 재개할 수 없습니다."
+            );
+        }
 
         int maleCount = countAccepted(post, "MALE");
         int femaleCount = countAccepted(post, "FEMALE");

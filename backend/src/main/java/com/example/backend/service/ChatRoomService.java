@@ -322,4 +322,10 @@ public class ChatRoomService {
                 ChatMessageResponseDto.from(message)
         );
     }
+
+    // 게시글에 연결된 채팅방 생성 여부
+    @Transactional(readOnly = true)
+    public boolean hasChatRoom(Long postId) {
+        return chatRoomRepository.existsByPost_Id(postId);
+    }
 }

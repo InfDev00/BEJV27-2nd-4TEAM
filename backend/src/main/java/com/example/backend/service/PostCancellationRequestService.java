@@ -105,8 +105,8 @@ public class PostCancellationRequestService {
         // 참여 내역 잠금
         List<Participation> participations = participationRepository.findAllForCancellation(postId);
 
-        // 환불 처리가 필요한 모임은 승인 제한
-        validatePayment(post, participations);
+// 이미 정산 완료된 결제가 있는지 확인
+        validatePayment(participations);
 
         // 게시글 및 신청 상태 변경
         post.cancelPost();
@@ -270,14 +270,8 @@ public class PostCancellationRequestService {
         }
     }
 
-    // 결제 및 환불 관련 안전성 검증
-    private void validatePayment(Post post, List<Participation> participations) {
-        if (post.getFee() > 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "유료 모임은 환불 기능 연동 후 취소할 수 있습니다."
-            );
-        }
+    // 이미 정산된 모임의 취소 승인 방지
+    private void validatePayment(List<Participation> participations) {
 
         List<Long> participationIds = participations.stream()
                 .map(Participation::getId)
@@ -286,10 +280,11 @@ public class PostCancellationRequestService {
         if (!participationIds.isEmpty()
                 && paymentRepository.existsByParticipationIdInAndStatusIn(
                 participationIds,
-                List.of(PaymentStatus.READY, PaymentStatus.PAID)
+                List.of(PaymentStatus.SETTLED)
         )) {
             throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "처리해야 할 결제 내역이 존재합니다."
+                    HttpStatus.CONFLICT,
+                    "이미 정산된 결제가 존재합니다."
             );
         }
     }
