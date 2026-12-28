@@ -531,6 +531,7 @@ CREATE TABLE reports
     updated_at         DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (report_id),
     KEY                idx_report_status_created (status, created_at),
+    UNIQUE KEY uk_report_reporter_target (reporter_id, target_type, target_id),
     CONSTRAINT fk_report_reporter FOREIGN KEY (reporter_id) REFERENCES members (member_id),
     CONSTRAINT fk_report_reported_member FOREIGN KEY (reported_member_id) REFERENCES members (member_id),
     CONSTRAINT fk_report_handler FOREIGN KEY (handler_id) REFERENCES members (member_id) ON DELETE SET NULL

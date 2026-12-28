@@ -214,11 +214,19 @@ public class ParticipationServiceImpl implements ParticipationService {
         if (post.getStatus() != PostStatus.RECRUITING) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "모집 중인 게시글이 아닙니다.");
         }
-        if (post.getMember().getId().equals(memberId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "자신이 쓴 게시글에는 신청할 수 없습니다.");
+
+        // 모임 시간이 지난 게시글에는 신청할 수 없다.
+        if (!post.getMeetAt().isAfter(LocalDateTime.now())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"모임 시간이 지나 신청할 수 없습니다.");
         }
-        // 내가 차단한 회원의 글에는 신청할 수 없다
-        blockService.validateNotBlocked(memberId, post.getMember().getId());
+
+        if (post.getMember().getId().equals(memberId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"자신이 쓴 게시글에는 신청할 수 없습니다.");
+        }
+
+        blockService.validateNotBlocked(
+                memberId, post.getMember().getId()
+        );
     }
 
     @Override

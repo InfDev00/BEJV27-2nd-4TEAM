@@ -38,8 +38,12 @@ function el(tag, cls, text) {
 // 올릴 수 없는 이미지면 안내 문구, 괜찮으면 '' (형식은 서버 ImageProcessingService 와 같은 기준)
 const IMAGE_ACCEPT = 'image/jpeg,image/png';
 function imageError(file) {
-    if (!IMAGE_ACCEPT.split(',').includes(file.type)) return 'JPG, PNG 이미지만 올릴 수 있어요.';
-    if (file.size > 5 * 1024 * 1024) return '이미지 한 장은 5MB 이하만 올릴 수 있어요.';
+    if (!IMAGE_ACCEPT.split(',').includes(file.type))
+        return 'JPG, PNG 이미지만 올릴 수 있어요.';
+
+    if (file.size > 10 * 1024 * 1024)
+        return '이미지 한 장은 10MB 이하만 올릴 수 있어요.';
+
     return '';
 }
 
@@ -70,6 +74,18 @@ function avatar(memberId, cls = 'avatar') {
     return box;
 }
 
+// 확인을 받고 회원을 차단한다. 차단했으면 true (취소했거나 실패하면 false)
+async function blockMember(memberId, nickname) {
+    if (!confirm(`${nickname}님을 차단할까요? 서로의 프로필과 글을 볼 수 없고, 1:1 메시지도 보낼 수 없게 돼요.`)) return false;
+    try {
+        await api(`/api/blocks/${memberId}`, { method: 'POST' });
+        return true;
+    } catch (e) {
+        alert(e.message);   // 이미 차단한 회원 등
+        return false;
+    }
+}
+
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 function fmtDateTime(iso) {
     if (!iso) return '-';
@@ -93,9 +109,44 @@ function timeAgo(iso) {
     return `${Math.floor(sec / 86400)}일 전`;
 }
 
+// 인증에 쓰는 개인정보 동의 안내 (서버 TermsType 과 같은 이름)
+const CONSENTS = {
+    LOCATION: ['위치 정보 이용 동의', '이용 항목: 현재 위치(위도·경도)', '이용 목적: 활동하는 동네 확인',
+        '보관: 동네 이름만 저장하고 위도·경도는 저장하지 않아요. 동네 이름을 찾기 위해 카카오에 위도·경도를 보내요.'],
+    PHONE: ['전화번호 이용 동의', '이용 항목: 가입할 때 등록한 전화번호', '이용 목적: 인증번호 발송과 본인 확인',
+        '보관: 인증한 전화번호와 인증 시각을 저장해요.'],
+    SELFIE: ['셀카 이용 동의', '이용 항목: 본인 셀카', '이용 목적: 관리자가 대표 사진과 같은 사람인지 확인',
+        '보관: 확인이 끝나면 셀카를 바로 삭제해요.']
+};
+
+// 아직 동의하지 않았으면 동의 창을 띄운다. 동의하지 않으면 안내 문구를 담은 Error
+async function ensureConsent(type) {
+    if (await api(`/api/agreements/${type}`)) return;
+    const [titleText, ...lines] = CONSENTS[type];
+    const dialog = el('dialog', 'follow-dialog');
+    const title = el('h2', null, titleText);
+    title.id = 'consentTitle';
+    dialog.setAttribute('aria-labelledby', title.id);
+    const form = el('form', 'inline');
+    form.method = 'dialog';   // 버튼을 누르면 창이 닫히고 버튼의 value 가 returnValue 가 된다
+    const no = el('button', 'btn', '동의 안 함');
+    const yes = el('button', 'btn dark', '동의');
+    yes.value = 'agree';
+    form.append(no, yes);
+    dialog.append(title, ...lines.map(t => el('p', null, t)),
+        el('p', 'muted', '동의하지 않아도 되지만, 이 인증은 할 수 없어요.'), form);
+    document.body.append(dialog);
+    dialog.showModal();
+    await new Promise(resolve => dialog.onclose = resolve);
+    dialog.remove();
+    if (dialog.returnValue !== 'agree') throw new Error('동의해야 인증할 수 있어요.');
+    await api(`/api/agreements/${type}`, { method: 'POST' });
+}
+
 // 동네 인증: 브라우저 위치로 동네를 확인한다(좌표는 서버에 저장하지 않는다). 실패하면 안내 문구를 담은 Error
 async function verifyRegion() {
     if (!navigator.geolocation) throw new Error('이 브라우저는 위치 확인을 지원하지 않아요.');
+    await ensureConsent('LOCATION');
     const pos = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve,
         () => reject(new Error('위치를 가져오지 못했어요. 브라우저 위치 권한을 확인해 주세요.')),
         { enableHighAccuracy: true, timeout: 10000 }));
@@ -125,9 +176,10 @@ function phoneVerifier(box, b, msg, onDone) {
     };
     return async () => {
         b.disabled = true;
-        box.append(form); // 이미 받은 번호가 있을 수 있어 발송이 거절돼도 입력창은 보여 준다
-        input.focus();
         try {
+            await ensureConsent('PHONE');
+            box.append(form); // 이미 받은 번호가 있을 수 있어 발송이 거절돼도 입력창은 보여 준다
+            input.focus();
             await api('/api/verifications/phone/code', { method: 'POST' });
             msg.textContent = '인증번호를 보냈어요. 3분 안에 입력해 주세요.';
         } catch (e) {
@@ -184,7 +236,6 @@ const isChangeable = (post) => post.status === 'RECRUITING'
     || (post.status === 'CLOSED' && Date.now() - new Date(post.closedAt) < 60 * 60 * 1000);
 const CANCEL_CLOSED = '마감 후 1시간이 지나 취소할 수 없어요';
 
-// 수락된 소개팅은 매칭이 확정돼 되돌리거나 취소할 수 없다 (서버 checkBlindDate 와 같은 기준)
 const isMatched = (post, status) => post.matchType === 'BLIND_DATE' && status === 'ACCEPTED';
 
 // 내가 이미 평가한 게시글 ID. 조회에 실패해도 화면은 보여 준다(중복 평가는 서버가 409로 막는다)
@@ -196,6 +247,8 @@ function rateHostButton(postId, rated, cls) {
     b.type = 'button';
     b.disabled = rated;
     b.onclick = () => location.href = `/posts/${postId}/rating`;
+    // 평가하고 뒤로 돌아오면 캐시에서 복원된 화면에 버튼이 그대로 남아 있어 새로 불러온다
+    if (!rated) window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     return b;
 }
 
@@ -455,6 +508,20 @@ function photoEditor(grid, msgEl, onChange = () => {}, saved = []) {
                 remove.onclick = () => { discard(ph); photos.splice(i, 1); render(); };
                 ops.append(change, remove);
                 slot.append(img, ops);
+                // 일반 사진을 대표 사진으로 지정
+                if (i !== 0) {
+                    const representative = el('button', 'badge', '대표 지정');
+
+                    representative.type = 'button';
+
+                    representative.onclick = () => {
+                        photos.splice(i, 1);
+                        photos.unshift(ph);
+                        render();
+                    };
+
+                    slot.append(representative);
+                }
             } else if (i === photos.length) {
                 const add = el('button', 'photo-add', i === 0 ? '📷 대표 사진' : '+');
                 add.type = 'button';

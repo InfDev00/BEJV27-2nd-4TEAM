@@ -10,6 +10,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -25,6 +26,9 @@ import java.util.stream.Collectors;
 @Service
 public class HostService {
     private static final Set<VerifyType> REQUIRED_VERIFICATIONS = Set.of(VerifyType.PHONE, VerifyType.REGION);
+
+    private final long RATING_DELAY = 60_000L;
+    private final int RATING_REQUEST_DELAY = 3;
 
     private final HostRepository hostRepository;
     private final MemberRepository memberRepository;
@@ -48,6 +52,14 @@ public class HostService {
         this.participationRepository = participationRepository;
         this.verificationRepository = verificationRepository;
         this.verificationService = verificationService;
+    }
+
+    @Scheduled(fixedDelay = RATING_DELAY)
+    @Transactional
+    public void requestRatings() {
+        LocalDateTime to = LocalDateTime.now().minusHours(RATING_REQUEST_DELAY);
+        participationRepository.findRatingRequestTargets(to.minusDays(1), to)
+                .forEach(p -> notificationService.notifyRateRequest(p.getMember(), p.getPost()));
     }
 
     @Transactional

@@ -24,6 +24,7 @@ import java.util.Objects;
 @Service
 public class ChatRoomService {
     private final int MESSAGE_LIMIT = 50;
+    private static final int CHAT_ROOM_CREATION_DELAY_HOURS = 1;
 
     private final ChatRoomRepository chatRoomRepository;
     private final ChatRoomMemberRepository chatRoomMemberRepository;
@@ -34,6 +35,7 @@ public class ChatRoomService {
     private final NotificationService notificationService;
     private final ApplicationEventPublisher eventPublisher;
     private final SimpMessagingTemplate messagingTemplate;
+    private final BlockService blockService;
 
     @Autowired
     public ChatRoomService(ChatRoomRepository chatRoomRepository,
@@ -44,7 +46,8 @@ public class ChatRoomService {
                            MemberRestrictionRepository memberRestrictionRepository,
                            NotificationService notificationService,
                            ApplicationEventPublisher eventPublisher,
-                           SimpMessagingTemplate messagingTemplate) {
+                           SimpMessagingTemplate messagingTemplate,
+                           BlockService blockService) {
         this.chatRoomRepository = chatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
         this.chatMessageRepository = chatMessageRepository;
@@ -54,25 +57,51 @@ public class ChatRoomService {
         this.notificationService = notificationService;
         this.eventPublisher = eventPublisher;
         this.messagingTemplate = messagingTemplate;
+        this.blockService = blockService;
     }
 
     @Transactional
     public ChatRoomDto create(Long postId) {
-        Post post = postRepository.findByIdAndDeletedAtIsNull(postId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시물이 없습니다,"));
 
+        // 1. 게시글 조회 및 잠금
+        Post post = postRepository.findByIdForUpdate(postId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시물이 없습니다."));
+
+        // 2. 모집 상태 확인
         if (post.getStatus() != PostStatus.CLOSED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "모집 마감된 게시글만 채팅방을 만들 수 있습니다.");
         }
 
+        // 3. 중복 채팅방 생성 방지
+        if (chatRoomRepository.existsByPost_Id(postId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"이미 채팅방이 생성된 게시글입니다." );
+        }
+
+        // 4. 미팅은 마감 후 1시간이 지나야 생성 가능
+        if (post.getMatchType() == MatchType.MEETING
+                && (post.getClosedAt() == null
+                || LocalDateTime.now().isBefore(
+                post.getClosedAt().plusHours(CHAT_ROOM_CREATION_DELAY_HOURS)))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"아직 채팅방을 생성할 수 없습니다.");
+        }
+
+        // 5. 확정 참여자 조회
         List<Member> members = new ArrayList<>();
         members.add(post.getMember());
+
         participationRepository
                 .findByPost_IdAndHostFalseAndStatusOrderByCreatedAtAsc(postId, ParticipationStatus.ACCEPTED)
                 .forEach(p -> members.add(p.getMember()));
 
-        ChatRoomType roomType = post.getMatchType() == MatchType.MEETING ? ChatRoomType.GROUP : ChatRoomType.DIRECT;
-        ChatRoom room = saveRoom(roomType,post, members);
+        // 6. 확정 참여자가 없는 채팅방 생성 방지
+        if (members.size() <= 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "확정된 참여자가 없습니다.");
+        }
+
+        ChatRoomType roomType =
+                post.getMatchType() == MatchType.MEETING ? ChatRoomType.GROUP : ChatRoomType.DIRECT;
+
+        ChatRoom room = saveRoom(roomType, post, members);
 
         members.forEach(m -> notificationService.notifyChatRoomCreate(m, room));
 
@@ -143,6 +172,8 @@ public class ChatRoomService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "문장 길이가 맞지 않습니다.");
         ChatRoomMember roomMember = chatRoomMemberRepository.findActiveByRoomIdAndMemberId(roomId, memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 멤버 아닙니다."));
+
+        validatePartnerNotBlocked(roomMember.getRoom(), memberId);
 
         ChatMessage message = ChatMessage.builder()
                 .room(roomMember.getRoom())
@@ -224,6 +255,17 @@ public class ChatRoomService {
                         }
                     };
                 }).toList();
+    }
+
+    // 1:1 채팅은 둘 중 한 명이라도 차단했으면 메시지를 보낼 수 없다 (단체 채팅은 미팅 진행을 위해 막지 않는다)
+    private void validatePartnerNotBlocked(ChatRoom room, Long memberId) {
+        if (room.getRoomType() != ChatRoomType.DIRECT) return;
+
+        chatRoomMemberRepository.findAllActiveByRoomId(room.getRoomId())
+                .stream()
+                .map(m -> m.getMember().getId())
+                .filter(id -> !id.equals(memberId))
+                .forEach(partnerId -> blockService.validateNotBlocked(memberId, partnerId));
     }
 
     private List<ChatMessageResponseDto> loadPage(Long roomId, Long before) {

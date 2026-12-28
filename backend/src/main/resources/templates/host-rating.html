@@ -113,7 +113,7 @@
                     comment: comment.value.trim() || null
                 }});
                 alert('평가가 등록되었습니다.');
-                location.replace(`/profiles/${post.memberId}`);
+                history.length > 1 ? history.back() : location.replace('/');
             } catch (ex) {
                 error.textContent = ex.message;
                 submit.disabled = ex.status === 409;   // 이미 평가한 미팅은 다시 제출할 수 없다
