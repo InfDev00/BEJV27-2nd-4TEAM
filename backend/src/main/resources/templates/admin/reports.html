@@ -6,6 +6,10 @@
     <title>신고 관리 - 취향저격</title>
     <link rel="stylesheet" href="/css/common.css">
     <style>
+        .scroll { overflow-x: auto; }
+        @media (max-width: 720px) { .container { padding: 24px 20px; } table.list { min-width: 720px; } }
+        .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+        .tabs .btn { padding: 8px 18px; }
         tbody tr { cursor: pointer; }
         tbody tr:hover { background: #f7f7f5; }
     </style>
@@ -15,10 +19,12 @@
 <main class="container">
     <a class="muted" href="/admin">‹ 관리자 홈</a>
     <div class="title-row"><h1>신고 관리</h1></div>
-    <table class="list">
+    <p id="filter" hidden></p>
+    <div class="tabs" id="tabs" role="group" aria-label="신고 상태"></div>
+    <div class="scroll"><table class="list">
         <thead><tr><th>ID</th><th>대상</th><th>사유</th><th>신고자</th><th>피신고자</th><th>상태</th><th>접수일</th></tr></thead>
         <tbody id="rows"></tbody>
-    </table>
+    </table></div>
     <p class="error" id="error" role="alert"></p>
     <div class="inline" style="justify-content: center; margin-top: 24px">
         <button class="btn" id="prev" type="button">이전</button>
@@ -29,28 +35,51 @@
 
 <script src="/js/common.js"></script>
 <script>
-    const TARGET = { POST: '게시글', COMMENT: '댓글', PROFILE: '프로필', MEETING: '미팅', TALK: '1:1 대화' };
-    const STATUS = { RECEIVED: '접수', RESOLVED: '처리 완료', REJECTED: '반려' };
     const SIZE = 20;
+    const memberId = Number(new URLSearchParams(location.search).get('memberId')) || null;
     let page = 0;
+    showMemberFilter(memberId, '/admin/reports');
+    let status = new URLSearchParams(location.search).get('status');
+    if (!REPORT_STATUS_LABEL[status]) status = '';
+    let requestNo = 0;
+
+    function renderTabs() {
+        document.getElementById('tabs').replaceChildren(...[['', '전체'], ...Object.entries(REPORT_STATUS_LABEL)].map(([value, label]) => {
+            const b = el('button', value === status ? 'btn dark' : 'btn', label);
+            b.type = 'button';
+            b.setAttribute('aria-pressed', String(value === status));
+            b.onclick = () => {
+                status = value;
+                page = 0;
+                const params = new URLSearchParams(location.search);
+                status ? params.set('status', status) : params.delete('status');
+                history.replaceState(null, '', location.pathname + (params.size ? `?${params}` : ''));
+                renderTabs();
+                load();
+            };
+            return b;
+        }));
+    }
 
     async function load() {
         const error = document.getElementById('error');
         error.textContent = '';
+        const current = ++requestNo;
         let reports;
         try {
-            reports = await api(`/api/admin/reports?pageNumber=${page}&pageSize=${SIZE}`);
+            reports = await api(`/api/admin/reports?pageNumber=${page}&pageSize=${SIZE}${memberId ? `&memberId=${memberId}` : ''}${status ? `&status=${status}` : ''}`);
         } catch (e) {
-            error.textContent = e.message;
+            if (current === requestNo) error.textContent = e.message;
             return;
         }
+        if (current !== requestNo) return;
         const rows = document.getElementById('rows');
         rows.replaceChildren(...reports.map(r => {
             const tr = el('tr');
             tr.onclick = () => location.href = `/admin/reports/${r.reportId}`;
-            tr.append(el('td', null, r.reportId), el('td', null, `${TARGET[r.targetType] ?? r.targetType} #${r.targetId}`),
+            tr.append(el('td', null, r.reportId), el('td', null, `${REPORT_TARGET_LABEL[r.targetType] ?? r.targetType} #${r.targetId}`),
                 el('td', null, r.reason), el('td', null, r.reporterId), el('td', null, r.reportedMemberId),
-                el('td', null, STATUS[r.status] ?? r.status), el('td', null, fmtDateTime(r.createdAt)));
+                el('td', null, REPORT_STATUS_LABEL[r.status] ?? r.status), el('td', null, fmtDateTime(r.createdAt)));
             return tr;
         }));
         if (!reports.length) {
@@ -67,6 +96,7 @@
 
     document.getElementById('prev').onclick = () => { page--; load(); };
     document.getElementById('next').onclick = () => { page++; load(); };
+    renderTabs();
     load();
 </script>
 </body>

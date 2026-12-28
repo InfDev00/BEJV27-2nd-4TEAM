@@ -26,6 +26,10 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     // 삭제되지 않은 게시글 목록 조회 (페이징)
     Page<Post> findByDeletedAtIsNull(Pageable pageable);
 
+    long countByMember_IdAndDeletedAtIsNull(Long memberId);
+
+    long countByDeletedAtIsNull();
+
     // 작성자별 삭제되지 않은 게시글 조회 (페이징)
     Page<Post> findByMemberAndDeletedAtIsNull(
             Member member, Pageable pageable);

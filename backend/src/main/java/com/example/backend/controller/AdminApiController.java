@@ -1,12 +1,14 @@
 package com.example.backend.controller;
 
 import com.example.backend.model.dto.MemberRestrictionDto;
+import com.example.backend.model.dto.RestrictionLiftDto;
 import com.example.backend.model.dto.RestrictionResponseDto;
-import com.example.backend.model.dto.member.MemberResponseDto;
+import com.example.backend.model.dto.member.AdminMemberDetailDto;
+import com.example.backend.model.dto.member.AdminMemberListDto;
 import com.example.backend.model.dto.verification.VerificationResponseDto;
 import com.example.backend.security.ApiResponse;
+import com.example.backend.service.AdminMemberService;
 import com.example.backend.service.AdminService;
-import com.example.backend.service.MemberService;
 import com.example.backend.service.VerificationService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -19,26 +21,31 @@ import java.util.List;
 @RequestMapping("/api/admin")
 public class AdminApiController {
 
-    private final MemberService memberService;
+    private final AdminMemberService adminMemberService;
     private final AdminService adminService;
     private final VerificationService verificationService;
 
     @Autowired
-    public AdminApiController(MemberService memberService,
+    public AdminApiController(AdminMemberService adminMemberService,
                               AdminService adminService,
                               VerificationService verificationService) {
-        this.memberService = memberService;
+        this.adminMemberService = adminMemberService;
         this.adminService = adminService;
         this.verificationService = verificationService;
     }
 
     @GetMapping("/members")
-    public ResponseEntity<ApiResponse<List<MemberResponseDto>>> getMembers(@RequestParam(name = "pageNumber") Integer pageNumber,
+    public ResponseEntity<ApiResponse<List<AdminMemberListDto>>> getMembers(@RequestParam(name = "pageNumber") Integer pageNumber,
                                                                            @RequestParam(name = "pageSize") Integer pageSize,
                                                                            @RequestParam(name = "keyword", required = false) String keyword) {
-        List<MemberResponseDto> members = memberService.getMembers(pageNumber, pageSize, keyword);
+        List<AdminMemberListDto> members = adminMemberService.getMembers(pageNumber, pageSize, keyword);
         return ResponseEntity.ok()
                 .body(ApiResponse.success("회원 정보를 가져오는데 성공하였습니다.", members));
+    }
+
+    @GetMapping("/members/{memberId}")
+    public ResponseEntity<ApiResponse<AdminMemberDetailDto>> getMember(@PathVariable Long memberId) {
+        return ResponseEntity.ok(ApiResponse.success("회원 상세 정보를 조회했습니다.", adminMemberService.getMember(memberId)));
     }
 
     // 주선자 검증 화면 : 신청한 회원의 휴대폰/동네 인증 결과
@@ -79,15 +86,17 @@ public class AdminApiController {
 
     @GetMapping("/restrictions")
     public ResponseEntity<ApiResponse<List<RestrictionResponseDto>>> getRestrictions(@RequestParam(name = "pageNumber") Integer pageNumber,
-                                                                                     @RequestParam(name = "pageSize") Integer pageSize) {
+                                                                                     @RequestParam(name = "pageSize") Integer pageSize,
+                                                                                     @RequestParam(name = "memberId", required = false) Long memberId) {
         return ResponseEntity.ok()
-                .body(ApiResponse.success("제재 내역을 성공적으로 불러왔습니다.", adminService.getRestrictions(pageNumber, pageSize)));
+                .body(ApiResponse.success("제재 내역을 성공적으로 불러왔습니다.", adminService.getRestrictions(pageNumber, pageSize, memberId)));
     }
 
     @PatchMapping("/restrictions/{id}/lift")
     public ResponseEntity<ApiResponse<Void>> liftRestriction(@PathVariable(name = "id") Long restrictionId,
+                                                             @RequestBody RestrictionLiftDto dto,
                                                              @AuthenticationPrincipal Long adminId) {
-        adminService.liftRestriction(restrictionId, adminId);
+        adminService.liftRestriction(restrictionId, adminId, dto.reason());
         return ResponseEntity.ok()
                 .body(ApiResponse.success("제재를 해제했습니다.", null));
     }

@@ -8,7 +8,9 @@
     <style>
         dl { display: grid; grid-template-columns: 120px 1fr; gap: 14px 12px; margin: 0 0 24px; }
         dt { color: #888; }
-        dd { margin: 0; white-space: pre-wrap; }
+        dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .snapshot { max-height: 320px; overflow-y: auto; padding: 14px 16px; border-radius: 8px; background: #f3f3f1; }
+        @media (max-width: 560px) { dl { grid-template-columns: 1fr; gap: 6px; } dd { margin-bottom: 10px; } }
         #actions[hidden], #restrict[hidden], #period[hidden] { display: none; }
         #restrict select { margin-top: 6px; }
     </style>
@@ -50,8 +52,6 @@
 <script src="/js/common.js"></script>
 <script th:inline="javascript">
     const REPORT_ID = /*[[${id}]]*/ 0;
-    const TARGET = { POST: '게시글', COMMENT: '댓글', PROFILE: '프로필', MEETING: '미팅', TALK: '1:1 대화' };
-    const STATUS = { RECEIVED: '접수', RESOLVED: '처리 완료', REJECTED: '반려' };
     const root = document.getElementById('root');
     const error = document.getElementById('error');
 
@@ -68,7 +68,7 @@
         days.replaceChildren(...periods.map(n => new Option(n + '일', n)));
         if (warning) {
             effect.textContent = warnings.nextSuspensionDays
-                ? `경고가 ${warnings.count + 1}회로 누적되어 ${warnings.nextSuspensionDays}일간 이용이 정지됩니다.`
+                ? `경고가 ${warnings.count + 1}회로 누적되어 ${warnings.nextSuspensionDays}일간 이용이 정지됩니다. 이미 정지 중이면 더 늦은 종료일을 적용합니다.`
                 : '경고가 3회 누적되면 자동으로 이용이 정지됩니다.';
         } else {
             effect.textContent = suspension ? '로그인과 회원 전용 기능 사용을 제한합니다.' : '모든 채팅방에서 메시지 전송을 제한합니다.';
@@ -79,7 +79,7 @@
     // 신고 대상으로 이동할 링크 (화면이 있는 대상만)
     function targetLink(r) {
         const href = { POST: `/posts/${r.targetId}`, PROFILE: `/profiles/${r.targetId}` }[r.targetType];
-        const label = `${TARGET[r.targetType] ?? r.targetType} #${r.targetId}`;
+        const label = `${REPORT_TARGET_LABEL[r.targetType] ?? r.targetType} #${r.targetId}`;
         if (!href) return el('span', null, label);
         const a = el('a', 'link', label);
         a.href = href;
@@ -98,14 +98,18 @@
             return;
         }
         const reported = el('a', 'link', `회원 #${r.reportedMemberId}`);
-        reported.href = `/profiles/${r.reportedMemberId}`;
+        reported.href = `/admin/members/${r.reportedMemberId}`;
+        const reporter = el('a', 'link', `회원 #${r.reporterId}`);
+        reporter.href = `/admin/members/${r.reporterId}`;
         const dl = el('dl');
         for (const [k, v] of [
-            ['상태', STATUS[r.status] ?? r.status],
+            ['상태', REPORT_STATUS_LABEL[r.status] ?? r.status],
             ['대상', targetLink(r)],
+            ['신고 당시 내용', r.targetSnapshot == null
+                ? el('span', 'muted', '저장된 원본이 없는 신고예요.') : el('div', 'snapshot', r.targetSnapshot)],
             ['피신고자', reported],
             ['누적 경고', warnings.count + '회'],
-            ['신고자', `회원 #${r.reporterId}`],
+            ['신고자', reporter],
             ['사유', r.reason],
             ['상세 내용', r.detail || '-'],
             ['접수일', fmtDateTime(r.createdAt)],

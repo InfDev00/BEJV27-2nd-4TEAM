@@ -1,6 +1,6 @@
 package com.example.backend.config;
 
-import com.example.backend.service.AdminService;
+import com.example.backend.security.MemberSessionsRevoked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Configuration;
@@ -41,16 +41,16 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         });
     }
 
-    // 정지 트랜잭션이 커밋된 뒤 기존 기기들의 채팅 구독도 종료한다.
+    // 정지 또는 비밀번호 변경이 커밋된 뒤 기존 기기들의 채팅 구독도 종료한다.
     @TransactionalEventListener
-    public void disconnectSuspendedMember(AdminService.MemberSuspended event) {
+    public void disconnectRevokedMember(MemberSessionsRevoked event) {
         String memberId = event.memberId().toString();
         for (WebSocketSession session : sessions.values()) {
             if (session.getPrincipal() == null || !memberId.equals(session.getPrincipal().getName())) continue;
             try {
                 session.close(CloseStatus.POLICY_VIOLATION);
             } catch (IOException e) {
-                log.warn("정지 회원의 채팅 연결을 종료하지 못했습니다. sessionId={}", session.getId(), e);
+                log.warn("회원의 채팅 연결을 종료하지 못했습니다. sessionId={}", session.getId(), e);
             }
         }
     }

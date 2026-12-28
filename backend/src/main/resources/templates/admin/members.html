@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>회원 관리 - 취향저격</title>
     <link rel="stylesheet" href="/css/common.css">
+    <style>
+        .scroll { overflow-x: auto; }
+        .bad { color: #c0392b; font-weight: 700; }
+        td { overflow-wrap: anywhere; }
+        @media (max-width: 720px) { .container { padding: 24px 20px; } table.list { min-width: 760px; } }
+    </style>
 </head>
 <body>
 <header th:replace="~{fragments/header :: header(true, false)}"></header>
@@ -15,10 +21,10 @@
         <input class="input" id="keyword" type="search" maxlength="100" aria-label="이메일 또는 닉네임" placeholder="이메일 또는 닉네임">
         <button class="btn" type="submit">검색</button>
     </form>
-    <table class="list">
-        <thead><tr><th>ID</th><th>이메일</th><th>닉네임</th><th>이름</th><th>생년월일</th><th></th></tr></thead>
+    <div class="scroll"><table class="list">
+        <thead><tr><th>ID</th><th>이메일</th><th>닉네임</th><th>이름</th><th>생년월일</th><th>권한</th><th>상태</th><th></th></tr></thead>
         <tbody id="rows"></tbody>
-    </table>
+    </table></div>
     <p class="error" id="error" role="alert"></p>
     <div class="inline" style="justify-content: center; margin-top: 24px">
         <button class="btn" id="prev" type="button">이전</button>
@@ -45,15 +51,17 @@
         }
         document.getElementById('rows').replaceChildren(...members.map(m => {
             const tr = el('tr');
-            const link = el('a', 'link', '프로필');
-            link.href = `/profiles/${m.id}`;
+            const link = el('a', 'link', '상세');
+            link.href = `/admin/members/${m.id}`;
             const td = el('td');
             td.append(link);
             tr.append(el('td', null, m.id), el('td', null, m.email), el('td', null, m.nickname),
-                el('td', null, m.name), el('td', null, m.birthDate ?? '-'), td);
+                el('td', null, m.name), el('td', null, m.birthDate ?? '-'),
+                el('td', null, ROLE_LABEL[m.role] ?? m.role),
+                el('td', m.status === 'ACTIVE' ? null : 'bad', MEMBER_STATUS_LABEL[m.status] ?? m.status), td);
             return tr;
         }));
-        if (!members.length) document.getElementById('rows').append(Object.assign(el('tr'), { innerHTML: '<td colspan="6" class="msg">' + (keyword ? '검색 결과가 없어요.' : '회원이 없어요.') + '</td>' }));
+        if (!members.length) document.getElementById('rows').append(Object.assign(el('tr'), { innerHTML: '<td colspan="8" class="msg">' + (keyword ? '검색 결과가 없어요.' : '회원이 없어요.') + '</td>' }));
         document.getElementById('pageNo').textContent = `${page + 1} 페이지`;
         document.getElementById('prev').disabled = page === 0;
         document.getElementById('next').disabled = members.length < SIZE;

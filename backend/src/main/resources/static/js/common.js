@@ -35,6 +35,33 @@ function el(tag, cls, text) {
     return e;
 }
 
+const ROLE_LABEL = { USER: '일반 회원', HOST: '주선자', ADMIN: '관리자' };
+const MEMBER_STATUS_LABEL = { ACTIVE: '정상', SUSPENDED: '이용 정지', DELETED: '탈퇴' };
+
+const REPORT_TARGET_LABEL = {
+    POST: '게시글', COMMENT: '댓글', PROFILE: '프로필', MEETING: '미팅', TALK: '1:1 대화', CHAT_MESSAGE: '채팅 메시지'
+};
+const REPORT_STATUS_LABEL = { RECEIVED: '접수', RESOLVED: '처리 완료', REJECTED: '반려' };
+const RESTRICTION_LABEL = { WARNING: '경고', CHAT_RESTRICTION: '채팅 제한', SUSPENSION: '이용 정지' };
+function restrictionStatus(r) {
+    if (r.restrictionType === 'WARNING') return '누적';
+    return r.active ? '제재 중' : r.liftedAt ? '해제' : '종료';
+}
+
+function showMemberFilter(memberId, allUrl) {
+    if (!memberId) return;
+    const box = document.getElementById('filter');
+    const member = el('a', 'link', `회원 #${memberId}`);
+    member.href = `/admin/members/${memberId}`;
+    const all = el('a', 'link', '전체 보기');
+    all.href = allUrl;
+    box.append(member, '의 내역만 보고 있어요. ', all);
+    box.hidden = false;
+}
+
+const PASSWORD_HINT = '영문과 숫자를 포함해 8~64자로 입력해 주세요. 공백과 한글은 쓸 수 없어요.';
+const passwordError = (password) => /^(?=.*[A-Za-z])(?=.*[0-9])[\x21-\x7E]{8,64}$/.test(password) ? '' : PASSWORD_HINT;
+
 // 올릴 수 없는 이미지면 안내 문구, 괜찮으면 '' (형식은 서버 ImageProcessingService 와 같은 기준)
 const IMAGE_ACCEPT = 'image/jpeg,image/png';
 function imageError(file) {

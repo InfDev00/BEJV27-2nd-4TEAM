@@ -2,6 +2,7 @@ package com.example.backend.model.repository;
 
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.enums.MemberRole;
+import com.example.backend.model.enums.MemberStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -26,6 +27,10 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     public boolean existsByNickname(String nickname);
 
     public boolean existsByPhone(String phone);
+
+    long countByStatus(MemberStatus status);
+
+    long countByCreatedAtGreaterThanEqual(LocalDateTime from);
 
     public Optional<Member> findByEmail(String email);
 

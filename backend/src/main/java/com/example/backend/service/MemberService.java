@@ -7,12 +7,11 @@ import com.example.backend.model.dto.member.MemberResponseDto;
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.enums.MemberStatus;
 import com.example.backend.model.repository.MemberRepository;
+import com.example.backend.security.MemberSessionsRevoked;
 import com.example.backend.security.TokenManager;
 import com.example.backend.security.TokenResult;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Slice;
-import org.springframework.data.domain.Sort;
+import com.example.backend.util.PasswordValidator;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -20,13 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
-
 @Service
 @Transactional(readOnly = true)
 public class MemberService {
-
-    private static final int MAX_PAGE_SIZE = 100;
 
     private final ParticipationService participationService;
     private final ChatRoomService chatRoomService;
@@ -35,11 +30,13 @@ public class MemberService {
     private final TokenManager tokenManager;
     private final ProfileImageService profileImageService;
     private final PostService postService;
+    private final ApplicationEventPublisher events;
 
     public MemberService(ParticipationService participationService,
                          ChatRoomService chatRoomService,
                          MemberRepository memberRepository, PasswordEncoder passwordEncoder, TokenManager tokenManager,
-                         ProfileImageService profileImageService, PostService postService) {
+                         ProfileImageService profileImageService, PostService postService,
+                         ApplicationEventPublisher events) {
         this.participationService = participationService;
         this.chatRoomService = chatRoomService;
         this.memberRepository = memberRepository;
@@ -47,6 +44,7 @@ public class MemberService {
         this.tokenManager = tokenManager;
         this.profileImageService = profileImageService;
         this.postService = postService;
+        this.events = events;
     }
 
     public MemberResponseDto getMemberById(Long memberId) {
@@ -55,28 +53,6 @@ public class MemberService {
         if (member.getStatus() != MemberStatus.ACTIVE)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "이미 탈퇴한 회원입니다.");
         return MemberResponseDto.from(member);
-    }
-
-    public List<MemberResponseDto> getMembers(int pageNumber, int pageSize, String keyword) {
-
-        if (pageNumber < 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "페이지 번호는 0보다 커야합니다.");
-        }
-
-        if (pageSize <= 0 || pageSize > MAX_PAGE_SIZE) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "페이지 사이즈 크기의 범위는 1~100 사이여야 합니다.");
-        }
-
-        PageRequest pageRequest = PageRequest.of(pageNumber, pageSize, Sort.by("name").ascending().and(Sort.by("id").ascending()));
-        String trimmed = keyword == null ? "" : keyword.trim();
-        Slice<Member> page = trimmed.isEmpty()
-                ? memberRepository.findAllMembers(pageRequest)
-                : memberRepository.findByEmailContainingOrNicknameContaining(trimmed, trimmed, pageRequest);
-        List<Member> members = page.getContent();
-
-        return members.stream()
-                .map(member -> MemberResponseDto.from(member))
-                .toList();
     }
 
     @Transactional
@@ -101,13 +77,19 @@ public class MemberService {
             nickname = dto.getNickname();
         }
 
-        if (StringUtils.hasText(dto.getPassword())) {
+        if (dto.getPassword() != null && !dto.getPassword().isEmpty()) {
+            PasswordValidator.validate(dto.getPassword());
             if (passwordEncoder.matches(dto.getPassword(), member.getPassword()))
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "새로운 비밀번호를 입력해주세요.");
             password = passwordEncoder.encode(dto.getPassword());
         }
 
         member.change(nickname, password);
+
+        if (password != null) {
+            tokenManager.revokeIssuedTokens(memberId);
+            events.publishEvent(new MemberSessionsRevoked(memberId));
+        }
 
         return tokenManager.issueTokens(member);
     }

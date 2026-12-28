@@ -6,5 +6,6 @@ public enum ReportTargetType {
     COMMENT,
     PROFILE,
     MEETING,
-    TALK // 1대1 대화
+    TALK, // 1대1 대화
+    CHAT_MESSAGE
 }

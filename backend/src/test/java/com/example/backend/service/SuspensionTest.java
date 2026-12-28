@@ -8,6 +8,7 @@ import com.example.backend.model.repository.ChatMessageRepository;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.MemberRestrictionRepository;
 import com.example.backend.security.JwtProvider;
+import com.example.backend.security.LoginAttemptLimiter;
 import com.example.backend.security.TokenManager;
 import io.jsonwebtoken.Claims;
 import org.junit.jupiter.api.Test;
@@ -52,14 +53,15 @@ class SuspensionTest {
     void 정지_계정은_로그인과_유효한_토큰의_재발급을_모두_거부한다() {
         suspend();
         TokenManager tokens = new TokenManager(redis, jwt, members, restrictions);
-        AuthService auth = new AuthService(encoder, members, null, jwt, tokens, null, null);
+        AuthService auth = new AuthService(encoder, members, null, jwt, tokens, null, null,
+                mock(LoginAttemptLimiter.class));
         Member member = Member.create("a@test.com", "hash", "회원", "닉네임", "FEMALE",
                 LocalDate.of(1999, 1, 1), "01000000000");
         ReflectionTestUtils.setField(member, "id", 2L);
         when(members.findByEmail(member.getEmail())).thenReturn(Optional.of(member));
         when(encoder.matches("pw", "hash")).thenReturn(true);
         ResponseStatusException login = assertThrows(ResponseStatusException.class,
-                () -> auth.login(new MemberLoginDto(member.getEmail(), "pw")));
+                () -> auth.login(new MemberLoginDto(member.getEmail(), "pw"), "127.0.0.1"));
         assertEquals(HttpStatus.FORBIDDEN, login.getStatusCode());
         assertTrue(login.getReason().contains("사칭"));
         assertTrue(login.getReason().contains("이용 재개 일시"));

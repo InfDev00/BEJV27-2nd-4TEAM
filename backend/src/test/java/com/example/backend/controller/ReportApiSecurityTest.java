@@ -8,8 +8,8 @@ import com.example.backend.model.enums.MemberRole;
 import com.example.backend.model.enums.ReportStatus;
 import com.example.backend.security.CookieManager;
 import com.example.backend.security.JwtProvider;
+import com.example.backend.service.AdminMemberService;
 import com.example.backend.service.AdminService;
-import com.example.backend.service.MemberService;
 import com.example.backend.service.ReportService;
 import com.example.backend.service.VerificationService;
 import jakarta.servlet.http.Cookie;
@@ -58,7 +58,7 @@ class ReportApiSecurityTest {
     @MockitoBean
     private AdminService adminService;
     @MockitoBean
-    private MemberService memberService;
+    private AdminMemberService adminMemberService;
     @MockitoBean
     private VerificationService verificationService;
     @MockitoBean

@@ -11,6 +11,7 @@ import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.BlockRepository;
 import com.example.backend.model.repository.NotificationRepository;
 import com.example.backend.model.repository.PostRepository;
+import com.example.backend.security.MemberSessionsRevoked;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -26,6 +27,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -135,10 +137,10 @@ public class NotificationService {
     }
 
     @Transactional
-    public void notifyWarningToSuspension(Member member, int count, int days){
+    public void notifyWarningToSuspension(Member member, int count, LocalDateTime endAt){
         notifySystem(member, String.format(
-                "경고가 %d회 누적되어 %d일간 서비스 이용이 정지되었습니다.",
-                count, days));
+                "경고가 %d회 누적되어 %s까지 서비스 이용이 정지됩니다.",
+                count, endAt.format(DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm"))));
     }
 
     @Transactional
@@ -248,7 +250,7 @@ public class NotificationService {
     }
 
     @TransactionalEventListener
-    public void disconnectSuspendedMember(AdminService.MemberSuspended event) {
+    public void disconnectRevokedMember(MemberSessionsRevoked event) {
         List<SseEmitter> connections = emitters.remove(event.memberId());
         if (connections != null) connections.forEach(SseEmitter::complete);
     }

@@ -52,7 +52,8 @@
     const STATUS = { PENDING: '검증 대기', APPROVED: '승인', REJECTED: '반려' };
     const list = document.getElementById('list');
     const detail = document.getElementById('detail');
-    let applications = [], members = new Map(), reports = null;   // reports: 조회 실패 시 null
+    let applications = [], members = new Map();
+    const details = new Map();
     let tab = 'PENDING', selectedId = null;
 
     // ponytail: 상태 필터·회원 단건 API가 없어 전체를 받아 화면에서 나눈다. 신청·회원이 많아지면 서버 필터로 교체
@@ -113,16 +114,23 @@
         const info = el('div');
         info.append(el('h2', null, nickname(a)), el('p', 'muted', m
             ? `${m.gender === 'FEMALE' ? '여' : '남'} · ${age(m.birthDate)}세 · 신청 번호 ${a.id}` : `신청 번호 ${a.id}`));
-        const link = el('a', 'link', '프로필 보기');
-        link.href = `/profiles/${a.memberId}`;
+        const link = el('a', 'link', '회원 상세');
+        link.href = `/admin/members/${a.memberId}`;
         who.append(avatar(a.memberId), info, link);
 
-        // TODO: 미팅 참여 횟수는 회원별 조회 API가 생기면 추가
         const history = el('dl', 'gray');
-        for (const [k, v] of [
-            ['가입일', fmtYmd(m?.createdAt)],
-            ['받은 신고', reports ? `${reports.filter(r => r.reportedMemberId === a.memberId).length}건` : '불러오지 못했어요']
-        ]) history.append(el('dt', null, k), el('dd', null, v));
+        const meetingCount = el('dd', null, '불러오는 중…');
+        const reportCount = el('dd', null, '불러오는 중…');
+        history.append(el('dt', null, '가입일'), el('dd', null, fmtYmd(m?.createdAt)),
+            el('dt', null, '미팅 참여'), meetingCount, el('dt', null, '받은 신고'), reportCount);
+        if (!details.has(a.memberId)) details.set(a.memberId, api(`/api/admin/members/${a.memberId}`));
+        details.get(a.memberId).then(d => {
+            meetingCount.textContent = `${d.meetingCount}회`;
+            reportCount.textContent = `${d.reportCount}건`;
+        }, () => {
+            details.delete(a.memberId);
+            meetingCount.textContent = reportCount.textContent = '불러오지 못했어요';
+        });
 
         const verification = el('dl', 'gray');
         for (const [k, done] of [
@@ -187,14 +195,12 @@
 
     async function load() {
         try {
-            const [apps, memberList, reportList] = await Promise.all([
+            const [apps, memberList] = await Promise.all([
                 fetchApplications(),
-                fetchList('/api/admin/members'),
-                fetchList('/api/admin/reports').catch(() => null)
+                fetchList('/api/admin/members')
             ]);
             applications = apps;
             members = new Map(memberList.map(m => [m.id, m]));
-            reports = reportList;
             render();
         } catch (e) {
             const retry = el('button', 'btn', '다시 시도');

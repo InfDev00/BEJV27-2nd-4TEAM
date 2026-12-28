@@ -54,11 +54,21 @@ public class MemberRestriction {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    public void change(LocalDateTime startAt, LocalDateTime endAt) {
-        if (startAt != null)
-            this.startAt = startAt;
-        if (endAt != null)
-            this.endAt = endAt;
+    @Column(name = "lifted_at")
+    private LocalDateTime liftedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "lifted_by")
+    private Member liftedBy;
+
+    @Column(name = "lift_reason", length = 300)
+    private String liftReason;
+
+    public void lift(Member admin, String reason, LocalDateTime now) {
+        this.liftedAt = now;
+        this.liftedBy = admin;
+        this.liftReason = reason;
+        this.endAt = now;
     }
 
     public boolean isActiveAt(LocalDateTime now) {

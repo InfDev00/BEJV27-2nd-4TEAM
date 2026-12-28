@@ -7,9 +7,12 @@ import com.example.backend.model.dto.member.ResetPasswordRequestDto;
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.enums.MemberStatus;
 import com.example.backend.model.repository.MemberRepository;
+import com.example.backend.security.MemberSessionsRevoked;
 import com.example.backend.security.TokenManager;
+import com.example.backend.util.PasswordValidator;
 import com.example.backend.util.PhoneNumbers;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -43,6 +46,7 @@ public class AccountRecoveryService {
     private final StringRedisTemplate redisTemplate;
     private final PasswordEncoder passwordEncoder;
     private final TokenManager tokenManager;
+    private final ApplicationEventPublisher events;
 
     public void sendFindEmailCode(FindEmailRequestDto request) {
         sendCode(Purpose.FIND_EMAIL, request.phone(), hasName(request.name()));
@@ -60,12 +64,12 @@ public class AccountRecoveryService {
     @Transactional
     public void resetPassword(ResetPasswordRequestDto request) {
         // 입력 실수로 인증번호를 써 버리지 않도록 먼저 확인한다
-        if (!StringUtils.hasText(request.newPassword())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "새 비밀번호를 입력해 주세요.");
-        }
+        PasswordValidator.validate(request.newPassword());
         Member member = verifyCode(Purpose.RESET_PASSWORD, request.phone(), hasEmail(request.email()), request.code());
         member.change(null, passwordEncoder.encode(request.newPassword()));
         tokenManager.deleteRefreshToken(member.getId());
+        tokenManager.revokeIssuedTokens(member.getId());
+        events.publishEvent(new MemberSessionsRevoked(member.getId()));
     }
 
     private void sendCode(Purpose purpose, String rawPhone, Predicate<Member> matches) {

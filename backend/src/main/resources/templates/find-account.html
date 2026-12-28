@@ -65,7 +65,8 @@
         </div>
         <div class="field">
             <label for="password">새 비밀번호</label>
-            <input class="input" id="password" type="password" autocomplete="new-password">
+            <input class="input" id="password" type="password" autocomplete="new-password" aria-describedby="pwHint">
+            <p class="hint" id="pwHint">영문과 숫자를 포함해 8~64자로 입력해 주세요.</p>
         </div>
         <div class="field">
             <label for="password2">새 비밀번호 확인</label>
@@ -166,9 +167,15 @@
         () => ({ email: $('email').value.trim(), phone: $('phone2').value }),
         () => ({ code: $('code2').value.trim(), newPassword: $('password').value }),
         () => !$('code2').value.trim() ? '인증번호를 입력해 주세요.'
-            : !$('password').value.trim() ? '새 비밀번호를 입력해 주세요.'
+            : passwordError($('password').value) ? passwordError($('password').value)
             : $('password').value !== $('password2').value ? '새 비밀번호가 일치하지 않아요.' : '',
         () => showDone('비밀번호를 변경했어요. 새 비밀번호로 로그인해 주세요.'));
+
+    $('password').oninput = () => {
+        const invalid = $('password').value && passwordError($('password').value);
+        $('pwHint').className = invalid ? 'error' : 'hint';
+        $('pwHint').textContent = invalid || PASSWORD_HINT;
+    };
 
     showTab(true);
 </script>
