@@ -198,7 +198,8 @@ public class NotificationService {
     public void notifyParticipate(Participation participation, NotificationType type) {
         boolean isFromHost = type == NotificationType.ACCEPT
                 || type == NotificationType.REJECT
-                || type == NotificationType.RESET;
+                || type == NotificationType.RESET
+                || type == NotificationType.POST_CANCELLED;
 
         Member receiver = isFromHost ? participation.getMember() : participation.getPost().getMember();
         Member sender = !isFromHost ? participation.getMember() : participation.getPost().getMember();
@@ -223,6 +224,7 @@ public class NotificationService {
             case ACCEPT -> String.format("%s 참여 신청이 수락되었습니다.", post.getTitle());
             case REJECT -> String.format("%s 참여 신청이 거절되었습니다.", post.getTitle());
             case CANCEL -> String.format("%s님이 %s 참여 신청을 취소했습니다.", sender.getNickname(), post.getTitle());
+            case POST_CANCELLED -> String.format("%s 모집이 취소되었습니다.", post.getTitle());
             case RESET -> String.format("%s 참여 신청이 대기 상태로 변경되었습니다", post.getTitle());
             case BLOCK -> String.format("차단하신 사용자가 해당 %s 모집에 참여 확정되었습니다.", post.getTitle());
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "적절하지 않은 타입입니다.");

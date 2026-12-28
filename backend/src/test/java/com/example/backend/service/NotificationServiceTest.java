@@ -2,6 +2,7 @@ package com.example.backend.service;
 
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.entity.Notification;
+import com.example.backend.model.entity.Participation;
 import com.example.backend.model.entity.Post;
 import com.example.backend.model.entity.PostCancellationRequest;
 import com.example.backend.model.entity.Report;
@@ -113,6 +114,26 @@ class NotificationServiceTest {
         assertEquals("회원1님이 '보드게임' 모임 취소를 신청했습니다.", captor.getValue().getContent());
         assertEquals(NotificationTargetType.POST_CANCELLATION, captor.getValue().getTargetType());
         assertEquals(5L, captor.getValue().getTargetId());
+    }
+
+    @Test
+    void 모집_취소는_작성자가_참여자에게_보낸다() {
+        Member host = member(1L), participant = member(2L);
+        Post post = mock(Post.class);
+        when(post.getId()).thenReturn(5L);
+        when(post.getTitle()).thenReturn("보드게임");
+        when(post.getMember()).thenReturn(host);
+
+        notificationService.notifyParticipate(
+                Participation.builder().post(post).member(participant).build(), NotificationType.POST_CANCELLED);
+
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(captor.capture());
+        Notification saved = captor.getValue();
+        assertSame(participant, saved.getReceiver());
+        assertSame(host, saved.getSender());
+        assertEquals(NotificationType.POST_CANCELLED, saved.getNotificationType());
+        assertEquals("보드게임 모집이 취소되었습니다.", saved.getContent());
     }
 
     @Test

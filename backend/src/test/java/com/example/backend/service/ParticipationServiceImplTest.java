@@ -87,6 +87,24 @@ class ParticipationServiceImplTest {
     }
 
     @Test
+    void 모집이_취소되면_대기_수락_참여자에게_거절이_아닌_취소를_알린다() {
+        Participation applied = participation(3L, ParticipationStatus.APPLIED);
+        Participation accepted = participation(4L, ParticipationStatus.ACCEPTED);
+        Participation cancelled = participation(5L, ParticipationStatus.CANCELLED);
+        Participation rejected = participation(6L, ParticipationStatus.REJECTED);
+        when(participationRepository.findByPost_IdAndHostFalseOrderByCreatedAtAsc(POST_ID))
+                .thenReturn(List.of(applied, accepted, cancelled, rejected));
+
+        participationService.rejectAllByPost(POST_ID);
+
+        assertEquals(ParticipationStatus.REJECTED, applied.getStatus());
+        assertEquals(ParticipationStatus.REJECTED, accepted.getStatus());
+        verify(notificationService).notifyParticipate(applied, NotificationType.POST_CANCELLED);
+        verify(notificationService).notifyParticipate(accepted, NotificationType.POST_CANCELLED);
+        verifyNoMoreInteractions(notificationService);
+    }
+
+    @Test
     void 확정되면_그_회원을_차단한_대기_수락_신청자에게만_알린다() {
         Participation target = participation(TARGET, ParticipationStatus.APPLIED);
         Participation applied = participation(3L, ParticipationStatus.APPLIED);

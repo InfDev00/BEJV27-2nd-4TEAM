@@ -7,6 +7,7 @@ public enum NotificationType {
     REJECT,
     RESET,
     CANCEL,
+    POST_CANCELLED,
     FOLLOW,
     SUBSCRIPTION,
     SYSTEM,
