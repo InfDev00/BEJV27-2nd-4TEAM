@@ -416,6 +416,12 @@ public class ParticipationServiceImpl implements ParticipationService {
             );
         }
 
+        // 모임 시간이 지나면 모집 상태와 관계없이 변경할 수 없다
+        if (!post.getMeetAt().isAfter(LocalDateTime.now())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "모임 시간이 지나 참여 상태를 변경할 수 없습니다.");
+        }
+
         if (post.getStatus() == PostStatus.RECRUITING) {
             return;
         }
@@ -489,6 +495,14 @@ public class ParticipationServiceImpl implements ParticipationService {
                 memberId, List.of(ParticipationStatus.APPLIED, ParticipationStatus.ACCEPTED));
 
         for (Participation participation : participations) {
+            // 이미 진행된 확정 모임의 수락 내역은 정산 대상이므로 남긴다
+            Post post = participation.getPost();
+            if (participation.getStatus() == ParticipationStatus.ACCEPTED
+                    && post.getStatus() == PostStatus.CLOSED
+                    && !post.getMeetAt().isAfter(LocalDateTime.now())) {
+                continue;
+            }
+
             participation.setStatus(ParticipationStatus.CANCELLED);
             notificationService.notifyParticipate(participation, NotificationType.CANCEL);
         }

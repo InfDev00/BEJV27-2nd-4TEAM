@@ -135,7 +135,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     WHERE p.id = :postId
     AND p.deletedAt IS NULL
     """)
-    Optional<Post> findByIdForImageRead(
+    Optional<Post> findByIdForShare(
             @Param("postId") Long postId
     );
 

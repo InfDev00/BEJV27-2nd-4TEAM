@@ -123,9 +123,10 @@ public class PostController {
     @GetMapping("/{postId}")
     public ResponseEntity<ApiResponse<PostDetailResponseDto>> getPost(
             @PathVariable("postId") Long postId,
+            @RequestParam(value = "view", defaultValue = "false") boolean view,
             @AuthenticationPrincipal Long memberId
     ) {
-        PostDetailResponseDto post = postService.getPost(postId, memberId);
+        PostDetailResponseDto post = postService.getPost(postId, memberId, view);
 
         return ResponseEntity.ok(ApiResponse.success("게시글 상세 조회 성공", post));
     }
@@ -182,7 +183,8 @@ public class PostController {
                 postService.getPostImage(postId, memberId);
 
         return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
+                .cacheControl(CacheControl.noCache().cachePrivate())
+                .eTag("\"" + image.key() + "\"")
                 .header("X-Content-Type-Options", "nosniff")
                 .contentType(
                         MediaType.parseMediaType(image.contentType())

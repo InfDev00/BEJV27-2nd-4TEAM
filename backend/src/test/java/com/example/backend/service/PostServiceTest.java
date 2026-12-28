@@ -10,6 +10,7 @@ import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.ParticipationRepository;
 import com.example.backend.model.repository.PostRepository;
 import com.example.backend.model.dto.post.PostUpdateRequestDto;
+import com.example.backend.model.enums.ParticipationStatus;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -290,6 +291,8 @@ class PostServiceTest {
         assertNotNull(post.getDeletedAt());
 
         verify(participationService).rejectAllByPost(POST_ID);
+
+
     }
 
     @Test
@@ -313,4 +316,44 @@ class PostServiceTest {
         verifyNoInteractions(participationService);
     }
 
+    @Test
+    void 모임_시간이_지난_확정_모임은_취소할_수_없다() {
+        ReflectionTestUtils.setField(post, "meetAt", LocalDateTime.now().minusMinutes(10));
+        when(participationRepository.existsByPost_IdAndHostFalseAndStatus(
+                POST_ID, ParticipationStatus.ACCEPTED)).thenReturn(true);
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+                () -> postService.cancelPost(POST_ID, HOST_ID));
+
+        assertEquals(409, e.getStatusCode().value());
+        assertEquals(PostStatus.CLOSED, post.getStatus());
+        verifyNoInteractions(participationService);
+    }
+
+    @Test
+    void 진행된_모임이_정리되기_전에는_탈퇴할_수_없다() {
+        ReflectionTestUtils.setField(post, "meetAt", LocalDateTime.now().minusMinutes(10));
+        when(participationRepository.existsByPost_IdAndHostFalseAndStatus(
+                POST_ID, ParticipationStatus.ACCEPTED)).thenReturn(true);
+        when(postRepository.findAllByMemberIdForUpdate(HOST_ID)).thenReturn(List.of(post));
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+                () -> postService.deleteAllByMember(HOST_ID));
+
+        assertEquals(409, e.getStatusCode().value());
+        assertNull(post.getDeletedAt());
+        verifyNoInteractions(participationService);
+    }
+
+    @Test
+    void 모임_시간이_지난_글은_마감할_수_없다() {
+        ReflectionTestUtils.setField(post, "status", PostStatus.RECRUITING);
+        ReflectionTestUtils.setField(post, "meetAt", LocalDateTime.now().minusMinutes(1));
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+                () -> postService.closePost(POST_ID, HOST_ID));
+
+        assertEquals(409, e.getStatusCode().value());
+        assertEquals(PostStatus.RECRUITING, post.getStatus());
+    }
 }

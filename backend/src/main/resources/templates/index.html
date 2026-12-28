@@ -94,7 +94,7 @@
             thumb,
             el('p', 'meta', p.region ?? ''),
             el('p', 'title', p.title),
-            el('p', 'meta', `${fmtDate(p.meetAt)} · 남 ${p.maleCapacity} · 여 ${p.femaleCapacity}${p.status === 'RECRUITING' ? '' : ' · 마감'}`)
+            el('p', 'meta', `${fmtDate(p.meetAt)} · 남 ${p.maleCapacity} · 여 ${p.femaleCapacity}${p.status === 'RECRUITING' ? '' : ` · ${POST_STATUS[p.status]}`}`)
         );
         return c;
     }

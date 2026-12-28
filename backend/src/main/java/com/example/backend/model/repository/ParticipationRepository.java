@@ -28,6 +28,9 @@ public interface ParticipationRepository extends JpaRepository<Participation, Lo
     // 주선자를 제외한 참여 신청 이력 존재 여부 확인
     boolean existsByPost_IdAndHostFalse(Long postId);
 
+    // 주선자를 제외하고 해당 상태의 참여자가 있는지 확인
+    boolean existsByPost_IdAndHostFalseAndStatus(Long postId, ParticipationStatus status);
+
     // 신청자 목록을 상태별로 (대기 / 수락 / 거절 / 취소)
     @EntityGraph(attributePaths = "member")
     List<Participation> findByPost_IdAndHostFalseAndStatusOrderByCreatedAtAsc(Long postId, ParticipationStatus status);

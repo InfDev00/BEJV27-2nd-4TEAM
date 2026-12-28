@@ -115,7 +115,8 @@ public class ProfileImageController {
                 );
 
         return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
+                .cacheControl(CacheControl.noCache().cachePrivate())
+                .eTag("\"" + imageId + "\"")
                 .header("X-Content-Type-Options", "nosniff")
                 .contentType(
                         MediaType.parseMediaType(image.contentType())

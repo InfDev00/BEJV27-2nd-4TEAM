@@ -29,7 +29,6 @@ import java.nio.file.NoSuchFileException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
-import java.util.List;
 
 @Service
 @Transactional(readOnly = true)
@@ -283,32 +282,30 @@ public class PostService {
 
     // 상세조회메서드
     @Transactional
-    public PostDetailResponseDto getPost(Long postId, Long memberId) {
+    public PostDetailResponseDto getPost(Long postId, Long memberId, boolean view) {
 
-        // 1. 조회수 증가
-        int updatedRows = postRepository.increaseViewCount(postId);
-
-        // 2. 존재하지 않거나 삭제된 게시글 확인
-        if (updatedRows == 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "게시글이 존재하지 않습니다."
-            );
-        }
-
-        // 3. 조회수가 반영된 게시글 조회
+        // 1. 게시글 조회
         Post post = findPost(postId);
+        Long authorId = post.getMember().getId();
 
-        // 어느 한쪽이라도 차단했으면 글을 볼 수 없다 (예외가 나면 조회수 증가도 롤백된다)
-        blockService.validateContentVisible(memberId, post.getMember().getId());
+        // 2. 어느 한쪽이라도 차단했으면 글을 볼 수 없다
+        blockService.validateContentVisible(memberId, authorId);
+
+        // 3. 상세 화면 첫 진입이고 작성자가 아닐 때만 조회수 증가
+        if (view && !authorId.equals(memberId)) {
+            postRepository.increaseViewCount(postId);
+
+            // 증가 쿼리가 영속성 컨텍스트를 비우므로 다시 조회
+            post = findPost(postId);
+        }
 
         // 4. 좋아요 정보 조회
         PostLikeResponseDto likeInfo = postLikeService.getLikeInfoForExistingPost(post, memberId);
 
-
         // 5. 상세 응답 DTO로 변환
         return toDetailResponseDto(post, likeInfo);
     }
+
 
     private Post findPost(Long postId) {
 
@@ -522,6 +519,9 @@ public class PostService {
         // 3. 채팅방 생성 여부 확인
         validateChatRoomNotCreated(postId);
 
+        // 이미 진행된 확정 모임인지 확인
+        validateMeetingNotHeld(post);
+
         // 4. 모집 취소
         cancelRecruitment(post);
     }
@@ -563,6 +563,22 @@ public class PostService {
         notificationService.notifyPostExpireToHost(post);
     }
 
+    // 확정 참여자가 있는 모임은 모임 시간이 지나면 취소하거나 삭제할 수 없다
+    private void validateMeetingNotHeld(Post post) {
+        if (isConfirmedMeetingStarted(post)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "모임 시간이 지난 확정 모임은 취소하거나 삭제할 수 없습니다.");
+        }
+    }
+
+    // 마감됐고, 모임 시간이 지났고, 수락된 참여자가 있는 모임인지 확인
+    private boolean isConfirmedMeetingStarted(Post post) {
+        return post.getStatus() == PostStatus.CLOSED
+                && !post.getMeetAt().isAfter(LocalDateTime.now())
+                && participationRepository.existsByPost_IdAndHostFalseAndStatus(
+                post.getId(), ParticipationStatus.ACCEPTED);
+    }
+
     private void validateChatRoomNotCreated(Long postId) {
 
         if (chatRoomRepository.existsByPost_Id(postId)) {
@@ -587,6 +603,9 @@ public class PostService {
         // 채팅방 생성 여부 확인
         validateChatRoomNotCreated(postId);
 
+        // 이미 진행된 확정 모임인지 확인
+        validateMeetingNotHeld(post);
+
         // 아직 모집이 취소되지 않았다면 모집 취소 처리
         if (post.getStatus() != PostStatus.CANCELLED) {
             cancelRecruitment(post);
@@ -609,6 +628,14 @@ public class PostService {
 
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT, "진행 예정인 확정 모임이 있습니다. 관리자 취소 승인 이후 회원 탈퇴가 가능합니다.");
+            }
+
+            // 진행된 모임인데 아직 채팅방이 없으면 참여 결과가 정리될 때까지 탈퇴를 미룬다
+            if (!chatRoomRepository.existsByPost_Id(post.getId())
+                    && isConfirmedMeetingStarted(post)) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT, "방금 진행된 모임을 정리하고 있습니다. 모집 마감 1시간 후에 다시 시도해 주세요.");
             }
         }
 
@@ -711,7 +738,7 @@ public class PostService {
 
     @Transactional
     public PostImageContentDto getPostImage(Long postId, Long memberId) {
-        Post post = postRepository.findByIdForImageRead(postId)
+        Post post = postRepository.findByIdForShare(postId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "게시글이 존재하지 않습니다."
@@ -733,8 +760,7 @@ public class PostService {
         }
 
         try {
-            return new PostImageContentDto(
-                    imageStorage.read(ImageType.POST, key),
+            return new PostImageContentDto(key, imageStorage.read(ImageType.POST, key),
                     key.endsWith(".png")
                             ? "image/png"
                             : "image/jpeg"
