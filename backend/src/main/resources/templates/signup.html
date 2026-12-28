@@ -287,9 +287,9 @@
     $('step1').addEventListener('change', validate1);
     $('step1').onsubmit = (e) => { e.preventDefault(); show('step2'); };
 
-    // ── 프로필 1/2 : 사진 (공용 photoEditor — 미리보기만, 서버로 보내지 않는다)
+    // ── 프로필 1/2 : 사진 (회원가입 요청 시 함께 전송한다)
     let photoCount = 0;
-    photoEditor($('photos'), $('photoMsg'), (n) => { photoCount = n; validate2(); });
+    const photoEdit = photoEditor($('photos'), $('photoMsg'), (n) => { photoCount = n; validate2(); });
 
     // ── 프로필 1/2 : 질문형 자기소개
     for (const q of ['q1', 'q2']) {
@@ -324,32 +324,73 @@
         e.preventDefault();
         $('done').disabled = true;
         $('submitMsg').textContent = '';
-        const email = $('email').value.trim(), password = $('password').value;
-        const introduction = joinIntro([$('q1').value, $('q2').value]);   // 질문형 자기소개 → 한 문자열
+
+        const email = $('email').value.trim();
+        const password = $('password').value;
+        const introduction = joinIntro([
+            $('q1').value,
+            $('q2').value
+        ]);
+
+        const member = {
+            email,
+            password,
+            nickname: $('nickname').value.trim(),
+            gender: document.querySelector('[name=gender]:checked').value,
+            birthDate: birthIso(),
+            phone: phoneDigits(),
+            termsAgreed: true,
+            introduction,
+            interestTagIds: getInterests?.() ?? [],
+            charmTagIds: getCharms?.() ?? []
+        };
+
+        // 선택한 프로필 사진 가져오기
+        const images = photoEdit.getFiles();
+
+        if (images.length < 1 || images.length > 6) {
+            $('submitMsg').textContent =
+                '프로필 사진은 1~6장 등록해야 합니다.';
+            $('done').disabled = false;
+            return;
+        }
+
+        // 회원 정보와 사진을 Multipart 형식으로 구성
+        const body = new FormData();
+
+        body.append('member', new Blob(
+            [JSON.stringify(member)],
+            { type: 'application/json' }
+        ));
+
+        for (const image of images) {
+            body.append('images', image);
+        }
+
+        // 회원가입 및 사진 등록
         try {
-            await api('/api/auth/signup', { method: 'POST', body: {
-                email, password,
-                nickname: $('nickname').value.trim(),
-                gender: document.querySelector('[name=gender]:checked').value,
-                birthDate: birthIso(),
-                phone: phoneDigits(),
-                termsAgreed: true,
-                introduction,
-                interestTagIds: getInterests?.() ?? [],
-                charmTagIds: getCharms?.() ?? []
-            }});
+            await api('/api/auth/signup', {
+                method: 'POST',
+                body
+            });
         } catch (err) {
             $('submitMsg').textContent = err.message;
             $('done').disabled = false;
             return;
         }
-        // 가입 성공 → 자동 로그인 후 메인
+
+        // 회원가입 성공 후 자동 로그인
         try {
-            await api('/api/auth/login', { method: 'POST', body: { email, password } });
-            location.replace('/');
+            await api('/api/auth/login', {
+                method: 'POST',
+                body: { email, password }
+            });
         } catch {
-            location.replace('/login');
+            alert('회원가입이 완료되었습니다. 다시 로그인해 주세요.');
+            return location.replace('/login');
         }
+
+        location.replace('/');
     };
 
 </script>

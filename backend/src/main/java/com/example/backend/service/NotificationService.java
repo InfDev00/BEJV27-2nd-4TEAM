@@ -6,6 +6,7 @@ import com.example.backend.model.enums.HostApplicationStatus;
 import com.example.backend.model.enums.MemberRole;
 import com.example.backend.model.enums.NotificationTargetType;
 import com.example.backend.model.enums.NotificationType;
+import com.example.backend.model.enums.ReportStatus;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.BlockRepository;
 import com.example.backend.model.repository.NotificationRepository;
@@ -56,6 +57,35 @@ public class NotificationService {
     }
 
     @Transactional
+    public void notifyRateRequest(Member receiver, Post post) {
+        notify(receiver, null, NotificationType.RATING_REQUEST, NotificationTargetType.POST,
+                post.getId(), String.format("%s 미팅은 어땠나요? 평가해 주세요", post.getTitle()));
+    }
+
+    @Transactional
+    public void notifyMatchRequest(Member receiver, Member sender, Post post) {
+        if (blockRepository.existsByBlocker_IdAndBlockedUser_Id(receiver.getId(), sender.getId())) {
+            notificationRepository.save(Notification.builder()
+                    .receiver(receiver).sender(sender)
+                    .notificationType(NotificationType.MATCH_REJECTED)
+                    .targetType(NotificationTargetType.POST).targetId(post.getId())
+                    .content("차단된 회원의 매칭 요청")
+                    .isRead(true).createdAt(LocalDateTime.now()).build());
+        } else {
+            notify(receiver, sender, NotificationType.MATCH_REQUEST,
+                    NotificationTargetType.POST, post.getId(),
+                    String.format("%s님이 '%s' 에서 매칭을 요청했습니다.", sender.getNickname(), post.getTitle()));
+        }
+    }
+
+    @Transactional
+    public void notifyMatch(Member receiver, Member sender, Long roomId) {
+        notify(receiver, sender, NotificationType.MATCH_ACCEPTED,
+                NotificationTargetType.CHAT_ROOM, roomId,
+                String.format("%s님과 매칭되었습니다.", sender.getNickname()));
+    }
+
+    @Transactional
     public void notifyHostExpired(Member member) {
         notify(member, null, NotificationType.SUBSCRIPTION,
                 NotificationTargetType.MEMBER, member.getId(), "주선자 구독이 만료되어 권한이 해지되었습니다.");
@@ -86,6 +116,28 @@ public class NotificationService {
         notify(application.getMember(), application.getReviewer(),
                 NotificationType.SUBSCRIPTION, NotificationTargetType.MEMBER,
                 application.getMember().getId(), content);
+    }
+
+    @Transactional
+    public void notifyReportResult(Report report) {
+        String content = report.getStatus() == ReportStatus.RESOLVED
+                ? "신고하신 내용을 확인해 조치했습니다."
+                : "신고하신 내용을 검토했지만 운영 기준에 해당하지 않아 반려되었습니다.";
+        notifySystem(report.getReporter(), content);
+    }
+
+    @Transactional
+    public void notifyChatRestricted(Member member, int days) {
+        notifySystem(member, String.format("신고 검토 결과에 따라 %d일 동안 채팅이 제한되었습니다.", days));
+    }
+
+    @Transactional
+    public void notifyChatRestrictionLifted(Member member) {
+        notifySystem(member, "채팅 제한이 해제되었습니다.");
+    }
+
+    private void notifySystem(Member receiver, String content) {
+        notify(receiver, null, NotificationType.SYSTEM, null, null, content);
     }
 
     @Transactional

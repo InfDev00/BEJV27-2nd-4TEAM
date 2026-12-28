@@ -10,5 +10,9 @@ public enum NotificationType {
     FOLLOW,
     SUBSCRIPTION,
     SYSTEM,
-    BLOCK
+    BLOCK,
+    MATCH_REQUEST,
+    MATCH_ACCEPTED,
+    MATCH_REJECTED,
+    RATING_REQUEST
 }

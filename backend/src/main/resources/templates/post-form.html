@@ -24,7 +24,7 @@
         /* 대표 이미지 */
         .cover { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 5 / 2; border: 1px dashed #bbb; border-radius: 12px;
                  background: #f3f3f1 center / cover no-repeat; color: #888; cursor: pointer; }
-        .cover.has-image span { display: none; }
+        .cover.has-image span:not(.cover-remove) { display: none; }
         .cover-remove { position: absolute; top: 10px; right: 10px; padding: 4px 10px; border: 1px solid #ccc; border-radius: 6px; background: #fff; font-size: 13px; cursor: pointer; }
 
         .count { text-align: right; }
@@ -102,9 +102,8 @@
             </div>
 
             <div class="field">
-                <!-- 이미지 업로드 API가 없어 미리보기만 (저장에 포함되지 않음) -->
                 <button type="button" class="cover" id="cover"><span>+<br>대표 이미지 추가</span></button>
-                <input type="file" id="coverInput" accept="image/jpeg,image/png,image/webp" hidden>
+                <input type="file" id="coverInput" accept="image/jpeg,image/png" hidden>
                 <p class="error" id="coverMsg"></p>
             </div>
 
@@ -215,29 +214,39 @@
         purpose: null          // 관심사 태그 = meetingPurpose
     };
 
-    // ── 대표 이미지 (미리보기만)
+    // ── 대표 이미지 (고르면 미리보기, 등록·수정할 때 함께 전송)
+    let coverFile = null;       // 새로 고른 파일
+    let hasSavedCover = false;  // 수정 모드: 서버에 저장된 이미지가 있는지
+    let removeCover = false;    // 저장된 이미지를 지울지
     $('cover').onclick = () => $('coverInput').click();
     $('coverInput').onchange = (e) => {
         const file = e.target.files[0];
-        $('coverMsg').textContent = '';
+        e.target.value = '';
         if (!file) return;
-        if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return $('coverMsg').textContent = 'JPG, PNG, WEBP 이미지만 올릴 수 있어요.';
-        if (file.size > 5 * 1024 * 1024) return $('coverMsg').textContent = '5MB 이하 이미지만 올릴 수 있어요.';
-        $('cover').style.backgroundImage = `url(${URL.createObjectURL(file)})`;
+        const err = imageError(file);
+        $('coverMsg').textContent = err;
+        if (err) return;
+        coverFile = file;
+        removeCover = false;
+        showCover(URL.createObjectURL(file));
+    };
+    function showCover(url) {
+        $('cover').style.backgroundImage = `url(${url})`;
         $('cover').classList.add('has-image');
         if (!$('cover').querySelector('.cover-remove')) {
             const remove = el('span', 'cover-remove', '삭제');
             remove.setAttribute('role', 'button');
             remove.onclick = (ev) => {
                 ev.stopPropagation();
+                coverFile = null;
+                removeCover = hasSavedCover;
                 $('cover').style.backgroundImage = '';
                 $('cover').classList.remove('has-image');
                 remove.remove();
             };
             $('cover').append(remove);
         }
-        e.target.value = '';
-    };
+    }
 
     $('content').oninput = () => $('contentCount').textContent = $('content').value.length;
 
@@ -494,7 +503,7 @@
         const err = check();
         $('error').textContent = err;
         if (err) return;
-        const body = {
+        const post = {
             title: $('title').value.trim(),
             content: $('content').value.trim(),
             meetingPurpose: state.purpose,
@@ -505,13 +514,18 @@
             femaleCapacity: state.female,
             fee: feeInput.get()
         };
+        if (!POST_ID) post.matchType = matchType();
+        const body = new FormData();
+        body.append('post', new Blob([JSON.stringify(post)], { type: 'application/json' }));
+        if (coverFile) body.append('image', coverFile);
+        if (removeCover) body.append('removeImage', 'true');
         $('submit').disabled = true;
         try {
             if (POST_ID) {
                 await api(`/api/posts/${POST_ID}`, { method: 'PUT', body });
                 location.replace(`/posts/${POST_ID}`);
             } else {
-                const id = await api('/api/posts', { method: 'POST', body: { ...body, matchType: matchType() } });
+                const id = await api('/api/posts', { method: 'POST', body });
                 location.replace(`/posts/${id}`);
             }
         } catch (ex) {
@@ -534,6 +548,7 @@
             $('content').value = p.content;
             $('content').oninput();
             feeInput.set(p.fee);
+            if (p.imageUrl) { hasSavedCover = true; showCover(p.imageUrl); }
             Object.assign(state, {
                 region: p.region ?? '', place: p.place ?? '',
                 male: p.maleCapacity, female: p.femaleCapacity, purpose: p.meetingPurpose

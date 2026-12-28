@@ -6,8 +6,11 @@ let size = PAGE_SIZE;
 let shownIds = [];   // 지금 창에 보이는 알림
 
 const urlOf = (n) => {
+    if (!n.targetType) return null;
     // 주선자 신청: 관리자는 검증 화면으로, 신청자(승인·반려 결과)는 신청 화면으로
     if (n.type === 'SUBSCRIPTION') return n.targetType === 'HOST_APPLICATION' ? '/admin/hosts' : '/mypage/host';
+    if (n.type === 'MATCH_REQUEST') return `/chats?match=${n.targetId}`;   // 매칭 창을 바로 연다
+    if (n.type === 'RATING_REQUEST') return `/posts/${n.targetId}/rating`;
     if (n.targetType === 'CHAT_ROOM') return `/chats?room=${n.targetId}`;
     if (n.targetType === 'MEMBER') return `/profiles/${n.targetId}`;
     return n.type === 'APPLY' ? `/posts/${n.targetId}/applicants` : `/posts/${n.targetId}`;
@@ -15,10 +18,18 @@ const urlOf = (n) => {
 
 function item(n) {
     const a = el('a', 'noti-item', n.content);
-    a.href = urlOf(n);
+    const url = urlOf(n);
+    a.href = url ?? '#';
     a.append(el('time', null, timeAgo(n.createdAt)));
     a.onclick = async (e) => {
         e.preventDefault();
+        if (!url) {
+            try {
+                await api(`/api/notifications/read/${n.id}`, { method: 'PATCH' });
+                await load();
+            } catch (ex) { alert(ex.message); }
+            return;
+        }
         toggle(false);   // 열린 채 떠나면 뒤로가기 때 브라우저 캐시(bfcache)가 열린 창을 그대로 복원한다
         // 읽음 처리에 실패해도 이동은 한다
         await api(`/api/notifications/read/${n.id}`, { method: 'PATCH' }).catch(() => {});

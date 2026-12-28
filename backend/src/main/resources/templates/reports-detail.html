@@ -9,6 +9,7 @@
         dl { display: grid; grid-template-columns: 120px 1fr; gap: 14px 12px; margin: 0 0 24px; }
         dt { color: #888; }
         dd { margin: 0; white-space: pre-wrap; }
+        #actions[hidden] { display: none; }
     </style>
 </head>
 <body>
@@ -22,6 +23,24 @@
         <button class="btn" type="button" data-status="REJECTED">반려</button>
         <button class="btn dark" type="button" data-status="RESOLVED">처리 완료</button>
     </div>
+    <form class="box" id="restrict" style="margin-top: 24px" novalidate hidden>
+        <h2 style="margin: 0 0 6px; font-size: 18px">채팅 제재</h2>
+        <p class="hint">피신고자가 정한 기간 동안 메시지를 보낼 수 없고, 이 신고는 처리 완료돼요.</p>
+        <div class="field">
+            <label for="days">제재 기간</label>
+            <select class="input" id="days">
+                <option value="1">1일</option>
+                <option value="3">3일</option>
+                <option value="7">7일</option>
+                <option value="30">30일</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="reason">제재 사유</label>
+            <textarea class="input" id="reason" maxlength="300"></textarea>
+        </div>
+        <button class="btn dark block" type="submit">채팅 제재하기</button>
+    </form>
 </main>
 
 <script src="/js/common.js"></script>
@@ -68,19 +87,37 @@
             dl.append(el('dt', null, k), dd);
         }
         root.replaceChildren(dl);
-        document.getElementById('actions').hidden = r.status !== 'RECEIVED';
+        const handled = r.status !== 'RECEIVED';
+        document.getElementById('actions').hidden = handled;
+        document.getElementById('restrict').hidden = handled;
     }
 
-    document.querySelectorAll('#actions button').forEach(b => b.onclick = async () => {
-        if (!confirm(`${b.textContent} 처리할까요?`)) return;
+    async function handle(url, options) {
+        const buttons = document.querySelectorAll('#actions button, #restrict button');
         error.textContent = '';
+        buttons.forEach(b => b.disabled = true);
         try {
-            await api(`/api/admin/reports/${REPORT_ID}?status=${b.dataset.status}`, { method: 'PATCH' });
-            await load();
+            await api(url, options);
         } catch (e) {
             error.textContent = e.message;
         }
+        await load();
+        buttons.forEach(b => b.disabled = false);
+    }
+
+    document.querySelectorAll('#actions button').forEach(b => b.onclick = () => {
+        if (!confirm(b.dataset.status === 'REJECTED' ? '이 신고를 반려할까요?' : '이 신고를 처리 완료할까요?')) return;
+        handle(`/api/admin/reports/${REPORT_ID}?status=${b.dataset.status}`, { method: 'PATCH' });
     });
+
+    document.getElementById('restrict').onsubmit = (e) => {
+        e.preventDefault();
+        const days = Number(document.getElementById('days').value);
+        const reason = document.getElementById('reason').value.trim();
+        if (!reason) return error.textContent = '제재 사유를 입력해 주세요.';
+        if (!confirm(`피신고자의 채팅을 ${days}일 동안 제한할까요?`)) return;
+        handle('/api/admin/reports', { method: 'POST', body: { reportId: REPORT_ID, days, reason } });
+    };
 
     load();
 </script>

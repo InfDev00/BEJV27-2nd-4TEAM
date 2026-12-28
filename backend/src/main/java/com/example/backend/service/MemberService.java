@@ -33,15 +33,18 @@ public class MemberService {
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
     private final TokenManager tokenManager;
+    private final ProfileImageService profileImageService;
 
     public MemberService(ParticipationService participationService,
                          ChatRoomService chatRoomService,
-                         MemberRepository memberRepository, PasswordEncoder passwordEncoder, TokenManager tokenManager) {
+                         MemberRepository memberRepository, PasswordEncoder passwordEncoder, TokenManager tokenManager,
+                         ProfileImageService profileImageService) {
         this.participationService = participationService;
         this.chatRoomService = chatRoomService;
         this.memberRepository = memberRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenManager = tokenManager;
+        this.profileImageService = profileImageService;
     }
 
     public MemberResponseDto getMemberById(Long memberId) {
@@ -52,7 +55,7 @@ public class MemberService {
         return MemberResponseDto.from(member);
     }
 
-    public List<MemberResponseDto> getMembers(int pageNumber, int pageSize) {
+    public List<MemberResponseDto> getMembers(int pageNumber, int pageSize, String keyword) {
 
         if (pageNumber < 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "페이지 번호는 0보다 커야합니다.");
@@ -63,7 +66,10 @@ public class MemberService {
         }
 
         PageRequest pageRequest = PageRequest.of(pageNumber, pageSize, Sort.by("name").ascending().and(Sort.by("id").ascending()));
-        Slice<Member> page = memberRepository.findAllMembers(pageRequest);
+        String trimmed = keyword == null ? "" : keyword.trim();
+        Slice<Member> page = trimmed.isEmpty()
+                ? memberRepository.findAllMembers(pageRequest)
+                : memberRepository.findByEmailContainingOrNicknameContaining(trimmed, trimmed, pageRequest);
         List<Member> members = page.getContent();
 
         return members.stream()
@@ -118,9 +124,11 @@ public class MemberService {
 
         participationService.cancelAllByMember(memberId);
         chatRoomService.leaveAllByMemberId(memberId);
+        profileImageService.deleteAllByMember(memberId);
         member.withdraw();
         tokenManager.blacklistAccessToken(accessToken);
         tokenManager.deleteRefreshToken(memberId);
+        tokenManager.blockMember(memberId); // 다른 기기에서 발급받은 토큰까지 차단
     }
 
 }

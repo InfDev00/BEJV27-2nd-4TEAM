@@ -34,6 +34,7 @@ public class ChatRoomService {
     private final NotificationService notificationService;
     private final ApplicationEventPublisher eventPublisher;
     private final SimpMessagingTemplate messagingTemplate;
+    private final BlockService blockService;
 
     @Autowired
     public ChatRoomService(ChatRoomRepository chatRoomRepository,
@@ -44,7 +45,8 @@ public class ChatRoomService {
                            MemberRestrictionRepository memberRestrictionRepository,
                            NotificationService notificationService,
                            ApplicationEventPublisher eventPublisher,
-                           SimpMessagingTemplate messagingTemplate) {
+                           SimpMessagingTemplate messagingTemplate,
+                           BlockService blockService) {
         this.chatRoomRepository = chatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
         this.chatMessageRepository = chatMessageRepository;
@@ -54,6 +56,7 @@ public class ChatRoomService {
         this.notificationService = notificationService;
         this.eventPublisher = eventPublisher;
         this.messagingTemplate = messagingTemplate;
+        this.blockService = blockService;
     }
 
     @Transactional
@@ -64,45 +67,46 @@ public class ChatRoomService {
         if (post.getStatus() != PostStatus.CLOSED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "모집 마감된 게시글만 채팅방을 만들 수 있습니다.");
         }
+
+        List<Member> members = new ArrayList<>();
+        members.add(post.getMember());
+        participationRepository
+                .findByPost_IdAndHostFalseAndStatusOrderByCreatedAtAsc(postId, ParticipationStatus.ACCEPTED)
+                .forEach(p -> members.add(p.getMember()));
+
+        ChatRoomType roomType = post.getMatchType() == MatchType.MEETING ? ChatRoomType.GROUP : ChatRoomType.DIRECT;
+        ChatRoom room = saveRoom(roomType,post, members);
+
+        members.forEach(m -> notificationService.notifyChatRoomCreate(m, room));
+
+        return ChatRoomDto.from(room, members);
+    }
+
+    @Transactional
+    public ChatRoomDto createDirectRoom(Member first, Member second) {
+        List<Member> members = List.of(first, second);
+        // 단체방이 이미 존재하므로 null 처리
+        return ChatRoomDto.from(saveRoom(ChatRoomType.DIRECT, null, members), members);
+    }
+
+    private ChatRoom saveRoom(ChatRoomType roomType, Post post, List<Member> members) {
         ChatRoom room = chatRoomRepository.save(ChatRoom.builder()
-                .roomType(post.getMatchType() == MatchType.MEETING ? ChatRoomType.GROUP : ChatRoomType.DIRECT)
+                .roomType(roomType)
                 .post(post)
                 .build());
 
-        List<ChatRoomMember> members = new ArrayList<>();
-        // 주선자 추가
-        members.add(
-                ChatRoomMember.builder()
-                        .room(room)
-                        .member(post.getMember())
-                        .build()
-        );
-        // 참여자 추가
-        participationRepository
-                .findByPost_IdAndHostFalseAndStatusOrderByCreatedAtAsc(postId, ParticipationStatus.ACCEPTED)
-                .stream()
-                .map(p -> ChatRoomMember
-                        .builder()
-                        .room(room)
-                        .member(p.getMember())
-                        .build())
-                .forEach(members::add);
+        chatRoomMemberRepository.saveAll(members.stream()
+                .map(m -> ChatRoomMember.builder().room(room).member(m).build())
+                .toList());
 
-        chatRoomMemberRepository.saveAll(members);
-
-        ChatMessage introMessage = ChatMessage.builder()
+        chatMessageRepository.save(ChatMessage.builder()
                 .messageType(ChatMessageType.SYSTEM)
                 .content("채팅방이 생성되었습니다.")
                 .room(room)
-                .sender(post.getMember())
-                .build();
+                .sender(members.getFirst())
+                .build());
 
-        members.forEach(m ->
-                notificationService.notifyChatRoomCreate(m.getMember(), room));
-
-        chatMessageRepository.save(introMessage);
-        return new ChatRoomDto(room.getRoomId(), room.getRoomType(),
-                members.stream().map(ChatRoomDto.MemberDto::from).toList(), List.of());
+        return room;
     }
 
     @Transactional
@@ -138,6 +142,8 @@ public class ChatRoomService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "문장 길이가 맞지 않습니다.");
         ChatRoomMember roomMember = chatRoomMemberRepository.findActiveByRoomIdAndMemberId(roomId, memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 멤버 아닙니다."));
+
+        validatePartnerNotBlocked(roomMember.getRoom(), memberId);
 
         ChatMessage message = ChatMessage.builder()
                 .room(roomMember.getRoom())
@@ -219,6 +225,17 @@ public class ChatRoomService {
                         }
                     };
                 }).toList();
+    }
+
+    // 1:1 채팅은 둘 중 한 명이라도 차단했으면 메시지를 보낼 수 없다 (단체 채팅은 미팅 진행을 위해 막지 않는다)
+    private void validatePartnerNotBlocked(ChatRoom room, Long memberId) {
+        if (room.getRoomType() != ChatRoomType.DIRECT) return;
+
+        chatRoomMemberRepository.findAllActiveByRoomId(room.getRoomId())
+                .stream()
+                .map(m -> m.getMember().getId())
+                .filter(id -> !id.equals(memberId))
+                .forEach(partnerId -> blockService.validateNotBlocked(memberId, partnerId));
     }
 
     private List<ChatMessageResponseDto> loadPage(Long roomId, Long before) {
