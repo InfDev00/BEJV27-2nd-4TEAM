@@ -9,6 +9,7 @@ const urlOf = (n) => {
     // 주선자 신청: 관리자는 검증 화면으로, 신청자(승인·반려 결과)는 신청 화면으로
     if (n.type === 'SUBSCRIPTION') return n.targetType === 'HOST_APPLICATION' ? '/admin/hosts' : '/mypage/host';
     if (n.type === 'MATCH_REQUEST') return `/chats?match=${n.targetId}`;   // 매칭 창을 바로 연다
+    if (n.type === 'RATING_REQUEST') return `/posts/${n.targetId}/rating`;
     if (n.targetType === 'CHAT_ROOM') return `/chats?room=${n.targetId}`;
     if (n.targetType === 'MEMBER') return `/profiles/${n.targetId}`;
     return n.type === 'APPLY' ? `/posts/${n.targetId}/applicants` : `/posts/${n.targetId}`;
