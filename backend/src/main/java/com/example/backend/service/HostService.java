@@ -26,22 +26,27 @@ public class HostService {
     private final PostRepository postRepository;
     private final HostRatingRepository hostRatingRepository;
     private final ParticipationRepository participationRepository;
+    private final VerificationService verificationService;
 
     public HostService(HostRepository hostRepository,
                        MemberRepository memberRepository, NotificationService notificationService, PostRepository postRepository,
-                       HostRatingRepository hostRatingRepository, ParticipationRepository participationRepository) {
+                       HostRatingRepository hostRatingRepository, ParticipationRepository participationRepository,
+                       VerificationService verificationService) {
         this.hostRepository = hostRepository;
         this.memberRepository = memberRepository;
         this.notificationService = notificationService;
         this.postRepository = postRepository;
         this.hostRatingRepository = hostRatingRepository;
         this.participationRepository = participationRepository;
+        this.verificationService = verificationService;
     }
 
     @Transactional
     public HostApplicationDto apply(Long memberId, String introduction) {
         if (introduction != null && introduction.length() > 1000)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "소개글은 1000자까지만 가능합니다.");
+
+        verificationService.validateHostVerified(memberId);
 
         Optional<HostApplication> existing = hostRepository.findByMemberId(memberId);
         if (existing.isPresent()) {
@@ -78,10 +83,22 @@ public class HostService {
     }
 
     @Transactional(readOnly = true)
+    public Page<HostApplication> findAllToEntity(int page, int size) {
+        PageRequest pageRequest = PageRequest.of(page, size);
+        return hostRepository.findAll(pageRequest);
+    }
+
+    @Transactional(readOnly = true)
     public HostApplicationDto findById(Long applicationId) {
         HostApplication application = hostRepository.findById(applicationId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 신청은 없습니다."));
         return HostApplicationDto.from(application);
+    }
+
+    @Transactional(readOnly = true)
+    public HostApplication findByIdToEntity(Long applicationId) {
+        return hostRepository.findById(applicationId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 신청은 없습니다."));
     }
 
     @Transactional(readOnly = true)
@@ -93,7 +110,9 @@ public class HostService {
 
     @Transactional
     public HostApplicationDto approve(Long applicationId, Long reviewerId) {
-        return review(applicationId, reviewerId, HostApplicationStatus.APPROVED, null);
+        // 인증이 필수가 되기 전에 들어온 신청도 있으므로 승인할 때 한번 더 확인한다
+        verificationService.validateHostVerified(findById(applicationId).memberId());
+        return review(applicationId, reviewerId, HostApplicationStatus.APPROVED,null);
     }
 
     @Transactional
@@ -113,7 +132,9 @@ public class HostService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "대기 상태의 요청만 리뷰 가능합니다.");
 
         Member reviewer = memberRepository.findById(reviewerId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "리뷰어가 존재하지 않습니다."));
+                .filter(m -> m.getStatus() == MemberStatus.ACTIVE)
+                .filter(m -> m.getRole() == MemberRole.ADMIN)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "관리자만 처리할 수 있습니다."));
         application.updater()
                 .reviewer(reviewer)
                 .status(status)

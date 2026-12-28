@@ -43,12 +43,20 @@
         return b;
     };
 
-    // ⋯ 메뉴: 신고 (차단은 API가 생기면 추가)
-    function menu() {
+    // ⋯ 메뉴: 차단 · 신고
+    function menu(nickname) {
         const wrap = el('div', 'menu');
         const list = el('div', 'menu-list');
         list.hidden = true;
-        list.append(button('신고하기', null, () => location.href = `/report?targetType=PROFILE&targetId=${MEMBER_ID}`));
+        list.append(button('차단하기', null, async () => {
+            if (!confirm(`${nickname}님을 차단할까요? 서로의 프로필과 글을 볼 수 없게 돼요.`)) return;
+            try {
+                await api(`/api/blocks/${MEMBER_ID}`, { method: 'POST' });
+                location.replace('/mypage/contacts');   // 차단하면 이 프로필은 더 볼 수 없다
+            } catch (e) {
+                alert(e.message);
+            }
+        }), button('신고하기', null, () => location.href = `/report?targetType=PROFILE&targetId=${MEMBER_ID}`));
         const btn = button('⋯', 'menu-btn', (e) => {
             e.stopPropagation();
             list.hidden = !list.hidden;
@@ -92,15 +100,16 @@
     }
 
     async function load() {
-        let p;
+        let p, photos;
         try {
-            p = await api(`/api/profiles/${MEMBER_ID}`);
+            [p, photos] = await Promise.all([api(`/api/profiles/${MEMBER_ID}`),
+                fetchPhotos(MEMBER_ID).catch(() => null)]);   // 사진 조회가 실패해도 프로필은 보여 준다
         } catch (e) {
             root.replaceChildren(el('p', 'msg', e.message));   // 탈퇴·미등록·차단 회원
             return;
         }
         document.title = `${p.nickname} - 취향저격`;
-        root.replaceChildren(profileView(p, followActions(p), { menu: menu(), age: AGE }));
+        root.replaceChildren(profileView(p, followActions(p), { menu: menu(p.nickname), age: AGE, photos }));
     }
 
     load();
