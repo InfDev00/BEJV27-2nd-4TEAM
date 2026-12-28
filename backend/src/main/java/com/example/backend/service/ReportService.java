@@ -3,6 +3,8 @@ package com.example.backend.service;
 import com.example.backend.model.dto.ReportDto;
 import com.example.backend.model.dto.ReportResponseDto;
 import com.example.backend.model.entity.*;
+import com.example.backend.model.enums.MemberRole;
+import com.example.backend.model.enums.MemberStatus;
 import com.example.backend.model.enums.ReportStatus;
 import com.example.backend.model.enums.ReportTargetType;
 import com.example.backend.model.repository.*;
@@ -30,15 +32,17 @@ public class ReportService {
     private final PostRepository postRepository;
     private final ProfileRepository profileRepository;
     private final BlockService blockService;
+    private final NotificationService notificationService;
 
     @Autowired
-    public ReportService(ReportRepository reportRepository, MemberRepository memberRepository, CommentRepository commentRepository, PostRepository postRepository, ProfileRepository profileRepository, BlockService blockService) {
+    public ReportService(ReportRepository reportRepository, MemberRepository memberRepository, CommentRepository commentRepository, PostRepository postRepository, ProfileRepository profileRepository, BlockService blockService, NotificationService notificationService) {
         this.reportRepository = reportRepository;
         this.memberRepository = memberRepository;
         this.commentRepository = commentRepository;
         this.postRepository = postRepository;
         this.profileRepository = profileRepository;
         this.blockService = blockService;
+        this.notificationService = notificationService;
     }
 
     // 신고 저장 기능
@@ -73,7 +77,7 @@ public class ReportService {
                 .reportedMember(reportedMember)
                 .detail(dto.detail())
                 .reason(dto.reason())
-                .targetId(dto.targetId())
+                .targetId(String.valueOf(targetId))
                 .targetType(dto.targetType())
                 .build();
         reportRepository.save(report);
@@ -113,11 +117,23 @@ public class ReportService {
 
     // 신고 처리 상태를 업데이트
     @Transactional
-    public void updateStatus(Long reportId, Long adminId, ReportStatus status) {
-        Report report = reportRepository.findById(reportId).orElseThrow(
+    public Report updateStatus(Long reportId, Long adminId, ReportStatus status) {
+        if (status != ReportStatus.RESOLVED && status != ReportStatus.REJECTED)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "신고는 처리 완료 또는 반려로만 변경할 수 있습니다.");
+
+        Member admin = memberRepository.findById(adminId)
+                .filter(m -> m.getStatus() == MemberStatus.ACTIVE)
+                .filter(m -> m.getRole() == MemberRole.ADMIN)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "관리자만 처리할 수 있습니다."));
+
+        Report report = reportRepository.findWithLockById(reportId).orElseThrow(
                 () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "찾는 신고가 존재하지 않습니다."));
-        Member admin = memberRepository.getReferenceById(adminId);
+        if (report.getStatus() != ReportStatus.RECEIVED)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 처리된 신고입니다.");
+
         report.change(admin, status);
+        notificationService.notifyReportResult(report);
+        return report;
     }
 
     // 신고한 대상 타입에 따라 신고당한 회원의 정보를 가져온다.

@@ -2,6 +2,7 @@ package com.example.backend.controller;
 
 import com.example.backend.model.dto.host.HostApplicationDto;
 import com.example.backend.model.dto.host.HostRatingDto;
+import com.example.backend.model.dto.host.HostReviewDto;
 import com.example.backend.security.ApiResponse;
 import com.example.backend.service.HostService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,27 +62,27 @@ public class HostApiController {
     // 관리자 전용 -------------------------------------------------------
 
     @GetMapping("/admin/hosts")
-    public ResponseEntity<ApiResponse<Page<HostApplicationDto>>> findAll(@RequestParam(defaultValue = "0") int page,
+    public ResponseEntity<ApiResponse<Page<HostReviewDto>>> findAll(@RequestParam(defaultValue = "0") int page,
                                                                          @RequestParam(defaultValue = "10") int size) {
         return ResponseEntity.ok(ApiResponse.success("전체 신청 탐색 성공",
                 hostService.findAll(page, size)));
     }
 
     @GetMapping("/admin/hosts/{applicationId}")
-    public ResponseEntity<ApiResponse<HostApplicationDto>> findById(@PathVariable Long applicationId) {
+    public ResponseEntity<ApiResponse<HostReviewDto>> findById(@PathVariable Long applicationId) {
         return ResponseEntity.ok(ApiResponse.success("해당 신청 탐색 성공",
                 hostService.findById(applicationId)));
     }
 
     @PatchMapping("/admin/hosts/{applicationId}/approve")
-    public ResponseEntity<ApiResponse<HostApplicationDto>> approve(@PathVariable Long applicationId,
+    public ResponseEntity<ApiResponse<HostReviewDto>> approve(@PathVariable Long applicationId,
                                                                   @AuthenticationPrincipal Long memberId) {
         return ResponseEntity.ok(ApiResponse.success("신청 수락 성공",
                 hostService.approve(applicationId, memberId)));
     }
 
     @PatchMapping("/admin/hosts/{applicationId}/reject")
-    public ResponseEntity<ApiResponse<HostApplicationDto>> reject(@PathVariable Long applicationId,
+    public ResponseEntity<ApiResponse<HostReviewDto>> reject(@PathVariable Long applicationId,
                                                                   @AuthenticationPrincipal Long memberId,
                                                                   @RequestBody HostApplicationDto request) {
         return ResponseEntity.ok(ApiResponse.success("신청 거절 성공",

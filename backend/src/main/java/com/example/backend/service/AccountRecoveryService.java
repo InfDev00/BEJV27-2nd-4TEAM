@@ -8,6 +8,7 @@ import com.example.backend.model.entity.Member;
 import com.example.backend.model.enums.MemberStatus;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.security.TokenManager;
+import com.example.backend.util.PhoneNumbers;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
@@ -138,8 +139,8 @@ public class AccountRecoveryService {
     }
 
     private static String normalizePhone(String phone) {
-        String digits = phone == null ? "" : phone.replaceAll("\\D", "").replaceFirst("^820?", "0");
-        if (!digits.matches("0\\d{9,10}")) {
+        String digits = PhoneNumbers.normalize(phone);
+        if (!PhoneNumbers.isValid(digits)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "전화번호 형식이 올바르지 않습니다.");
         }
         return digits;

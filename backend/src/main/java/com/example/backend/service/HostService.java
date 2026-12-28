@@ -2,6 +2,7 @@ package com.example.backend.service;
 
 import com.example.backend.model.dto.host.HostApplicationDto;
 import com.example.backend.model.dto.host.HostRatingDto;
+import com.example.backend.model.dto.host.HostReviewDto;
 import com.example.backend.model.entity.*;
 import com.example.backend.model.enums.*;
 import com.example.backend.model.repository.*;
@@ -16,26 +17,34 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class HostService {
+    private static final Set<VerifyType> REQUIRED_VERIFICATIONS = Set.of(VerifyType.PHONE, VerifyType.REGION);
+
     private final HostRepository hostRepository;
     private final MemberRepository memberRepository;
     private final NotificationService notificationService;
     private final PostRepository postRepository;
     private final HostRatingRepository hostRatingRepository;
     private final ParticipationRepository participationRepository;
+    private final VerificationRepository verificationRepository;
 
     public HostService(HostRepository hostRepository,
                        MemberRepository memberRepository, NotificationService notificationService, PostRepository postRepository,
-                       HostRatingRepository hostRatingRepository, ParticipationRepository participationRepository) {
+                       HostRatingRepository hostRatingRepository, ParticipationRepository participationRepository,
+                       VerificationRepository verificationRepository) {
         this.hostRepository = hostRepository;
         this.memberRepository = memberRepository;
         this.notificationService = notificationService;
         this.postRepository = postRepository;
         this.hostRatingRepository = hostRatingRepository;
         this.participationRepository = participationRepository;
+        this.verificationRepository = verificationRepository;
     }
 
     @Transactional
@@ -72,28 +81,18 @@ public class HostService {
     }
 
     @Transactional(readOnly = true)
-    public Page<HostApplicationDto> findAll(int page, int size) {
-        Pageable pageable = PageRequest.of(page, size);
-        return hostRepository.findAll(pageable).map(HostApplicationDto::from);
+    public Page<HostReviewDto> findAll(int page, int size) {
+        Page<HostApplication> applications = hostRepository.findAll(PageRequest.of(page, size));
+        Map<Long, Set<VerifyType>> verified = findVerifiedTypes(
+                applications.getContent().stream().map(a -> a.getMember().getId()).toList());
+        return applications.map(a -> HostReviewDto.from(a, verified.getOrDefault(a.getMember().getId(), Set.of())));
     }
 
     @Transactional(readOnly = true)
-    public Page<HostApplication> findAllToEntity(int page, int size) {
-        PageRequest pageRequest = PageRequest.of(page, size);
-        return hostRepository.findAll(pageRequest);
-    }
-
-    @Transactional(readOnly = true)
-    public HostApplicationDto findById(Long applicationId) {
+    public HostReviewDto findById(Long applicationId) {
         HostApplication application = hostRepository.findById(applicationId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 신청은 없습니다."));
-        return HostApplicationDto.from(application);
-    }
-
-    @Transactional(readOnly = true)
-    public HostApplication findByIdToEntity(Long applicationId) {
-        return hostRepository.findById(applicationId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 신청은 없습니다."));
+        return HostReviewDto.from(application, findVerifiedTypes(application));
     }
 
     @Transactional(readOnly = true)
@@ -104,20 +103,20 @@ public class HostService {
     }
 
     @Transactional
-    public HostApplicationDto approve(Long applicationId, Long reviewerId) {
+    public HostReviewDto approve(Long applicationId, Long reviewerId) {
         return review(applicationId, reviewerId, HostApplicationStatus.APPROVED, null);
     }
 
     @Transactional
-    public HostApplicationDto reject(Long applicationId, Long reviewerId, String rejectReason) {
+    public HostReviewDto reject(Long applicationId, Long reviewerId, String rejectReason) {
         if (!StringUtils.hasText(rejectReason) || rejectReason.length() > 300)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "거절 사유를 적절하게 입력해주세요.");
 
         return review(applicationId, reviewerId, HostApplicationStatus.REJECTED, rejectReason);
     }
 
-    private HostApplicationDto review(Long applicationId, Long reviewerId,
-                                      HostApplicationStatus status, String rejectReason) {
+    private HostReviewDto review(Long applicationId, Long reviewerId,
+                                 HostApplicationStatus status, String rejectReason) {
         HostApplication application = hostRepository.findById(applicationId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 신청은 없습니다."));
 
@@ -128,6 +127,10 @@ public class HostService {
                 .filter(m -> m.getStatus() == MemberStatus.ACTIVE)
                 .filter(m -> m.getRole() == MemberRole.ADMIN)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "관리자만 처리할 수 있습니다."));
+
+        Set<VerifyType> verifiedTypes = findVerifiedTypes(application);
+        if (status == HostApplicationStatus.APPROVED) validateVerified(verifiedTypes);
+
         application.updater()
                 .reviewer(reviewer)
                 .status(status)
@@ -136,7 +139,28 @@ public class HostService {
 
         notificationService.notifyHostResult(application);
 
-        return HostApplicationDto.from(application);
+        return HostReviewDto.from(application, verifiedTypes);
+    }
+
+    private void validateVerified(Set<VerifyType> verifiedTypes) {
+        if (verifiedTypes.containsAll(REQUIRED_VERIFICATIONS)) return;
+
+        String missing = !verifiedTypes.contains(VerifyType.PHONE) && !verifiedTypes.contains(VerifyType.REGION)
+                ? "휴대폰 인증과 동네 인증"
+                : verifiedTypes.contains(VerifyType.PHONE) ? "동네 인증" : "휴대폰 인증";
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "신청자가 " + missing + "을 마쳐야 승인할 수 있습니다.");
+    }
+
+    private Set<VerifyType> findVerifiedTypes(HostApplication application) {
+        Long memberId = application.getMember().getId();
+        return findVerifiedTypes(List.of(memberId)).getOrDefault(memberId, Set.of());
+    }
+
+    private Map<Long, Set<VerifyType>> findVerifiedTypes(List<Long> memberIds) {
+        return verificationRepository.findByMember_IdInAndVerifyTypeInAndStatus(
+                        memberIds, REQUIRED_VERIFICATIONS, VerificationStatus.VERIFIED).stream()
+                .collect(Collectors.groupingBy(v -> v.getMember().getId(),
+                        Collectors.mapping(Verification::getVerifyType, Collectors.toSet())));
     }
 
     @Transactional

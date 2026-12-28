@@ -8,6 +8,7 @@ import com.example.backend.model.enums.MemberStatus;
 import com.example.backend.model.repository.BlockRepository;
 import com.example.backend.model.repository.FollowRepository;
 import com.example.backend.model.repository.MemberRepository;
+import com.example.backend.util.PhoneNumbers;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -75,7 +76,7 @@ public class BlockService {
         }
         Set<String> numbers = phones.stream()
                 .filter(Objects::nonNull)
-                .map(BlockService::normalizePhone)
+                .map(PhoneNumbers::normalize)
                 .collect(Collectors.toSet());
 
         Set<Long> alreadyBlockedIds = blockRepository.findBlockedIds(blockerId);
@@ -156,11 +157,6 @@ public class BlockService {
         }
         followRepository.findByFollower_IdAndFollowing_Id(blockerId, blockedUser.getId())
                 .ifPresent(followRepository::delete);
-    }
-
-    // +82 10-1234-5678, 010-1234-5678 -> 01012345678 (회원 번호가 저장된 형식)
-    private static String normalizePhone(String phone) {
-        return phone.replaceAll("\\D", "").replaceFirst("^820?", "0");
     }
 
     private static ResponseStatusException alreadyBlocked() {
