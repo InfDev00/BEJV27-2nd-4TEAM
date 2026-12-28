@@ -28,6 +28,7 @@ DROP TABLE IF EXISTS notifications;
 DROP TABLE IF EXISTS participations;
 DROP TABLE IF EXISTS post_likes;
 DROP TABLE IF EXISTS comments;
+DROP TABLE IF EXISTS post_cancellation_requests;
 DROP TABLE IF EXISTS posts;
 DROP TABLE IF EXISTS member_agreements;
 DROP TABLE IF EXISTS follows;
@@ -197,6 +198,39 @@ CREATE TABLE posts
                                         male_capacity + female_capacity >= 2),
     CONSTRAINT chk_post_fee CHECK (fee >= 0)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '게시글';
+
+-- ---------------------------------------------------------------------
+-- PostCancellationRequest (확정 모임 취소 신청)
+-- ---------------------------------------------------------------------
+CREATE TABLE post_cancellation_requests
+(
+    request_id    BIGINT       NOT NULL AUTO_INCREMENT,
+    post_id       BIGINT       NOT NULL,
+    requester_id  BIGINT       NOT NULL,
+    reason        VARCHAR(500) NOT NULL,
+    status        VARCHAR(20)  NOT NULL DEFAULT 'PENDING',
+    reviewer_id   BIGINT       NULL,
+    review_reason VARCHAR(500) NULL,
+    requested_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    decided_at    DATETIME     NULL,
+
+    PRIMARY KEY (request_id),
+
+    KEY idx_cancellation_post_status (post_id, status),
+
+    CONSTRAINT fk_cancellation_post
+        FOREIGN KEY (post_id) REFERENCES posts (post_id),
+
+    CONSTRAINT fk_cancellation_requester
+        FOREIGN KEY (requester_id) REFERENCES members (member_id),
+
+    CONSTRAINT fk_cancellation_reviewer
+        FOREIGN KEY (reviewer_id) REFERENCES members (member_id)
+
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci
+  COMMENT = '확정 모임 취소 신청';
 
 -- ---------------------------------------------------------------------
 -- Comment (댓글, 대댓글)

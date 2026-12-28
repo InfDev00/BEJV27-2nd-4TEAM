@@ -258,6 +258,29 @@
         }
     }
 
+    // 취소된 채팅방 입력창 비활성화
+    function setChatReadOnly(roomId, readOnly) {
+
+        if (current?.roomId !== roomId) return;
+
+        current.readOnly = readOnly !== false;
+
+        const composer = document.querySelector('.composer');
+        if (!composer) return;
+
+        const input = composer.querySelector('input');
+        const send = composer.querySelector('button');
+
+        const disabled = !current.loaded || current.readOnly;
+
+        input.disabled = disabled;
+        send.disabled = disabled;
+
+        input.placeholder = current.readOnly
+            ? '취소된 모임은 대화 기록만 조회할 수 있어요.'
+            : '메시지를 입력해 주세요';
+    }
+
     // ── 대화방 열기
     async function openRoom(roomId) {
         const r = roomById(roomId);
@@ -311,9 +334,14 @@
         input.maxLength = 1000;
         input.setAttribute('aria-label', '메시지');
         const send = el('button', 'btn dark', '전송');
+        input.disabled = true;
+        send.disabled = true;
         form.append(input, send);
         form.onsubmit = (e) => {
             e.preventDefault();
+            if (current?.roomId !== roomId
+                || !current.loaded
+                || current.readOnly) return;
             const content = input.value.trim();
             if (!content || !client.connected) return;
             client.publish({ destination: `/app/${roomId}`, body: JSON.stringify({ content }) });
@@ -335,6 +363,7 @@
             current.msgs = chats.slice();
             current.hasMore = chats.length === PAGE_SIZE;
             current.loaded = true;
+            setChatReadOnly(roomId, data.readOnly);
             current.members = data.members;
             current.memberCount = data.members.length;
             // 1:1 상대는 멤버 목록에서 구한다 (상대가 나갔으면 없음 → 프로필·차단·신고 메뉴 숨김)
@@ -449,7 +478,9 @@
 
     // 누가 나가면(SYSTEM 메시지) 멤버를 다시 받아 인원·참여자 목록·1:1 상대 정보만 갱신한다 (입력 중인 글과 스크롤은 유지)
     async function refreshMembers(r) {
-        const { members, chats } = await api(`/api/chatroom/${r.roomId}`);
+        const { members, chats, readOnly } = await api(`/api/chatroom/${r.roomId}`);
+
+        setChatReadOnly(r.roomId, readOnly);
         r.memberCount = members.length;
         const partnerId = members.find(m => m.memberId !== MY_ID)?.memberId ?? null;
         if (r.type === 'DIRECT' && !partnerId) r.title = '알 수 없음';   // 서버 목록 조회와 같은 표시

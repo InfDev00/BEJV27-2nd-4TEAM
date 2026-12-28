@@ -28,6 +28,7 @@ public record PostDetailResponseDto(
         LocalDateTime closedAt,
         long likeCount,
         boolean liked,
-        String imageUrl
+        String imageUrl,
+        boolean chatRoomCreated
 ) {
 }

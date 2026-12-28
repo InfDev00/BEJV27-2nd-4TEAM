@@ -35,6 +35,11 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     List<Payment> findAllByMember_IdAndPaymentTypeAndStatusInOrderByCreatedAtDesc(
             Long memberId, PaymentType paymentType, Collection<PaymentStatus> statuses);
 
+
+    // 결제 대기 또는 결제 완료 내역 존재 여부 확인
+    boolean existsByParticipationIdInAndStatusIn(Collection<Long> participationIds,
+            Collection<PaymentStatus> statuses);
+
     // 중복 환불 방지
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Payment> findWithLockById(Long id);
