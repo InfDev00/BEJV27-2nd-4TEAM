@@ -23,6 +23,7 @@ import java.nio.file.NoSuchFileException;
 import com.example.backend.model.enums.ImageType;
 import com.example.backend.model.repository.ChatRoomRepository;
 
+import java.time.LocalDateTime;
 import java.util.Map;
 
 @Service
@@ -506,6 +507,27 @@ public class PostService {
         if (post.getStatus() != PostStatus.CANCELLED) {
             cancelRecruitment(post);
         }
+
+        softDelete(post);
+    }
+
+    @Transactional
+    public void deleteAllByMember(Long memberId) {
+        LocalDateTime now = LocalDateTime.now();
+
+        for (Post post : postRepository.findAllByMemberIdForUpdate(memberId)) {
+            if (post.getStatus() != PostStatus.CANCELLED && !isMeetingHeld(post, now)) {
+                cancelRecruitment(post);
+            }
+            softDelete(post);
+        }
+    }
+
+    private boolean isMeetingHeld(Post post, LocalDateTime now) {
+        return !post.getMeetAt().isAfter(now) && chatRoomRepository.existsByPost_Id(post.getId());
+    }
+
+    private void softDelete(Post post) {
 
         // 삭제 전 기존 이미지 키 확보
         String oldKey = post.getImageUrl();
