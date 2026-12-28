@@ -4,6 +4,7 @@ import com.example.backend.model.dto.MatchDto;
 import com.example.backend.model.dto.chat.ChatRoomDto;
 import com.example.backend.model.entity.*;
 import com.example.backend.model.enums.*;
+import com.example.backend.model.repository.BlockRepository;
 import com.example.backend.model.repository.NotificationRepository;
 import com.example.backend.model.repository.ParticipationRepository;
 import com.example.backend.model.repository.PostRepository;
@@ -14,11 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
+import java.util.*;
 
 @Service
 public class MatchService {
@@ -28,15 +25,17 @@ public class MatchService {
     private final NotificationRepository notificationRepository;
     private final NotificationService notificationService;
     private final ChatRoomService chatRoomService;
+    private final BlockRepository blockRepository;
 
     @Autowired
     public MatchService(PostRepository postRepository,
-                        ParticipationRepository participationRepository, NotificationRepository notificationRepository, NotificationService notificationService, ChatRoomService chatRoomService) {
+                        ParticipationRepository participationRepository, NotificationRepository notificationRepository, NotificationService notificationService, ChatRoomService chatRoomService, BlockRepository blockRepository) {
         this.postRepository = postRepository;
         this.participationRepository = participationRepository;
         this.notificationRepository = notificationRepository;
         this.notificationService = notificationService;
         this.chatRoomService = chatRoomService;
+        this.blockRepository = blockRepository;
     }
 
     @Transactional
@@ -51,6 +50,9 @@ public class MatchService {
         Member receiver = findPostAttender(postId, receiverId);
         if(receiver.getGender().equals(sender.getGender())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "동성에게는 요청할 수 없습니다.");
+        }
+        if(blockRepository.existsByBlocker_IdAndBlockedUser_Id(senderId, receiverId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "차단된 사용자에겐 요청할 수 없습니다.");
         }
 
         Optional<Notification> optionalNotification = notificationRepository.findByPostIdBetween(postId, senderId, receiverId);
@@ -104,11 +106,15 @@ public class MatchService {
         checkEndedMeeting(post);
         Member me = findPostAttender(postId, memberId);
 
+        Set<Long> blockedIds = blockRepository.findBlockedIds(memberId);
         // 회원 번호 알림 미리 매칭
         Map<Long, Notification> matches = new HashMap<>();
         for (Notification n : notificationRepository.findAllMatches(postId, memberId)) {
-            boolean sentByMe = n.getSender().getId().equals(memberId);
-            matches.put(sentByMe ? n.getReceiver().getId() : n.getSender().getId(), n);
+            Long senderId = n.getSender().getId();
+            // 차단한 사람의 요청은 보여주지 않음
+            if(blockedIds.contains(senderId)) continue;
+
+            matches.put(senderId.equals(memberId) ? n.getReceiver().getId() : n.getSender().getId(), n);
         }
 
         return participationRepository
