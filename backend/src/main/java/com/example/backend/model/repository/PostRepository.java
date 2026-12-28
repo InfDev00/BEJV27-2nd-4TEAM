@@ -1,6 +1,5 @@
 package com.example.backend.model.repository;
 import com.example.backend.model.entity.Post;
-import com.example.backend.model.entity.Member;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -20,13 +19,6 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
     // 삭제되지 않은 게시글 상세 조회
     Optional<Post> findByIdAndDeletedAtIsNull(Long id);
-
-    // 삭제되지 않은 게시글 목록 조회 (페이징)
-    Page<Post> findByDeletedAtIsNull(Pageable pageable);
-
-    // 작성자별 삭제되지 않은 게시글 조회 (페이징)
-    Page<Post> findByMemberAndDeletedAtIsNull(
-            Member member, Pageable pageable);
 
     // 동시 조회 시 조회수 누락을 방지하기 위한 원자적 증가
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -80,6 +72,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
         FROM Post p
         JOIN p.member m
         WHERE p.deletedAt IS NULL
+        AND (:authorId IS NULL OR m.id = :authorId)
         AND (:matchType IS NULL OR p.matchType = :matchType)
         AND (:status IS NULL OR p.status = :status)
         AND (:region IS NULL OR p.region = :region)
@@ -96,6 +89,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
         FROM Post p
         JOIN p.member m
         WHERE p.deletedAt IS NULL
+        AND (:authorId IS NULL OR m.id = :authorId)
         AND (:matchType IS NULL OR p.matchType = :matchType)
         AND (:status IS NULL OR p.status = :status)
         AND (:region IS NULL OR p.region = :region)
@@ -114,6 +108,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
             @Param("region") String region,
             @Param("keyword") String keyword,
             @Param("viewerId") Long viewerId,
+            @Param("authorId") Long authorId,
             Pageable pageable
 
     );

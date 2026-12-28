@@ -52,7 +52,18 @@
         return b;
     };
 
-    const fetchMyPosts = async () => (await fetchPosts()).filter(p => p.memberId === MY_ID);
+    const fetchMyPosts = async () => {
+        const posts = [];
+
+        for (let page = 0, total = 1; page < total; page++) {
+            const data = await api(`/api/posts?mine=true&page=${page}&size=100`);
+
+            posts.push(...data.content);
+            total = data.totalPages;
+        }
+
+        return posts;
+    };
 
     // 공통 행: 제목(상세 링크) · 유형/지역/일시 · 추가 문구 | 상태 · 버튼, 그 아래 신청 취소 링크 또는 안내 문구
     function row(p, { dim, note, state, active, action, link }) {
