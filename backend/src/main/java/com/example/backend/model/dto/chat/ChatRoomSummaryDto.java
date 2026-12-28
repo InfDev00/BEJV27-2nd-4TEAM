@@ -13,28 +13,29 @@ public record ChatRoomSummaryDto(Long roomId,
                                  String title,
                                  Long postId,
                                  int memberCount,
+                                 int unreadCount,
                                  String lastContent,
                                  String lastAt) {   // ISO 문자열: Thymeleaf 인라인이 LocalDateTime 을 직렬화하지 못함
 
-    public static ChatRoomSummaryDto fromDirect(ChatRoom room, Member partner, ChatMessage lastMessage) {
-        return new ChatRoomSummaryDto(
-                room.getRoomId(),
-                room.getRoomType(),
-                partner != null ? partner.getNickname() : "알 수 없음",
-                null,
-                partner != null ? 2 : 1,
-                lastMessage != null ? lastMessage.getContent() : null,
-                lastAtOf(lastMessage));
+    public static ChatRoomSummaryDto fromDirect(ChatRoom room, Member partner, ChatMessage lastMessage, int unreadCount) {
+        return from(room, partner != null? partner.getNickname() : "알 수 없음",
+                null, partner != null ? 2 : 1, unreadCount, lastMessage);
     }
 
-    public static ChatRoomSummaryDto fromGroup(ChatRoom room, int memberCount, ChatMessage lastMessage) {
+    public static ChatRoomSummaryDto fromGroup(ChatRoom room, int memberCount, ChatMessage lastMessage, int unreadCount) {
         Post post = room.getPost();
+        return from(room, post != null ? post.getTitle() : "알 수 없음",
+                post != null ? post.getId() : null, memberCount, unreadCount, lastMessage);
+    }
+
+    private static ChatRoomSummaryDto from(ChatRoom room, String title, Long postId,
+                                    int memberCount, int unreadCount, ChatMessage lastMessage) {
         return new ChatRoomSummaryDto(
                 room.getRoomId(),
                 room.getRoomType(),
-                post != null ? post.getTitle() : "알 수 없음",
-                post != null ? post.getId() : null,
+                title, postId,
                 memberCount,
+                unreadCount,
                 lastMessage != null ? lastMessage.getContent() : null,
                 lastAtOf(lastMessage));
     }
