@@ -12,6 +12,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
 
 import java.time.Duration;
 
@@ -28,9 +32,10 @@ public class AuthController {
         this.cookieManager = cookieManager;
     }
 
-    @PostMapping("/signup")
-    public ResponseEntity<ApiResponse<Void>> signup(@RequestBody MemberSignupDto dto) {
-        authService.signup(dto);
+    @PostMapping(value = "/signup", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<Void>> signup(@RequestPart("member") MemberSignupDto dto,
+                                                    @RequestParam("images") List<MultipartFile> images) {
+        authService.signup(dto, images);
         return ResponseEntity.ok()
                 .body(ApiResponse.success("회원가입 성공", null));
     }
