@@ -7,6 +7,7 @@ import com.example.backend.model.entity.PostLike;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.PostLikeRepository;
 import com.example.backend.model.repository.PostRepository;
+import com.example.backend.model.enums.MemberStatus;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -42,34 +43,31 @@ public class PostLikeService {
     @Transactional
     public PostLikeResponseDto addLike(Long postId, Long memberId) {
 
-        // 1. 로그인 여부 확인
+        // 로그인 여부 확인
         validateLogin(memberId);
 
-        // 2. 게시글 조회 및 잠금
-        Post post = findPostForUpdate(postId);
-
-        // 양방향 차단 여부 확인
-        blockService.validateContentVisible(memberId,post.getMember().getId());
-
-        // 3. 회원 조회
         Member member = findMember(memberId);
 
+        // 게시글 조회 및 잠금
+        Post post = findPostForUpdate(postId);
 
-        // 4. 중복 좋아요 확인
+        blockService.validateContentVisible(memberId, post.getMember().getId());
+
+        // 중복 좋아요 확인
         boolean exists = postLikeRepository
                 .existsByPost_IdAndMember_Id(postId, memberId);
 
-        // 5. 좋아요가 없는 경우에만 저장
+        // 좋아요가 없는 경우에만 저장
         if (!exists) {
             PostLike postLike = new PostLike(post, member);
             postLikeRepository.saveAndFlush(postLike);
         }
 
-        // 6. 전체 좋아요 개수 조회
+        // 전체 좋아요 개수 조회
         long likeCount = postLikeRepository.countByPost_Id(postId);
 
 
-        // 7. 결과 반환
+        // 결과 반환
         return new PostLikeResponseDto(postId, likeCount, true);
     }
 
@@ -78,24 +76,23 @@ public class PostLikeService {
     @Transactional
     public PostLikeResponseDto removeLike(Long postId, Long memberId) {
 
-        // 1. 로그인 여부 확인
         validateLogin(memberId);
 
-        // 2. 게시글 조회 및 잠금
+        // 회원 조회 및 잠금
+        findMember(memberId);
+
+        // 게시글 조회 및 잠금
         Post post = findPostForUpdate(postId);
 
         blockService.validateContentVisible(memberId, post.getMember().getId());
 
-        // 3. 회원 조회
-        findMember(memberId);
-
-        // 4. 해당 회원의 좋아요 삭제
+        // 해당 회원의 좋아요 삭제
         postLikeRepository.deleteLike(postId, memberId);
 
-        // 5. 전체 좋아요 개수 조회
+        // 전체 좋아요 개수 조회
         long likeCount = postLikeRepository.countByPost_Id(postId);
 
-        // 6. 결과 반환
+        // 결과 반환
         return new PostLikeResponseDto(postId, likeCount, false);
 
     }
@@ -170,10 +167,19 @@ public class PostLikeService {
 
     // 회원 조회
     private Member findMember(Long memberId){
-        return memberRepository.findById(memberId)
+        Member member = memberRepository.findWithLockById(memberId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "회원이 존재하지 않습니다."
                 ));
+
+        if (member.getStatus() != MemberStatus.ACTIVE) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "활성 회원만 좋아요 기능을 이용할 수 있습니다."
+            );
+        }
+
+        return member;
     }
 
     // 로그인 여부 확인
@@ -192,6 +198,12 @@ public class PostLikeService {
                 HttpStatus.NOT_FOUND,
                 "게시글이 존재하지 않습니다."
         );
+    }
+
+    // 회원 탈퇴 시 등록한 좋아요 전체 삭제
+    @Transactional
+    public void deleteAllByMember(Long memberId) {
+        postLikeRepository.deleteAllByMemberId(memberId);
     }
 
 }

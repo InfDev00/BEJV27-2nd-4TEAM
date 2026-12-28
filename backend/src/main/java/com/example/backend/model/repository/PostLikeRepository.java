@@ -34,6 +34,14 @@ public interface PostLikeRepository extends JpaRepository<PostLike, Long> {
             @Param("memberId") Long memberId
     );
 
+    // 회원 탈퇴 시 해당 회원이 등록한 좋아요 일괄 삭제
+    @Modifying(flushAutomatically = true)
+    @Query("""
+        DELETE FROM PostLike p
+        WHERE p.member.id = :memberId
+        """)
+    int deleteAllByMemberId(@Param("memberId") Long memberId);
+
     // 게시글별 좋아요 개수 조회 결과
     interface LikeCount {
         Long getPostId();
