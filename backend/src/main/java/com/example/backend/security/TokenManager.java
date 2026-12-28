@@ -45,6 +45,14 @@ public class TokenManager {
         }
     }
 
+    /**
+     * 탈퇴한 회원의 모든 access 토큰을 막는다. 이미 발급된 토큰이 전부 만료될 때까지만 기록을 남긴다.
+     */
+    public void blockMember(Long memberId) {
+        redisTemplate.opsForValue().set(JwtAuthenticationFilter.WITHDRAWN_PREFIX + memberId,
+                "withdrawn", Duration.ofMillis(jwtProvider.getAccessExpirationMs()));
+    }
+
     public TokenResult reissue(String refreshToken) {
         if (refreshToken == null) {
             throw new InvalidTokenException("로그인이 필요합니다.");

@@ -92,7 +92,8 @@ public class HostService {
 
     @Transactional(readOnly = true)
     public HostApplication findByIdToEntity(Long applicationId) {
-        return hostRepository.findById(applicationId).orElse(null);
+        return hostRepository.findById(applicationId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 신청은 없습니다."));
     }
 
     @Transactional(readOnly = true)
@@ -124,7 +125,9 @@ public class HostService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "대기 상태의 요청만 리뷰 가능합니다.");
 
         Member reviewer = memberRepository.findById(reviewerId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "리뷰어가 존재하지 않습니다."));
+                .filter(m -> m.getStatus() == MemberStatus.ACTIVE)
+                .filter(m -> m.getRole() == MemberRole.ADMIN)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "관리자만 처리할 수 있습니다."));
         application.updater()
                 .reviewer(reviewer)
                 .status(status)
