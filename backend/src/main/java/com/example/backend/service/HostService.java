@@ -9,6 +9,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -20,6 +21,9 @@ import java.util.Optional;
 
 @Service
 public class HostService {
+    private final long RATING_DELAY = 60_000L;
+    private final int RATING_REQUEST_DELAY = 3;
+
     private final HostRepository hostRepository;
     private final MemberRepository memberRepository;
     private final NotificationService notificationService;
@@ -39,6 +43,14 @@ public class HostService {
         this.hostRatingRepository = hostRatingRepository;
         this.participationRepository = participationRepository;
         this.verificationService = verificationService;
+    }
+
+    @Scheduled(fixedDelay = RATING_DELAY)
+    @Transactional
+    public void requestRatings() {
+        LocalDateTime to = LocalDateTime.now().minusHours(RATING_REQUEST_DELAY);
+        participationRepository.findRatingRequestTargets(to.minusDays(1), to)
+                .forEach(p -> notificationService.notifyRateRequest(p.getMember(), p.getPost()));
     }
 
     @Transactional
@@ -112,7 +124,7 @@ public class HostService {
     public HostApplicationDto approve(Long applicationId, Long reviewerId) {
         // 인증이 필수가 되기 전에 들어온 신청도 있으므로 승인할 때 한번 더 확인한다
         verificationService.validateHostVerified(findById(applicationId).memberId());
-        return review(applicationId, reviewerId, HostApplicationStatus.APPROVED,null);
+        return review(applicationId, reviewerId, HostApplicationStatus.APPROVED, null);
     }
 
     @Transactional

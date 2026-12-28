@@ -59,4 +59,17 @@ public interface ParticipationRepository extends JpaRepository<Participation, Lo
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Participation> findWithLockById(Long id);
 
+    // 시간 범위 내에서 평가 요청을 보내지 않은 참여자 탐색
+    @Query("""
+            SELECT p FROM Participation p
+            JOIN FETCH p.member m JOIN FETCH p.post post
+            WHERE p.host = FALSE AND p.status = ACCEPTED AND m.status = ACTIVE
+            AND post.matchType = MEETING AND post.status <> CANCELLED AND post.deletedAt IS NULL
+            AND post.meetAt > :from AND post.meetAt <= :to
+            AND NOT EXISTS (SELECT 1 FROM HostRating r WHERE r.post = post AND r.rater = m)
+            AND NOT EXISTS (SELECT 1 FROM Notification n
+                            WHERE n.receiver = m AND n.notificationType = RATING_REQUEST
+                            AND n.targetType = POST AND n.targetId = post.id)
+            """)
+    List<Participation> findRatingRequestTargets(LocalDateTime from, LocalDateTime to);
 }
