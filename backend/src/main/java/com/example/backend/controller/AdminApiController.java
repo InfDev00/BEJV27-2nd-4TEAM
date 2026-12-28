@@ -4,10 +4,12 @@ import com.example.backend.model.dto.HostApplicationResponseDto;
 import com.example.backend.model.dto.HostRejectDto;
 import com.example.backend.model.dto.MemberRestrictionDto;
 import com.example.backend.model.dto.member.MemberResponseDto;
+import com.example.backend.model.dto.verification.VerificationResponseDto;
 import com.example.backend.security.ApiResponse;
 import com.example.backend.service.AdminService;
 import com.example.backend.service.HostService;
 import com.example.backend.service.MemberService;
+import com.example.backend.service.VerificationService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,12 +23,17 @@ public class AdminApiController {
 
     private final MemberService memberService;
     private final AdminService adminService;
+    private final VerificationService verificationService;
     private final HostService hostService;
 
     @Autowired
-    public AdminApiController(MemberService memberService, AdminService adminService, HostService hostService) {
+    public AdminApiController(MemberService memberService,
+                              AdminService adminService,
+                              VerificationService verificationService,
+                              HostService hostService) {
         this.memberService = memberService;
         this.adminService = adminService;
+        this.verificationService = verificationService;
         this.hostService = hostService;
     }
 
@@ -36,6 +43,13 @@ public class AdminApiController {
         List<MemberResponseDto> members = memberService.getMembers(pageNumber, pageSize);
         return ResponseEntity.ok()
                 .body(ApiResponse.success("회원 정보를 가져오는데 성공하였습니다.", members));
+    }
+
+    // 주선자 검증 화면 : 신청한 회원의 휴대폰/동네 인증 결과
+    @GetMapping("/members/{memberId}/verifications")
+    public ResponseEntity<ApiResponse<List<VerificationResponseDto>>> getVerifications(@PathVariable Long memberId) {
+        return ResponseEntity.ok(ApiResponse.success("인증 결과를 가져오는데 성공하였습니다.",
+                verificationService.findHostVerifications(memberId)));
     }
 
     @PostMapping("/reports")

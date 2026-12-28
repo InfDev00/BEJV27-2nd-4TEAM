@@ -33,6 +33,7 @@ public class VerificationServiceImpl implements VerificationService {
     private static final Duration COOLDOWN = Duration.ofMinutes(1);
     private static final int MAX_TRIES = 5;
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final List<VerifyType> HOST_REQUIRED = List.of(VerifyType.PHONE, VerifyType.REGION);
 
     private final VerificationRepository verificationRepository;
     private final MemberRepository memberRepository;
@@ -141,6 +142,25 @@ public class VerificationServiceImpl implements VerificationService {
     private Member findMember(Long memberId) {
         return memberRepository.findById(memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회원이 존재하지 않습니다."));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<VerificationResponseDto> findHostVerifications(Long memberId) {
+        return verificationRepository
+                .findByMember_IdAndVerifyTypeInAndStatus(memberId, HOST_REQUIRED, VerificationStatus.VERIFIED)
+                .stream()
+                .map(VerificationResponseDto::from)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void validateHostVerified(Long memberId) {
+        // 회원당 인증 종류별로 한 줄이라 개수만 비교하면 된다
+        if (findHostVerifications(memberId).size() < HOST_REQUIRED.size()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "휴대폰 인증과 동네 인증을 모두 마쳐야 합니다.");
+        }
     }
 
     // 인증 성공 저장 : 이미 인증한 적이 있으면 같은 줄을 덮어쓴다
