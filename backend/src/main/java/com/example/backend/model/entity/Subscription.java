@@ -70,6 +70,16 @@ public class Subscription {
         this.status = SubscriptionStatus.EXPIRED;
     }
 
+    // 평생 이용의 종료일 설정(9999)
+    private static final LocalDateTime LIFETIME_END = LocalDateTime.of(9999, 12, 31, 23, 59, 59);
+
+    // 평생 구독 시작(여성 전용)
+    public static Subscription lifetime(Member member, SubscriptionPlan plan, LocalDateTime startAt) {
+        Subscription subscription = new Subscription(member, plan, startAt);
+        subscription.endAt = LIFETIME_END;
+        return subscription;
+    }
+
 
 
 }

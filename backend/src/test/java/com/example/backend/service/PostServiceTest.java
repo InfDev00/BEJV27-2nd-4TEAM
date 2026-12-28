@@ -9,6 +9,8 @@ import com.example.backend.model.repository.ChatRoomRepository;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.ParticipationRepository;
 import com.example.backend.model.repository.PostRepository;
+import com.example.backend.model.dto.post.PostUpdateRequestDto;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -99,7 +102,7 @@ class PostServiceTest {
         post.changeImage("test.png");
         post.closePost();
 
-        when(postRepository.findByIdForUpdate(POST_ID))
+        lenient().when(postRepository.findByIdForUpdate(POST_ID))
                 .thenReturn(Optional.of(post));
     }
 
@@ -169,4 +172,145 @@ class PostServiceTest {
         verify(imageCleanup)
                 .removeAfterCommit(ImageType.POST, "test.png");
     }
+
+    @Test
+    void 참여_신청_이력이_있으면_참가비를_변경할_수_없다() {
+        post.reopenPost();
+
+        when(participationRepository.existsByPost_IdAndHostFalse(POST_ID))
+                .thenReturn(true);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> postService.updatePost(
+                        POST_ID, HOST_ID, createUpdateRequest(5000),
+                        null, false
+                )
+        );
+
+        assertEquals(409, exception.getStatusCode().value());
+        assertEquals(0, post.getFee());
+    }
+
+    @Test
+    void 참여_신청_이력이_없으면_참가비를_변경할_수_있다() {
+        post.reopenPost();
+
+        when(participationRepository.existsByPost_IdAndHostFalse(POST_ID))
+                .thenReturn(false);
+
+        postService.updatePost(
+                POST_ID, HOST_ID, createUpdateRequest(5000),
+                null, false
+        );
+
+        assertEquals(5000, post.getFee());
+    }
+
+    @Test
+    void 참가비를_변경하지_않으면_게시글을_수정할_수_있다() {
+        post.reopenPost();
+
+        postService.updatePost(
+                POST_ID, HOST_ID, createUpdateRequest(0),
+                null, false
+        );
+
+        assertEquals(0, post.getFee());
+        assertEquals("수정된 제목", post.getTitle());
+
+        verify(participationRepository, never())
+                .existsByPost_IdAndHostFalse(POST_ID);
+    }
+
+    private PostUpdateRequestDto createUpdateRequest(int fee) {
+        return new PostUpdateRequestDto(
+                "수정된 제목",
+                post.getContent(),
+                post.getMeetingPurpose(),
+                post.getRegion(),
+                post.getPlace(),
+                post.getMeetAt(),
+                (int) post.getMaleCapacity(),
+                (int) post.getFemaleCapacity(),
+                fee
+        );
+    }
+
+    @Test
+    void 진행_예정인_확정_모임이_있으면_탈퇴용_게시글_삭제를_거절한다() {
+
+        when(postRepository.findAllByMemberIdForUpdate(HOST_ID))
+                .thenReturn(List.of(post));
+
+        when(chatRoomRepository.existsByPost_Id(POST_ID))
+                .thenReturn(true);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> postService.deleteAllByMember(HOST_ID)
+        );
+
+        assertEquals(409, exception.getStatusCode().value());
+        assertEquals(PostStatus.CLOSED, post.getStatus());
+        assertNull(post.getDeletedAt());
+
+        verifyNoInteractions(participationService, imageCleanup);
+    }
+
+    @Test
+    void 이미_취소된_모임은_탈퇴용_게시글_삭제가_가능하다() {
+
+        post.cancelPost();
+
+        when(postRepository.findAllByMemberIdForUpdate(HOST_ID))
+                .thenReturn(List.of(post));
+
+        postService.deleteAllByMember(HOST_ID);
+
+        assertEquals(PostStatus.CANCELLED, post.getStatus());
+        assertNotNull(post.getDeletedAt());
+        assertNull(post.getImageUrl());
+
+        verifyNoInteractions(participationService);
+    }
+
+    @Test
+    void 채팅방이_생성되지_않은_모임은_탈퇴용_게시글_삭제가_가능하다() {
+
+        when(postRepository.findAllByMemberIdForUpdate(HOST_ID))
+                .thenReturn(List.of(post));
+
+        when(chatRoomRepository.existsByPost_Id(POST_ID))
+                .thenReturn(false);
+
+        postService.deleteAllByMember(HOST_ID);
+
+        assertEquals(PostStatus.CANCELLED, post.getStatus());
+        assertNotNull(post.getDeletedAt());
+
+        verify(participationService).rejectAllByPost(POST_ID);
+    }
+
+    @Test
+    void 모임_시간이_지난_확정_모임은_취소하지_않고_논리_삭제한다() {
+
+        ReflectionTestUtils.setField(
+                post, "meetAt", LocalDateTime.now().minusDays(1)
+        );
+
+        when(postRepository.findAllByMemberIdForUpdate(HOST_ID))
+                .thenReturn(List.of(post));
+
+        when(chatRoomRepository.existsByPost_Id(POST_ID))
+                .thenReturn(true);
+
+        postService.deleteAllByMember(HOST_ID);
+
+        assertEquals(PostStatus.CLOSED, post.getStatus());
+        assertNotNull(post.getDeletedAt());
+
+        verifyNoInteractions(participationService);
+    }
+
 }

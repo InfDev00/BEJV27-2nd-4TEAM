@@ -219,17 +219,24 @@ public class ProfileImageService {
     }
 
     // 실제 이미지 파일 조회
-    public ImageContent readVisible(
-            Long viewerId,
-            Long memberId,
-            Long imageId
-    ) {
+// 실제 이미지 파일 조회
+    @Transactional
+    public ImageContent readVisible(Long viewerId, Long memberId, Long imageId) {
 
-        // 1. 조회 권한 및 양방향 차단 확인
+        // 1. 로그인 여부 확인
+        if (viewerId == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "로그인이 필요합니다."
+            );
+        }
+
+        // 2. 프로필 조회 및 읽기 잠금
+        Profile profile = profiles.findByMemberIdForImageRead(memberId)
+                .orElseThrow(this::notFound);
+
+        // 3. 조회 권한 및 양방향 차단 확인
         access.validateCanView(viewerId, memberId);
-
-        // 2. 프로필 조회
-        Profile profile = findProfile(memberId);
 
         // 3. 대표 사진이 아닌 경우 갤러리 접근 권한 확인
         if (!Objects.equals(
