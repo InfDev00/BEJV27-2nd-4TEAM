@@ -73,4 +73,25 @@ public interface PostLikeRepository extends JpaRepository<PostLike, Long> {
             @Param("postIds") Collection<Long> postIds,
             @Param("memberId") Long memberId
     );
+
+    // 단건 게시글 좋아요 집계 결과
+    interface LikeSummary {
+        long getLikeCount();
+        long getMyLikeCount();
+    }
+
+    // 전체 좋아요 개수와 본인의 좋아요 여부 동시 조회
+    @Query("""
+        SELECT COUNT(l) AS likeCount,
+               COALESCE(SUM(
+                   CASE WHEN l.member.id = :memberId
+                   THEN 1 ELSE 0 END
+               ), 0) AS myLikeCount
+        FROM PostLike l
+        WHERE l.post.id = :postId
+        """)
+    LikeSummary summarize(
+            @Param("postId") Long postId,
+            @Param("memberId") Long memberId
+    );
 }

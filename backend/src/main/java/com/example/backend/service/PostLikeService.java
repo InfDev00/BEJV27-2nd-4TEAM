@@ -114,18 +114,20 @@ public class PostLikeService {
 
     PostLikeResponseDto getLikeInfoForExistingPost(Post post, Long memberId){
 
+
         Long postId = post.getId();
 
-        boolean liked = memberId != null && postLikeRepository.existsByPost_IdAndMember_Id(postId, memberId);
+        // 비회원은 전체 좋아요 개수만 조회
+        if (memberId == null) {
+            return new PostLikeResponseDto(postId, postLikeRepository.countByPost_Id(postId), false);
+        }
 
-        long likeCount = postLikeRepository.countByPost_Id(postId);
+        // 로그인 회원은 전체 좋아요 개수와 본인의 좋아요 여부 동시 조회
+        PostLikeRepository.LikeSummary summary =
+                postLikeRepository.summarize(postId, memberId);
 
-        return new PostLikeResponseDto(postId, likeCount, liked);
-
+        return new PostLikeResponseDto(postId, summary.getLikeCount(), summary.getMyLikeCount() > 0);
     }
-
-
-
 
     //게시글 목록의 좋아요 정보 일괄 조회
     public Map<Long, PostLikeResponseDto> getLikeInfoForPosts(Collection<Long> postIds, Long memberId) {
