@@ -46,4 +46,7 @@ public class AdminController {
     public String photoPage() {
         return "admin/photos";
     }
+
+    @GetMapping("/post-cancellations")
+    public String postCancellationPage() {return "admin/post-cancellations";}
 }

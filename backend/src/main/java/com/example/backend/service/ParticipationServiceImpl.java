@@ -276,6 +276,7 @@ public class ParticipationServiceImpl implements ParticipationService {
     @Transactional
     public ParticipationResponseDto reject(Long postId, Long participationId, Long memberId) {
 
+        findPostForUpdate(postId);
         Participation participation = findForHost(postId, participationId, memberId);
         checkDecidable(participation.getPost());
         checkApplied(participation);
@@ -291,6 +292,7 @@ public class ParticipationServiceImpl implements ParticipationService {
     @Transactional
     public ParticipationResponseDto reset(Long postId, Long participationId, Long memberId) {
 
+        findPostForUpdate(postId);
         Participation participation = findForHost(postId, participationId, memberId);
         checkDecidable(participation.getPost());
         checkBlindDate(participation);
@@ -309,6 +311,8 @@ public class ParticipationServiceImpl implements ParticipationService {
     @Override
     @Transactional
     public ParticipationResponseDto cancel(Long postId, Long memberId) {
+
+        findPostForUpdate(postId);
         // 로그인한 회원의 신청만 찾으니까 남의 신청은 취소할 수 없다
         Participation participation = participationRepository.findByPost_IdAndMember_Id(postId, memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "신청이 존재하지 않습니다."));
@@ -378,6 +382,13 @@ public class ParticipationServiceImpl implements ParticipationService {
 
     // 모집 중이거나, 마감한 지 1시간이 안 된 글만 수락 / 거절 / 되돌리기 가능
     private void checkDecidable(Post post) {
+        if (chatRoomService.hasChatRoom(post.getId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "채팅방이 생성된 모임의 참여 상태는 변경할 수 없습니다."
+            );
+        }
+
         if (post.getStatus() == PostStatus.RECRUITING) {
             return;
         }
@@ -400,16 +411,40 @@ public class ParticipationServiceImpl implements ParticipationService {
     public void rejectExpired() {
 
         LocalDateTime now = LocalDateTime.now();
+        LocalDateTime cutoff = now.minusHours(DECISION_HOURS);
 
-        List<Participation> participations = participationRepository
-                .findByStatusAndHostFalseAndPost_StatusAndPost_ClosedAtLessThanEqual(
-                        ParticipationStatus.APPLIED, PostStatus.CLOSED, now.minusHours(DECISION_HOURS));
+        List<Long> postIds = participationRepository.findExpiredPostIds(ParticipationStatus.APPLIED,
+                PostStatus.CLOSED,cutoff);
 
-        for (Participation participation : participations) {
-            participation.setStatus(ParticipationStatus.REJECTED);
-            participation.setDecidedAt(now);
+        for (Long postId : postIds) {
 
-            notificationService.notifyParticipate(participation, NotificationType.REJECT);
+            // 게시글 잠금
+            Post post = postRepository.findByIdForUpdate(postId)
+                    .orElse(null);
+
+            // 잠금을 얻은 이후에도 자동 거절 대상인지 재검증
+            if (post == null
+                    || post.getStatus() != PostStatus.CLOSED
+                    || post.getClosedAt() == null
+                    || post.getClosedAt().isAfter(cutoff)) {continue;
+            }
+
+            // 참여 내역을 최신 상태로 잠금 조회
+            List<Participation> participations =
+                    participationRepository.findAllForCancellation(postId);
+
+            for (Participation participation : participations) {
+
+                if (participation.isHost()
+                        || participation.getStatus() != ParticipationStatus.APPLIED) {
+                    continue;
+                }
+
+                participation.setStatus(ParticipationStatus.REJECTED);
+                participation.setDecidedAt(now);
+
+                notificationService.notifyParticipate(participation,NotificationType.REJECT);
+            }
         }
     }
 

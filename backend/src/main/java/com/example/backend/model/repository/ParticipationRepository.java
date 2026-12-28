@@ -31,9 +31,22 @@ public interface ParticipationRepository extends JpaRepository<Participation, Lo
     // 이 게시글에서 해당 성별이 몇 명 수락했는지 (정원 확인용, 주선자 제외)
     long countByPost_IdAndHostFalseAndStatusAndMember_Gender(Long postId, ParticipationStatus status, String gender);
 
-    // 마감한 지 오래된 글에 아직 남아 있는 신청 (자동 거절용)
-    List<Participation> findByStatusAndHostFalseAndPost_StatusAndPost_ClosedAtLessThanEqual(
-            ParticipationStatus status, PostStatus postStatus, LocalDateTime closedAt);
+    // 자동 거절 대상 게시글 ID 조회
+    @Query("""
+            SELECT DISTINCT p.post.id
+            FROM Participation p
+            WHERE p.host = false
+              AND p.status = :status
+              AND p.post.status = :postStatus
+              AND p.post.closedAt <= :closedAt
+              AND p.post.deletedAt IS NULL
+            ORDER BY p.post.id
+            """)
+    List<Long> findExpiredPostIds(@Param("status") ParticipationStatus status,@Param("postStatus") PostStatus postStatus,
+            @Param("closedAt") LocalDateTime closedAt
+    );
+
+
 
     // 이 회원의 신청 중 해당 상태인 것들 (회원 탈퇴 시 취소용)
     List<Participation> findByMember_IdAndStatusIn(Long memberId, List<ParticipationStatus> statuses);
@@ -72,4 +85,14 @@ public interface ParticipationRepository extends JpaRepository<Participation, Lo
                             AND n.targetType = POST AND n.targetId = post.id)
             """)
     List<Participation> findRatingRequestTargets(LocalDateTime from, LocalDateTime to);
+
+    // 확정 모임 취소 시 참여 내역 잠금 조회
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT p
+        FROM Participation p
+        WHERE p.post.id = :postId
+        ORDER BY p.id
+        """)
+    List<Participation> findAllForCancellation(@Param("postId") Long postId);
 }
