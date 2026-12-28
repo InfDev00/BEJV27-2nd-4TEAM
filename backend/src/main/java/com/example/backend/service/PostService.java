@@ -428,6 +428,13 @@ public class PostService {
         // 2. 작성자 권한 확인
         validateAuthor(post, memberId);
 
+        int maleCount = countAccepted(post, "MALE");
+        int femaleCount = countAccepted(post, "FEMALE");
+        if(post.getMatchType() == MatchType.BLIND_DATE
+            && maleCount == femaleCount && maleCount == 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "매칭이 확정된 소개팅은 다시 모집할 수 없습니다.");
+        }
+
         // 3. 모집 재개 처리
         try {
             post.reopenPost();

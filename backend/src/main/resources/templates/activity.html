@@ -114,7 +114,7 @@
             state: unpaid ? '결제 대기' : PARTICIPATION_STATUS[p.status],
             active: p.status === 'ACCEPTED',
             action: unpaid && payButton('btn'),
-            link: post && alive && (!isChangeable(post) ? el('span', 'muted', CANCEL_CLOSED) : button('신청 취소', 'link', async () => {
+            link: post && alive && !isMatched(post, p.status) && (!isChangeable(post) ? el('span', 'muted', CANCEL_CLOSED) : button('신청 취소', 'link', async () => {
                 if (!confirm('신청을 취소할까요?')) return;
                 try {
                     await api(`/api/posts/${p.postId}/participations/cancel`, { method: 'PUT' });
