@@ -294,4 +294,30 @@ class ParticipationServiceImplTest {
         );
     }
 
+    @Test
+    void 모임_시간이_지나면_마감_후_1시간_안이어도_취소할_수_없다() {
+        post.closePost();
+        ReflectionTestUtils.setField(post, "meetAt", LocalDateTime.now().minusMinutes(1));
+        Participation target = participation(TARGET, ParticipationStatus.ACCEPTED);
+        when(postRepository.findByIdForUpdate(POST_ID)).thenReturn(Optional.of(post));
+        when(participationRepository.findByPost_IdAndMember_Id(POST_ID, TARGET)).thenReturn(Optional.of(target));
+
+        assertEquals(409, assertThrows(ResponseStatusException.class,
+                () -> participationService.cancel(POST_ID, TARGET)).getStatusCode().value());
+        assertEquals(ParticipationStatus.ACCEPTED, target.getStatus());
+    }
+
+    @Test
+    void 탈퇴해도_이미_진행된_확정_모임의_수락은_유지한다() {
+        post.closePost();
+        ReflectionTestUtils.setField(post, "meetAt", LocalDateTime.now().minusMinutes(1));
+        Participation target = participation(TARGET, ParticipationStatus.ACCEPTED);
+        when(participationRepository.findByMember_IdAndStatusIn(eq(TARGET), any())).thenReturn(List.of(target));
+
+        participationService.cancelAllByMember(TARGET);
+
+        assertEquals(ParticipationStatus.ACCEPTED, target.getStatus());
+    }
+
+
 }

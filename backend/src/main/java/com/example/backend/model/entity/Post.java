@@ -185,6 +185,11 @@ public class Post {
             throw new IllegalStateException("모집 중인 게시글만 마감할 수 있습니다.");
         }
 
+        // 모임 시간까지 마감하지 않은 글은 자동 취소 대상이므로 마감할 수 없다
+        if (!this.meetAt.isAfter(LocalDateTime.now())) {
+            throw new IllegalStateException("모임 시간이 지나 모집을 마감할 수 없습니다.");
+        }
+
         this.status = PostStatus.CLOSED;
         this.closedAt = LocalDateTime.now();
         this.updatedAt = this.closedAt;

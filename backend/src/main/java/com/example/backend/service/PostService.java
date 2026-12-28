@@ -522,6 +522,9 @@ public class PostService {
         // 3. 채팅방 생성 여부 확인
         validateChatRoomNotCreated(postId);
 
+        // 이미 진행된 확정 모임인지 확인
+        validateMeetingNotHeld(post);
+
         // 4. 모집 취소
         cancelRecruitment(post);
     }
@@ -563,6 +566,22 @@ public class PostService {
         notificationService.notifyPostExpireToHost(post);
     }
 
+    // 확정 참여자가 있는 모임은 모임 시간이 지나면 취소하거나 삭제할 수 없다
+    private void validateMeetingNotHeld(Post post) {
+        if (isConfirmedMeetingStarted(post)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "모임 시간이 지난 확정 모임은 취소하거나 삭제할 수 없습니다.");
+        }
+    }
+
+    // 마감됐고, 모임 시간이 지났고, 수락된 참여자가 있는 모임인지 확인
+    private boolean isConfirmedMeetingStarted(Post post) {
+        return post.getStatus() == PostStatus.CLOSED
+                && !post.getMeetAt().isAfter(LocalDateTime.now())
+                && participationRepository.existsByPost_IdAndHostFalseAndStatus(
+                post.getId(), ParticipationStatus.ACCEPTED);
+    }
+
     private void validateChatRoomNotCreated(Long postId) {
 
         if (chatRoomRepository.existsByPost_Id(postId)) {
@@ -587,6 +606,9 @@ public class PostService {
         // 채팅방 생성 여부 확인
         validateChatRoomNotCreated(postId);
 
+        // 이미 진행된 확정 모임인지 확인
+        validateMeetingNotHeld(post);
+
         // 아직 모집이 취소되지 않았다면 모집 취소 처리
         if (post.getStatus() != PostStatus.CANCELLED) {
             cancelRecruitment(post);
@@ -609,6 +631,14 @@ public class PostService {
 
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT, "진행 예정인 확정 모임이 있습니다. 관리자 취소 승인 이후 회원 탈퇴가 가능합니다.");
+            }
+
+            // 진행된 모임인데 아직 채팅방이 없으면 참여 결과가 정리될 때까지 탈퇴를 미룬다
+            if (!chatRoomRepository.existsByPost_Id(post.getId())
+                    && isConfirmedMeetingStarted(post)) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT, "방금 진행된 모임을 정리하고 있습니다. 모집 마감 1시간 후에 다시 시도해 주세요.");
             }
         }
 
