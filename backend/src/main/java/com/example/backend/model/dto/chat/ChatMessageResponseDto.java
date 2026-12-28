@@ -14,11 +14,12 @@ public record ChatMessageResponseDto(Long messageId,
                                      LocalDateTime createdAt) {
 
     public static ChatMessageResponseDto from(ChatMessage message) {
+        boolean system = message.getMessageType() == ChatMessageType.SYSTEM;
         return new ChatMessageResponseDto(
                 message.getMessageId(),
                 message.getRoom().getRoomId(),
-                message.getSender().getId(),
-                message.getSender().getNickname(),
+                system ? null : message.getSender().getId(),
+                system ? null : message.getSender().getNickname(),
                 message.getContent(),
                 message.getMessageType(),
                 message.getCreatedAt()
