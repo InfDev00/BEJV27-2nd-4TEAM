@@ -13,5 +13,6 @@ public enum NotificationType {
     BLOCK,
     MATCH_REQUEST,
     MATCH_ACCEPTED,
-    MATCH_REJECTED
+    MATCH_REJECTED,
+    RATING_REQUEST
 }

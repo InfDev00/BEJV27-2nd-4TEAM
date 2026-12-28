@@ -57,6 +57,12 @@ public class NotificationService {
     }
 
     @Transactional
+    public void notifyRateRequest(Member receiver, Post post) {
+        notify(receiver, null, NotificationType.RATING_REQUEST, NotificationTargetType.POST,
+                post.getId(), String.format("%s 미팅은 어땠나요? 평가해 주세요", post.getTitle()));
+    }
+
+    @Transactional
     public void notifyMatchRequest(Member receiver, Member sender, Post post) {
         if (blockRepository.existsByBlocker_IdAndBlockedUser_Id(receiver.getId(), sender.getId())) {
             notificationRepository.save(Notification.builder()

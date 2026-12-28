@@ -232,6 +232,8 @@ function rateHostButton(postId, rated, cls) {
     b.type = 'button';
     b.disabled = rated;
     b.onclick = () => location.href = `/posts/${postId}/rating`;
+    // 평가하고 뒤로 돌아오면 캐시에서 복원된 화면에 버튼이 그대로 남아 있어 새로 불러온다
+    if (!rated) window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     return b;
 }
 
