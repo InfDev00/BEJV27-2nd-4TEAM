@@ -499,8 +499,14 @@ public class ParticipationServiceImpl implements ParticipationService {
     public void rejectAllByPost(Long postId) {
         LocalDateTime now = LocalDateTime.now();
 
+        // 결제 승인 중인 신청도 빠지지 않도록 잠금 후 최신 상태로 조회
         for (Participation participation :
-                participationRepository.findByPost_IdAndHostFalseOrderByCreatedAtAsc(postId)) {
+                participationRepository.findAllForCancellation(postId)) {
+
+            // 주선자 본인은 거절 대상이 아니다
+            if (participation.isHost()) {
+                continue;
+            }
 
             if (participation.getStatus() == ParticipationStatus.APPLIED
                     || participation.getStatus() == ParticipationStatus.ACCEPTED) {
