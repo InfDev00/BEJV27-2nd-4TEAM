@@ -41,6 +41,7 @@ public class PostService {
     private final LocalImageStorageService imageStorage;
     private final ImageCleanupService imageCleanup;
     private final ChatRoomRepository chatRoomRepository;
+    private final NotificationService notificationService;
 
 
     @Autowired
@@ -48,7 +49,7 @@ public class PostService {
                        PostLikeService postLikeService, ParticipationRepository participationRepository,
                        ParticipationService participationService, BlockService blockService,
                        ImageProcessingService imageProcessor, LocalImageStorageService imageStorage,
-                       ImageCleanupService imageCleanup, ChatRoomRepository chatRoomRepository) {
+                       ImageCleanupService imageCleanup, ChatRoomRepository chatRoomRepository, NotificationService notificationService) {
 
         this.postRepository = postRepository;
         this.memberRepository = memberRepository;
@@ -60,6 +61,7 @@ public class PostService {
         this.imageStorage = imageStorage;
         this.imageCleanup = imageCleanup;
         this.chatRoomRepository = chatRoomRepository;
+        this.notificationService = notificationService;
     }
 
 
@@ -509,6 +511,8 @@ public class PostService {
 
         // 3. 모집 취소
         cancelRecruitment(post);
+
+        notificationService.notifyPostExpireToHost(post);
     }
 
     private void validateChatRoomNotCreated(Long postId) {

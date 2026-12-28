@@ -2,7 +2,6 @@ package com.example.backend.service;
 
 import com.example.backend.model.dto.NotificationDto;
 import com.example.backend.model.entity.*;
-import com.example.backend.model.enums.HostApplicationStatus;
 import com.example.backend.model.enums.MemberRole;
 import com.example.backend.model.enums.NotificationTargetType;
 import com.example.backend.model.enums.NotificationType;
@@ -55,6 +54,12 @@ public class NotificationService {
         this.postRepository = postRepository;
         this.eventPublisher = eventPublisher;
         this.blockRepository = blockRepository;
+    }
+
+    @Transactional
+    public void notifyPostExpireToHost(Post post) {
+        notify(post.getMember(), null, NotificationType.SYSTEM, NotificationTargetType.POST,
+                post.getId(), String.format("%s 모임이 종료 시간까지 마감되지 않아 취소되었습니다.", post.getTitle()));
     }
 
     @Transactional
