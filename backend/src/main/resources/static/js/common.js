@@ -38,8 +38,12 @@ function el(tag, cls, text) {
 // 올릴 수 없는 이미지면 안내 문구, 괜찮으면 '' (형식은 서버 ImageProcessingService 와 같은 기준)
 const IMAGE_ACCEPT = 'image/jpeg,image/png';
 function imageError(file) {
-    if (!IMAGE_ACCEPT.split(',').includes(file.type)) return 'JPG, PNG 이미지만 올릴 수 있어요.';
-    if (file.size > 5 * 1024 * 1024) return '이미지 한 장은 5MB 이하만 올릴 수 있어요.';
+    if (!IMAGE_ACCEPT.split(',').includes(file.type))
+        return 'JPG, PNG 이미지만 올릴 수 있어요.';
+
+    if (file.size > 10 * 1024 * 1024)
+        return '이미지 한 장은 10MB 이하만 올릴 수 있어요.';
+
     return '';
 }
 
@@ -68,6 +72,18 @@ function avatar(memberId, cls = 'avatar') {
     avatarPhotos[memberId] ??= fetchPhotos(memberId).catch(() => []);   // 탈퇴·차단 회원은 기본 모양 그대로
     avatarPhotos[memberId].then(photos => fillImage(box, photos[0]?.imageUrl, ''));
     return box;
+}
+
+// 확인을 받고 회원을 차단한다. 차단했으면 true (취소했거나 실패하면 false)
+async function blockMember(memberId, nickname) {
+    if (!confirm(`${nickname}님을 차단할까요? 서로의 프로필과 글을 볼 수 없고, 1:1 메시지도 보낼 수 없게 돼요.`)) return false;
+    try {
+        await api(`/api/blocks/${memberId}`, { method: 'POST' });
+        return true;
+    } catch (e) {
+        alert(e.message);   // 이미 차단한 회원 등
+        return false;
+    }
 }
 
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
@@ -492,6 +508,20 @@ function photoEditor(grid, msgEl, onChange = () => {}, saved = []) {
                 remove.onclick = () => { discard(ph); photos.splice(i, 1); render(); };
                 ops.append(change, remove);
                 slot.append(img, ops);
+                // 일반 사진을 대표 사진으로 지정
+                if (i !== 0) {
+                    const representative = el('button', 'badge', '대표 지정');
+
+                    representative.type = 'button';
+
+                    representative.onclick = () => {
+                        photos.splice(i, 1);
+                        photos.unshift(ph);
+                        render();
+                    };
+
+                    slot.append(representative);
+                }
             } else if (i === photos.length) {
                 const add = el('button', 'photo-add', i === 0 ? '📷 대표 사진' : '+');
                 add.type = 'button';

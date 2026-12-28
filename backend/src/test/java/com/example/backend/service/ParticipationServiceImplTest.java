@@ -11,6 +11,7 @@ import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.MemberTagRepository;
 import com.example.backend.model.repository.ParticipationRepository;
 import com.example.backend.model.repository.PostRepository;
+import com.example.backend.model.dto.participation.ParticipationRequestDto;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -168,6 +169,7 @@ class ParticipationServiceImplTest {
     void 수락된_소개팅은_되돌리거나_취소할_수_없다() {
         blindDate();
         Participation target = participation(TARGET, ParticipationStatus.ACCEPTED);
+        when(postRepository.findByIdForUpdate(POST_ID)).thenReturn(Optional.of(post));
         when(postRepository.findById(POST_ID)).thenReturn(Optional.of(post));
         when(participationRepository.findById(target.getId())).thenReturn(Optional.of(target));
         when(participationRepository.findByPost_IdAndMember_Id(POST_ID, TARGET)).thenReturn(Optional.of(target));
@@ -178,4 +180,100 @@ class ParticipationServiceImplTest {
                 () -> participationService.cancel(POST_ID, TARGET)).getStatusCode().value());
         assertEquals(ParticipationStatus.ACCEPTED, target.getStatus());
     }
+
+    @Test
+    void 모임_시간이_지난_게시글에는_신청할_수_없다() {
+        ReflectionTestUtils.setField(
+                post, "meetAt", LocalDateTime.now().minusMinutes(1)
+        );
+
+        when(postRepository.findByIdForUpdate(POST_ID))
+                .thenReturn(Optional.of(post));
+
+        when(memberRepository.findById(TARGET))
+                .thenReturn(Optional.of(member(TARGET)));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> participationService.apply(
+                        POST_ID,
+                        TARGET,
+                        new ParticipationRequestDto("신청")
+                )
+        );
+
+        assertEquals(409, exception.getStatusCode().value());
+        assertEquals(
+                "모임 시간이 지나 신청할 수 없습니다.",
+                exception.getReason()
+        );
+
+        verifyNoInteractions(participationRepository);
+    }
+
+    @Test
+    void 모임_시간이_지난_게시글은_결제를_준비할_수_없다() {
+        ReflectionTestUtils.setField(post, "fee", 10000);
+        ReflectionTestUtils.setField(
+                post, "meetAt", LocalDateTime.now().minusMinutes(1)
+        );
+
+        when(postRepository.findByIdForUpdate(POST_ID))
+                .thenReturn(Optional.of(post));
+
+        when(memberRepository.findById(TARGET))
+                .thenReturn(Optional.of(member(TARGET)));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> participationService.preparePaid(
+                        POST_ID, TARGET, "신청"
+                )
+        );
+
+        assertEquals(409, exception.getStatusCode().value());
+
+        assertEquals(
+                "모임 시간이 지나 신청할 수 없습니다.",
+                exception.getReason()
+        );
+
+        verifyNoInteractions(participationRepository);
+    }
+
+    @Test
+    void 결제_대기_중에도_모임_시간이_지나면_결제할_수_없다() {
+        ReflectionTestUtils.setField(post, "fee", 10000);
+        ReflectionTestUtils.setField(
+                post, "meetAt", LocalDateTime.now().minusMinutes(1)
+        );
+
+        Participation target = participation(
+                TARGET,
+                ParticipationStatus.PAYMENT_PENDING
+        );
+
+        when(participationRepository.findWithLockById(target.getId()))
+                .thenReturn(Optional.of(target));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> participationService.validatePayable(
+                        target.getId(), TARGET
+                )
+        );
+
+        assertEquals(409, exception.getStatusCode().value());
+
+        assertEquals(
+                "모임 시간이 지나 신청할 수 없습니다.",
+                exception.getReason()
+        );
+
+        assertEquals(
+                ParticipationStatus.PAYMENT_PENDING,
+                target.getStatus()
+        );
+    }
+
 }

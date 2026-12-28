@@ -78,6 +78,7 @@
         .bubble { padding: 9px 14px; border-radius: 16px; background: #fff; border: 1px solid #eee; white-space: pre-wrap; word-break: break-word; }
         .mine .bubble { background: #333; color: #fff; border-color: #333; }
         .stamp { font-size: 11px; color: #aaa; flex-shrink: 0; }
+        .unread { font-size: 11px; font-weight: 700; color: #b7791f; flex-shrink: 0; }
         .system { margin: 14px auto; padding: 6px 14px; width: fit-content; border-radius: 999px; background: #eeeeea; color: #666; font-size: 13px; }
         .older { display: block; margin: 0 auto 8px; }
         .composer { display: flex; gap: 10px; padding: 14px 24px; border-top: 1px solid #eee; }
@@ -130,15 +131,33 @@
 <script src="/js/common.js"></script>
 <script th:inline="javascript">
     const MY_ID = /*[[${myId}]]*/ 0;
-    const ROOMS = /*[[${rooms}]]*/ [];               // { roomId, type, title, postId, memberCount, lastContent, lastAt }
-    // 안 읽은 수는 페이지를 연 뒤 소켓으로 받은 것만 센다 (서버 lastReadMessageId 갱신 API 생기면 서버 값으로)
-    ROOMS.forEach(r => r.unread = 0);
+    const ROOMS = /*[[${rooms}]]*/ [];               // { roomId, type, title, postId, memberCount, unreadCount, lastContent, lastAt }
     const INITIAL_ROOM = /*[[${initialRoom}]]*/ null;
     const PAGE_SIZE = 50;                             // 서버 MESSAGE_LIMIT 과 같게
 
     let tab = 'DIRECT';
     let current = null;                               // 열린 방 { roomId, ..., msgs(오래된 순), loaded, hasMore }
     const roomById = (id) => ROOMS.find(r => r.roomId === id);
+    // 방의 마지막 메시지까지 읽음 처리 (실패해도 대화는 계속한다. 내가 보낸 메시지는 서버가 전송할 때 처리)
+    // 다른 탭을 보고 있으면 읽은 것으로 치지 않고, 돌아왔을 때 처리한다
+    const markRead = (roomId) => document.hidden ? null : api(`/api/chatroom/${roomId}/read`, { method: 'PATCH' }).catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (current?.loaded) markRead(current.roomId); });
+
+    // ── 메시지별 안 읽은 사람 수 : 방에 남은 멤버 중 보낸 사람과 나를 빼고, 읽은 위치가 그 메시지보다 앞인 사람
+    const unreadBy = (m) => (current?.members ?? []).filter(x =>
+        x.memberId !== m.senderId && x.memberId !== MY_ID && (x.lastReadMessageId ?? 0) < m.messageId).length;
+
+    function renderUnread() {
+        const byId = new Map(current.msgs.map(m => [String(m.messageId), m]));
+        document.querySelectorAll('#messages .unread').forEach(n => n.textContent = unreadBy(byId.get(n.dataset.id)) || '');
+    }
+
+    function updateRead(roomId, memberId, messageId) {
+        const member = current?.roomId === roomId && current.members?.find(x => x.memberId === memberId);
+        if (!member) return;
+        member.lastReadMessageId = Math.max(member.lastReadMessageId ?? 0, messageId);
+        renderUnread();
+    }
 
     // ── 시간 표시
     const timeOf = (iso) => {
@@ -181,7 +200,7 @@
             body.append(name, el('div', 'preview', r.lastContent ?? '대화를 시작해 보세요'));
             const meta = el('div', 'meta');
             meta.append(el('span', 'time', listTime(r.lastAt)));
-            if (r.unread > 0) meta.append(el('span', 'badge', r.unread > 99 ? '99+' : r.unread));
+            if (r.unreadCount > 0) meta.append(el('span', 'badge', r.unreadCount > 99 ? '99+' : r.unreadCount));
             li.append(el('div', r.type === 'GROUP' ? 'avatar square' : 'avatar'), body, meta);
             li.onclick = () => openRoom(r.roomId);
             li.onkeydown = (e) => { if (e.key === 'Enter') openRoom(r.roomId); };
@@ -200,7 +219,9 @@
         if (!mine && first) col.append(el('span', 'sender', m.senderNickName));
         col.append(el('div', 'bubble', m.content));
         const stamp = el('span', 'stamp', timeOf(m.createdAt));
-        mine ? row.append(stamp, col) : row.append(col, stamp);
+        const unread = el('span', 'unread', unreadBy(m) || '');
+        unread.dataset.id = m.messageId;
+        mine ? row.append(unread, stamp, col) : row.append(col, stamp, unread);
         return row;
     }
 
@@ -258,6 +279,29 @@
         }
     }
 
+    // 취소된 채팅방 입력창 비활성화
+    function setChatReadOnly(roomId, readOnly) {
+
+        if (current?.roomId !== roomId) return;
+
+        current.readOnly = readOnly !== false;
+
+        const composer = document.querySelector('.composer');
+        if (!composer) return;
+
+        const input = composer.querySelector('input');
+        const send = composer.querySelector('button');
+
+        const disabled = !current.loaded || current.readOnly;
+
+        input.disabled = disabled;
+        send.disabled = disabled;
+
+        input.placeholder = current.readOnly
+            ? '취소된 모임은 대화 기록만 조회할 수 있어요.'
+            : '메시지를 입력해 주세요';
+    }
+
     // ── 대화방 열기
     async function openRoom(roomId) {
         const r = roomById(roomId);
@@ -311,9 +355,14 @@
         input.maxLength = 1000;
         input.setAttribute('aria-label', '메시지');
         const send = el('button', 'btn dark', '전송');
+        input.disabled = true;
+        send.disabled = true;
         form.append(input, send);
         form.onsubmit = (e) => {
             e.preventDefault();
+            if (current?.roomId !== roomId
+                || !current.loaded
+                || current.readOnly) return;
             const content = input.value.trim();
             if (!content || !client.connected) return;
             client.publish({ destination: `/app/${roomId}`, body: JSON.stringify({ content }) });
@@ -325,7 +374,7 @@
         conn.id = 'conn';
         pane.replaceChildren(head, notice, conn, box, form);
 
-        r.unread = 0;   // 화면상 읽음 처리 (서버 last_read 갱신 API는 아직 없음)
+        r.unreadCount = 0;
         renderRooms();
 
         try {
@@ -335,9 +384,11 @@
             current.msgs = chats.slice();
             current.hasMore = chats.length === PAGE_SIZE;
             current.loaded = true;
+            markRead(roomId);
+            setChatReadOnly(roomId, data.readOnly);
             current.members = data.members;
             current.memberCount = data.members.length;
-            // 1:1 상대는 멤버 목록에서 구한다 (상대가 나갔으면 없음 → 프로필·신고 메뉴 숨김)
+            // 1:1 상대는 멤버 목록에서 구한다 (상대가 나갔으면 없음 → 프로필·차단·신고 메뉴 숨김)
             if (!isGroup) {
                 const partnerId = data.members.find(m => m.memberId !== MY_ID)?.memberId ?? null;
                 head.querySelector('.menu').replaceWith(roomMenu(r, partnerId));
@@ -353,7 +404,7 @@
         input.focus();
     }
 
-    // ⋯ 메뉴: 단체 — 미팅 정보 · 참여자 목록 · 나가기 / 1:1 — 프로필 보기 · 신고하기 · 나가기
+    // ⋯ 메뉴: 단체 — 미팅 정보 · 참여자 목록 · 나가기 / 1:1 — 프로필 보기 · 차단하기 · 신고하기 · 나가기
     function roomMenu(r, partnerId) {
         const wrap = el('div', 'menu');
         const list = el('div', 'menu-list');
@@ -369,6 +420,9 @@
             list.append(item('참여자 목록', showMembers));
         } else if (partnerId) {
             list.append(item('프로필 보기', () => location.href = `/profiles/${partnerId}`),
+                        item('차단하기', async () => {
+                            if (await blockMember(partnerId, r.title)) alert('차단했어요. 지난 대화는 볼 수 있지만 서로 메시지를 보낼 수 없어요.');
+                        }),
                         item('신고하기', () => location.href = `/report?targetType=PROFILE&targetId=${partnerId}`));
         }
         list.append(item('채팅방 나가기', leaveRoom, 'danger'));
@@ -446,13 +500,16 @@
 
     // 누가 나가면(SYSTEM 메시지) 멤버를 다시 받아 인원·참여자 목록·1:1 상대 정보만 갱신한다 (입력 중인 글과 스크롤은 유지)
     async function refreshMembers(r) {
-        const { members, chats } = await api(`/api/chatroom/${r.roomId}`);
+        const { members, chats, readOnly } = await api(`/api/chatroom/${r.roomId}`);
+
+        setChatReadOnly(r.roomId, readOnly);
         r.memberCount = members.length;
         const partnerId = members.find(m => m.memberId !== MY_ID)?.memberId ?? null;
         if (r.type === 'DIRECT' && !partnerId) r.title = '알 수 없음';   // 서버 목록 조회와 같은 표시
         if (current?.roomId === r.roomId) {
             current.members = members;
             current.memberCount = members.length;
+            renderUnread();
             const head = document.querySelector('.room-head');
             if (r.type === 'GROUP') {
                 const sub = head.querySelector('.sub');
@@ -492,6 +549,7 @@
             document.getElementById('messages').replaceChildren();
         }
         chats.forEach(m => receive(r, m));
+        markRead(r.roomId);
         renderRooms();
     }
 
@@ -531,9 +589,16 @@
                 client.subscribe(`/topic/${r.roomId}`, (frame) => {
                     const m = JSON.parse(frame.body);
                     receive(r, m);
-                    if (current?.roomId !== r.roomId && m.senderId !== MY_ID && m.messageType !== 'SYSTEM') r.unread++;
+                    if (m.messageType !== 'SYSTEM') updateRead(r.roomId, m.senderId, m.messageId);   // 보낸 사람은 여기까지 읽었다
+                    if (m.senderId !== MY_ID && m.messageType !== 'SYSTEM') {
+                        if (current?.roomId === r.roomId) markRead(r.roomId); else r.unreadCount++;
+                    }
                     renderRooms();
                     if (m.messageType === 'SYSTEM') refreshMembers(r).catch(() => {});   // 갱신에 실패해도 대화는 계속한다
+                });
+                client.subscribe(`/topic/${r.roomId}/read`, (frame) => {
+                    const read = JSON.parse(frame.body);
+                    updateRead(read.roomId, read.memberId, read.lastReadMessageId);
                 });
             }
             client.subscribe('/user/queue/error', (frame) => alert(JSON.parse(frame.body).message));   // 내 전송 실패

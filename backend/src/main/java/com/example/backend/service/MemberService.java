@@ -34,17 +34,19 @@ public class MemberService {
     private final PasswordEncoder passwordEncoder;
     private final TokenManager tokenManager;
     private final ProfileImageService profileImageService;
+    private final PostService postService;
 
     public MemberService(ParticipationService participationService,
                          ChatRoomService chatRoomService,
                          MemberRepository memberRepository, PasswordEncoder passwordEncoder, TokenManager tokenManager,
-                         ProfileImageService profileImageService) {
+                         ProfileImageService profileImageService, PostService postService) {
         this.participationService = participationService;
         this.chatRoomService = chatRoomService;
         this.memberRepository = memberRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenManager = tokenManager;
         this.profileImageService = profileImageService;
+        this.postService = postService;
     }
 
     public MemberResponseDto getMemberById(Long memberId) {
@@ -122,6 +124,7 @@ public class MemberService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "입력하신 비밀번호가 일치하지 않습니다.");
         }
 
+        postService.deleteAllByMember(memberId);
         participationService.cancelAllByMember(memberId);
         chatRoomService.leaveAllByMemberId(memberId);
         profileImageService.deleteAllByMember(memberId);

@@ -26,4 +26,13 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
                 LIMIT 1
             """)
     Optional<ChatMessage> findLastByRoomId(Long roomId);
+
+    @Query("""
+            SELECT COUNT(c) FROM ChatMessage c
+            JOIN ChatRoomMember cm ON cm.room = c.room
+            WHERE c.room.roomId = :roomId AND cm.member.id = :memberId
+              AND c.messageType <> SYSTEM
+              AND c.messageId > COALESCE(cm.lastReadMessageId, 0)
+            """)
+    int countUnreadMessage(Long roomId, Long memberId);
 }

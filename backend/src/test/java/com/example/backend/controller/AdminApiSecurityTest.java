@@ -1,6 +1,7 @@
 package com.example.backend.controller;
 
 import com.example.backend.config.SecurityConfig;
+import com.example.backend.model.repository.MemberRestrictionRepository;
 import com.example.backend.controller.view.AdminController;
 import com.example.backend.controller.view.MemberController;
 import com.example.backend.model.entity.Member;
@@ -66,6 +67,8 @@ class AdminApiSecurityTest {
     private AdminService adminService;
     @MockitoBean
     private StringRedisTemplate redisTemplate;
+    @MockitoBean
+    private MemberRestrictionRepository restrictions;
 
     /** 해당 역할의 회원에게 발급된 access 토큰 쿠키를 만든다. */
     private Cookie tokenOf(MemberRole role) {

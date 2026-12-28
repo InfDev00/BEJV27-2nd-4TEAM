@@ -189,16 +189,30 @@ public class Post {
     public void reopenPost() {
 
         if (this.deletedAt != null) {
-            throw new IllegalStateException("삭제된 게시글은 모집을 재개할 수 없습니다.");
+            throw new IllegalStateException(
+                    "삭제된 게시글은 모집을 재개할 수 없습니다."
+            );
         }
 
         if (this.status != PostStatus.CLOSED) {
-            throw new IllegalStateException("모집 마감된 게시글만 재개할 수 있습니다.");
+            throw new IllegalStateException(
+                    "모집 마감된 게시글만 재개할 수 있습니다."
+            );
         }
 
-        if (this.closedAt == null || !LocalDateTime.now().isBefore(
+        LocalDateTime now = LocalDateTime.now();
+
+        if (!this.meetAt.isAfter(now)) {
+            throw new IllegalStateException(
+                    "모임 시간이 지나 모집을 재개할 수 없습니다."
+            );
+        }
+
+        if (this.closedAt == null || !now.isBefore(
                 this.closedAt.plusHours(REOPEN_LIMIT_HOURS))) {
-            throw new IllegalStateException("모집 마감 후 1시간이 지나 모집을 재개할 수 없습니다.");
+            throw new IllegalStateException(
+                    "모집 마감 후 1시간이 지나 모집을 재개할 수 없습니다."
+            );
         }
 
         this.status = PostStatus.RECRUITING;
@@ -259,7 +273,15 @@ public class Post {
         }
 
         if (meetAt == null) {
-            throw new IllegalArgumentException("모임 일시를 입력해야 합니다.");
+            throw new IllegalArgumentException(
+                    "모임 일시를 입력해야 합니다."
+            );
+        }
+
+        if (!meetAt.isAfter(LocalDateTime.now())) {
+            throw new IllegalArgumentException(
+                    "모임 일시는 현재 시간 이후여야 합니다."
+            );
         }
 
         if (maleCapacity < 0 || femaleCapacity < 0

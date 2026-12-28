@@ -52,4 +52,11 @@ public class ChatRoomController {
         return ResponseEntity.ok(ApiResponse.success("이전 메시지 조회 성공",
                 chatRoomService.getMessages(roomId, memberId, before)));
     }
+
+    @PatchMapping("/{roomId}/read")
+    public ResponseEntity<ApiResponse<Void>> markAsRead(@PathVariable Long roomId,
+                                                        @AuthenticationPrincipal Long memberId) {
+        chatRoomService.markAsRead(roomId, memberId);
+        return ResponseEntity.ok(ApiResponse.success("읽음 처리 성공", null));
+    }
 }

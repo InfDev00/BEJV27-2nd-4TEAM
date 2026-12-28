@@ -1,6 +1,7 @@
 package com.example.backend.controller;
 
 import com.example.backend.config.SecurityConfig;
+import com.example.backend.model.repository.MemberRestrictionRepository;
 import com.example.backend.controller.view.AdminController;
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.enums.MemberRole;
@@ -62,6 +63,8 @@ class ReportApiSecurityTest {
     private VerificationService verificationService;
     @MockitoBean
     private StringRedisTemplate redisTemplate;
+    @MockitoBean
+    private MemberRestrictionRepository restrictions;
 
     private Cookie tokenOf(MemberRole role) {
         Member member = Member.create("a@test.com", "pw", "회원", "회원", "FEMALE",
@@ -75,8 +78,8 @@ class ReportApiSecurityTest {
         return patch(REPORTS_API + "/" + REPORT_ID).param("status", status).with(csrf());
     }
 
-    private static MockHttpServletRequestBuilder restrict() {
-        return post(REPORTS_API).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+    private static MockHttpServletRequestBuilder restrict(String path) {
+        return post(REPORTS_API + path).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"reportId\":10,\"days\":7,\"reason\":\"욕설\"}");
     }
 
@@ -90,7 +93,8 @@ class ReportApiSecurityTest {
                 get(REPORTS_API).param("pageNumber", "0").param("pageSize", "10"),
                 get(REPORTS_API + "/" + REPORT_ID),
                 updateStatus("RESOLVED"),
-                restrict());
+                restrict(""), restrict("/message"), restrict("/warning"), restrict("/suspension"),
+                get("/api/admin/members/2/warnings"));
     }
 
     @Test
@@ -122,7 +126,11 @@ class ReportApiSecurityTest {
         Cookie token = tokenOf(MemberRole.ADMIN);
 
         mockMvc.perform(updateStatus("REJECTED").cookie(token)).andExpect(status().isOk());
-        mockMvc.perform(restrict().cookie(token)).andExpect(status().isOk());
+        mockMvc.perform(restrict("/message").cookie(token)).andExpect(status().isOk());
+        mockMvc.perform(restrict("/warning").cookie(token)).andExpect(status().isOk());
+        mockMvc.perform(restrict("/suspension").cookie(token)).andExpect(status().isOk());
+        verify(adminService).warning(MEMBER_ID, REPORT_ID, "욕설");
+        verify(adminService).suspension(MEMBER_ID, REPORT_ID, 7, "욕설");
 
         verify(reportService).updateStatus(REPORT_ID, MEMBER_ID, ReportStatus.REJECTED);
         verify(adminService).messageBlock(MEMBER_ID, REPORT_ID, 7, "욕설");
