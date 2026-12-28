@@ -20,6 +20,7 @@ import java.util.List;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     public static final String BLACKLIST_PREFIX = "BL:";
+    public static final String WITHDRAWN_PREFIX = "WD:";
 
     private final JwtProvider jwtProvider;
     private final StringRedisTemplate redisTemplate;
@@ -49,9 +50,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 Long memberId = Long.valueOf(claims.getSubject());
                 String role = claims.get("role", String.class);
 
-                UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-                        memberId, null, List.of(new SimpleGrantedAuthority(role)));
-                SecurityContextHolder.getContextHolderStrategy().getContext().setAuthentication(authentication);
+                if (!isWithdrawn(memberId)) {
+                    UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+                            memberId, null, List.of(new SimpleGrantedAuthority(role)));
+                    SecurityContextHolder.getContextHolderStrategy().getContext().setAuthentication(authentication);
+                }
             } catch (JwtException | IllegalArgumentException e) {
                 SecurityContextHolder.clearContext();
             }
@@ -62,6 +65,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private boolean isBlackListed(String token) {
         return Boolean.TRUE.equals(redisTemplate.hasKey(BLACKLIST_PREFIX + token));
+    }
+
+    /** 탈퇴한 회원이면 다른 기기에서 발급받은 토큰도 인정하지 않는다. */
+    private boolean isWithdrawn(Long memberId) {
+        return Boolean.TRUE.equals(redisTemplate.hasKey(WITHDRAWN_PREFIX + memberId));
     }
 
 }

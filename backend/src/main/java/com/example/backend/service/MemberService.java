@@ -121,6 +121,7 @@ public class MemberService {
         member.withdraw();
         tokenManager.blacklistAccessToken(accessToken);
         tokenManager.deleteRefreshToken(memberId);
+        tokenManager.blockMember(memberId); // 다른 기기에서 발급받은 토큰까지 차단
     }
 
 }
