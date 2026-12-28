@@ -66,6 +66,10 @@ public class MatchService {
         Notification notification = optionalNotification.get();
         if(notification.getNotificationType() == NotificationType.MATCH_REQUEST
             && notification.getReceiver().getId().equals(senderId)) {
+
+            if(blockRepository.existsByBlocker_IdAndBlockedUser_Id(receiverId, senderId)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "이용할 수 없는 회원입니다.");
+            }
             // 재요청시 중복 생성 방지
             notification.setNotificationType(NotificationType.MATCH_ACCEPTED);
             notification.setRead(true);
