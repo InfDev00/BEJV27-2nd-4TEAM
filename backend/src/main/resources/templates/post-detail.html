@@ -106,10 +106,16 @@
         try { await fn(); then?.(); } catch (e) { alert(e.message); }
     };
 
+    // 같은 탭에서는 새로고침해도 글마다 한 번만 조회수를 올린다
+    const VIEW_KEY = `viewed:${POST_ID}`;
+    let viewed = sessionStorage.getItem(VIEW_KEY) === '1';
+
     async function load() {
         let p;
         try {
-            p = await api(`/api/posts/${POST_ID}`);
+            p = await api(`/api/posts/${POST_ID}${viewed ? '' : '?view=true'}`);
+            viewed = true;
+            sessionStorage.setItem(VIEW_KEY, '1');
         } catch (e) {
             root.replaceChildren(el('p', 'msg', e.message));   // 삭제·없는 게시글
             return;

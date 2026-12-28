@@ -282,32 +282,30 @@ public class PostService {
 
     // 상세조회메서드
     @Transactional
-    public PostDetailResponseDto getPost(Long postId, Long memberId) {
+    public PostDetailResponseDto getPost(Long postId, Long memberId, boolean view) {
 
-        // 1. 조회수 증가
-        int updatedRows = postRepository.increaseViewCount(postId);
-
-        // 2. 존재하지 않거나 삭제된 게시글 확인
-        if (updatedRows == 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "게시글이 존재하지 않습니다."
-            );
-        }
-
-        // 3. 조회수가 반영된 게시글 조회
+        // 1. 게시글 조회
         Post post = findPost(postId);
+        Long authorId = post.getMember().getId();
 
-        // 어느 한쪽이라도 차단했으면 글을 볼 수 없다 (예외가 나면 조회수 증가도 롤백된다)
-        blockService.validateContentVisible(memberId, post.getMember().getId());
+        // 2. 어느 한쪽이라도 차단했으면 글을 볼 수 없다
+        blockService.validateContentVisible(memberId, authorId);
+
+        // 3. 상세 화면 첫 진입이고 작성자가 아닐 때만 조회수 증가
+        if (view && !authorId.equals(memberId)) {
+            postRepository.increaseViewCount(postId);
+
+            // 증가 쿼리가 영속성 컨텍스트를 비우므로 다시 조회
+            post = findPost(postId);
+        }
 
         // 4. 좋아요 정보 조회
         PostLikeResponseDto likeInfo = postLikeService.getLikeInfoForExistingPost(post, memberId);
 
-
         // 5. 상세 응답 DTO로 변환
         return toDetailResponseDto(post, likeInfo);
     }
+
 
     private Post findPost(Long postId) {
 
