@@ -16,7 +16,7 @@ pipeline {
             steps {
                 sh 'docker build --target build -t heartbit-test ./backend'
                 // BackendApplicationTests 는 MySQL 이 필요하므로 제외한다
-                sh "docker run --rm heartbit-test mvn -B test '-Dtest=!BackendApplicationTests'"
+                sh "docker run --rm -e SPRING_CONFIG_ONNOTFOUND=ignore heartbit-test mvn -B test '-Dtest=!BackendApplicationTests'"
             }
         }
         stage('Build Image') {
@@ -38,7 +38,7 @@ pipeline {
             steps {
                 // DB 는 건드리지 않고 app 컨테이너만 새 이미지로 교체한다
                 withCredentials([file(credentialsId: 'heartbit-env', variable: 'ENV_FILE')]) {
-                    sh 'docker compose -p lionproject_team04 --env-file "$ENV_FILE" up -d --no-build app'
+                    sh 'docker compose -p lionproject_team04 --env-file "$ENV_FILE" up -d --no-build --no-deps app'
                 }
                 sh '''
                     for i in $(seq 1 40); do
