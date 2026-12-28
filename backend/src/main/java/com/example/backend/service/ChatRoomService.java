@@ -34,6 +34,7 @@ public class ChatRoomService {
     private final NotificationService notificationService;
     private final ApplicationEventPublisher eventPublisher;
     private final SimpMessagingTemplate messagingTemplate;
+    private final BlockService blockService;
 
     @Autowired
     public ChatRoomService(ChatRoomRepository chatRoomRepository,
@@ -44,7 +45,8 @@ public class ChatRoomService {
                            MemberRestrictionRepository memberRestrictionRepository,
                            NotificationService notificationService,
                            ApplicationEventPublisher eventPublisher,
-                           SimpMessagingTemplate messagingTemplate) {
+                           SimpMessagingTemplate messagingTemplate,
+                           BlockService blockService) {
         this.chatRoomRepository = chatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
         this.chatMessageRepository = chatMessageRepository;
@@ -54,6 +56,7 @@ public class ChatRoomService {
         this.notificationService = notificationService;
         this.eventPublisher = eventPublisher;
         this.messagingTemplate = messagingTemplate;
+        this.blockService = blockService;
     }
 
     @Transactional
@@ -140,6 +143,8 @@ public class ChatRoomService {
         ChatRoomMember roomMember = chatRoomMemberRepository.findActiveByRoomIdAndMemberId(roomId, memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 멤버 아닙니다."));
 
+        validatePartnerNotBlocked(roomMember.getRoom(), memberId);
+
         ChatMessage message = ChatMessage.builder()
                 .room(roomMember.getRoom())
                 .sender(roomMember.getMember())
@@ -220,6 +225,17 @@ public class ChatRoomService {
                         }
                     };
                 }).toList();
+    }
+
+    // 1:1 채팅은 둘 중 한 명이라도 차단했으면 메시지를 보낼 수 없다 (단체 채팅은 미팅 진행을 위해 막지 않는다)
+    private void validatePartnerNotBlocked(ChatRoom room, Long memberId) {
+        if (room.getRoomType() != ChatRoomType.DIRECT) return;
+
+        chatRoomMemberRepository.findAllActiveByRoomId(room.getRoomId())
+                .stream()
+                .map(m -> m.getMember().getId())
+                .filter(id -> !id.equals(memberId))
+                .forEach(partnerId -> blockService.validateNotBlocked(memberId, partnerId));
     }
 
     private List<ChatMessageResponseDto> loadPage(Long roomId, Long before) {
