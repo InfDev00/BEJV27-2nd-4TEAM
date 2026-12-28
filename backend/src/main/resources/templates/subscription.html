@@ -70,6 +70,9 @@
     const $ = (id) => document.getElementById(id);
     const won = (n) => `${n.toLocaleString()}원`;
     let selected = null;
+    let freeBasic = false;
+    const isLifetime = (iso) => iso?.startsWith('9999');
+    const until = (s) => isLifetime(s.endAt) ? '평생' : `${fmtYmd(s.endAt)}까지`;
     const wanted = new URLSearchParams(location.search).get('plan');   // 미리 선택할 상품 (주선자 신청 화면은 ?plan=HOST 로 보낸다)
 
     function notice(text, fail) {
@@ -100,11 +103,13 @@
             l.append(el('span', null, label), value);
             return l;
         };
+        const free = freeBasic && plan.planType === 'BASIC';
         $('summary').replaceChildren(
-            line(`${plan.name} 정기 결제`, el('span', null, won(plan.price))),
-            line('결제 금액', el('b', null, won(plan.price)), 'total'),
-            // 서버가 자동 갱신을 하지 않으므로(autoRenew=false) 설계서의 '매월 자동 결제' 문구 대신 실제 동작을 안내한다
-            el('p', 'hint', `결제일부터 ${plan.durationDays}일 동안 이용할 수 있어요. 자동으로 다시 결제되지 않아요.`));
+            line(`${plan.name} ${free ? '평생 이용' : '정기 결제'}`, el('span', null, free ? '0원' : won(plan.price))),
+            line('결제 금액', el('b', null, free ? '0원' : won(plan.price)), 'total'),
+            el('p', 'hint', free ? '여성 회원은 결제 없이 평생 이용할 수 있어요.'
+                : `결제일부터 ${plan.durationDays}일 동안 이용할 수 있어요. 자동으로 다시 결제되지 않아요.`));
+        $('pay').textContent = free ? '무료로 시작하기' : '결제하기';
         $('pay').disabled = false;
     }
 
@@ -124,6 +129,7 @@
         price.append(el('span', null, `/ ${plan.durationDays}일`));
         card.append(head, price);
         if (plan.description) card.append(el('p', null, `✓ ${plan.description}`));
+        if (freeBasic && plan.planType === 'BASIC') card.append(el('p', 'muted', '여성 회원은 평생 무료 구독!'));
         if (reason) card.append(el('p', 'muted', reason));
         if (plan.planType === 'HOST' && !hostApproved) {
             const link = el('a', 'link', '주선자 신청하기 ›');
@@ -135,12 +141,14 @@
 
     async function load() {
         try {
-            const [plans, subs, host] = await Promise.all([
+            const [plans, subs, host, me] = await Promise.all([
                 api('/api/subscription-plans'),
                 api('/api/subscriptions/me'),
-                api('/api/hosts/me').catch(e => { if (e.status === 404) return null; throw e; })   // 404 = 신청한 적 없음
+                api('/api/hosts/me').catch(e => { if (e.status === 404) return null; throw e; }),
+                api('/api/members/me')
             ]);
-            $('current').textContent = subs.map(s => `${s.planName} · ${fmtYmd(s.endAt)}까지`).join(', ') || '정기 결제 이용 안 함';
+            freeBasic = me?.gender === 'FEMALE';
+            $('current').textContent = subs.map(s => `${s.planName} · ${until(s)}`).join(', ') || '정기 결제 이용 안 함';
             const cards = plans.map(p => planCard(p, subs, host?.status === 'APPROVED'));
             $('plans').replaceChildren(...cards.map(c => c.card));
             if (!plans.length) $('plans').append(el('p', 'muted', '판매 중인 상품이 없어요.'));
@@ -158,6 +166,18 @@
 
     $('pay').onclick = async () => {
         $('error').textContent = '';
+        if (freeBasic && selected.planType === 'BASIC') {                    // 무료 대상: 토스 결제창 없이 바로 구독
+            $('pay').disabled = true;
+            try {
+                const s = await api('/api/subscriptions/basic/free', { method: 'POST' });
+                notice(`${s.planName} 상품을 평생 무료로 이용할 수 있어요.`);
+                await load();
+            } catch (e) {
+                $('error').textContent = e.message;
+                $('pay').disabled = false;
+            }
+            return;
+        }
         $('pay').disabled = true;
         try {
             await requestToss(CLIENT_KEY,

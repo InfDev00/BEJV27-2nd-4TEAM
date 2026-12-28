@@ -37,6 +37,7 @@ public class PostService {
     private final ImageProcessingService imageProcessor;
     private final LocalImageStorageService imageStorage;
     private final ImageCleanupService imageCleanup;
+    private final SubscriptionService subscriptionService;
 
 
     @Autowired
@@ -44,7 +45,7 @@ public class PostService {
                        PostLikeService postLikeService, ParticipationRepository participationRepository,
                        ParticipationService participationService, BlockService blockService,
                        ImageProcessingService imageProcessor, LocalImageStorageService imageStorage,
-                       ImageCleanupService imageCleanup) {
+                       ImageCleanupService imageCleanup, SubscriptionService subscriptionService) {
 
         this.postRepository = postRepository;
         this.memberRepository = memberRepository;
@@ -55,6 +56,7 @@ public class PostService {
         this.imageProcessor = imageProcessor;
         this.imageStorage = imageStorage;
         this.imageCleanup = imageCleanup;
+        this.subscriptionService = subscriptionService;
     }
 
 
@@ -79,6 +81,11 @@ public class PostService {
         // 매칭이 미팅일 경우, 일반 유저 개설 제한
         if (request.matchType() == MatchType.MEETING && member.getRole() == MemberRole.USER) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "주선자만 미팅을 개설할 수 있습니다.");
+        }
+
+        // 추가: 소개팅 글은 Basic 이상 구독 회원만 작성 가능 (주선자 상품은 Basic 혜택 포함)
+        if (request.matchType() == MatchType.BLIND_DATE && !subscriptionService.hasMemberBenefits(memberId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Basic 이상 구독 회원만 소개팅 글을 작성할 수 있습니다.");
         }
 
         //3. 모집 인원 검증
