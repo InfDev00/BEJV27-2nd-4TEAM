@@ -8,6 +8,7 @@ import com.example.backend.model.entity.Member;
 import com.example.backend.model.enums.MemberRole;
 import com.example.backend.security.CookieManager;
 import com.example.backend.security.JwtProvider;
+import com.example.backend.service.AdminMemberService;
 import com.example.backend.service.AdminService;
 import com.example.backend.service.HostService;
 import com.example.backend.service.MemberService;
@@ -64,6 +65,8 @@ class AdminApiSecurityTest {
     @MockitoBean
     private MemberService memberService;
     @MockitoBean
+    private AdminMemberService adminMemberService;
+    @MockitoBean
     private AdminService adminService;
     @MockitoBean
     private StringRedisTemplate redisTemplate;
@@ -93,7 +96,8 @@ class AdminApiSecurityTest {
     }
 
     private static MockHttpServletRequestBuilder lift() {
-        return patch(RESTRICTIONS_API + "/" + RESTRICTION_ID + "/lift");
+        return patch(RESTRICTIONS_API + "/" + RESTRICTION_ID + "/lift")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"소명\"}");
     }
 
     /** 관리자 요청 전체. 역할 검사보다 CSRF 에 먼저 막히지 않도록 PATCH 에는 토큰을 붙인다. */
@@ -108,7 +112,7 @@ class AdminApiSecurityTest {
         for (MockHttpServletRequestBuilder request : requests()) {
             mockMvc.perform(request).andExpect(status().isUnauthorized());
         }
-        verifyNoInteractions(hostService, memberService, adminService);
+        verifyNoInteractions(hostService, adminMemberService, adminService);
     }
 
     @ParameterizedTest
@@ -119,7 +123,7 @@ class AdminApiSecurityTest {
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.message").value("접근 권한이 없습니다."));
         }
-        verifyNoInteractions(hostService, memberService, adminService);
+        verifyNoInteractions(hostService, adminMemberService, adminService);
     }
 
     @Test
@@ -132,16 +136,16 @@ class AdminApiSecurityTest {
 
         verify(hostService).approve(APPLICATION_ID, MEMBER_ID);
         verify(hostService).reject(APPLICATION_ID, MEMBER_ID, "사유");
-        verify(adminService).getRestrictions(0, 10);
-        verify(adminService).liftRestriction(RESTRICTION_ID, MEMBER_ID);
-        verify(memberService).getMembers(0, 10, null);
+        verify(adminService).getRestrictions(0, 10, null);
+        verify(adminService).liftRestriction(RESTRICTION_ID, MEMBER_ID, "소명");
+        verify(adminMemberService).getMembers(0, 10, null);
     }
 
     @Test
     void 검색어를_서비스로_전달한다() throws Exception {
         mockMvc.perform(list(MEMBERS_API).param("keyword", "홍길동").cookie(tokenOf(MemberRole.ADMIN)))
                 .andExpect(status().isOk());
-        verify(memberService).getMembers(0, 10, "홍길동");
+        verify(adminMemberService).getMembers(0, 10, "홍길동");
     }
 
     @ParameterizedTest

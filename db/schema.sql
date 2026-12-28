@@ -558,6 +558,7 @@ CREATE TABLE reports
     target_id          VARCHAR(30) NULL,
     reason             VARCHAR(30) NOT NULL,
     detail             VARCHAR(1000) NULL,
+    target_snapshot    MEDIUMTEXT NULL,
     status             VARCHAR(20) NOT NULL DEFAULT 'RECEIVED',
     handler_id         BIGINT NULL,
     handled_at         DATETIME NULL,
@@ -585,9 +586,13 @@ CREATE TABLE member_restrictions
     start_at         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     end_at           DATETIME NULL,
     created_at       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    lifted_at        DATETIME NULL,
+    lifted_by        BIGINT NULL,
+    lift_reason      VARCHAR(300) NULL,
     PRIMARY KEY (restriction_id),
     KEY              idx_restriction_member_end (member_id, end_at),
     CONSTRAINT fk_member_restriction_member FOREIGN KEY (member_id) REFERENCES members (member_id),
     CONSTRAINT fk_member_restriction_report FOREIGN KEY (report_id) REFERENCES reports (report_id) ON DELETE SET NULL,
-    CONSTRAINT fk_member_restriction_admin FOREIGN KEY (admin_id) REFERENCES members (member_id)
+    CONSTRAINT fk_member_restriction_admin FOREIGN KEY (admin_id) REFERENCES members (member_id),
+    CONSTRAINT fk_member_restriction_lifted_by FOREIGN KEY (lifted_by) REFERENCES members (member_id) ON DELETE SET NULL
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '회원 제재';

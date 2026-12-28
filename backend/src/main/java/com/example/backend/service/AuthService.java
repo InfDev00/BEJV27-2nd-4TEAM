@@ -12,6 +12,7 @@ import com.example.backend.security.*;
 import com.example.backend.model.dto.member.MemberLoginDto;
 import com.example.backend.model.dto.member.MemberSignupDto;
 import com.example.backend.model.repository.MemberRepository;
+import com.example.backend.util.PasswordValidator;
 import com.example.backend.util.PhoneNumbers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -37,13 +38,14 @@ public class AuthService {
     private final TokenManager tokenManager;
     private final ProfileService profileService;
     private final ProfileImageService profileImageService;
+    private final LoginAttemptLimiter loginAttemptLimiter;
 
     private static final int MAX_SIGNUP_IMAGES = 6;
 
     @Autowired
     public AuthService(PasswordEncoder passwordEncoder, MemberRepository memberRepository, MemberAgreementRepository memberAgreementRepository,
                        JwtProvider jwtProvider, TokenManager tokenManager, ProfileService profileService,
-                       ProfileImageService profileImageService) {
+                       ProfileImageService profileImageService, LoginAttemptLimiter loginAttemptLimiter) {
         this.passwordEncoder = passwordEncoder;
         this.memberRepository = memberRepository;
         this.memberAgreementRepository = memberAgreementRepository;
@@ -51,6 +53,7 @@ public class AuthService {
         this.tokenManager = tokenManager;
         this.profileService = profileService;
         this.profileImageService = profileImageService;
+        this.loginAttemptLimiter = loginAttemptLimiter;
     }
 
     @Transactional
@@ -67,6 +70,8 @@ public class AuthService {
         if (!Boolean.TRUE.equals(dto.getTermsAgreed())) {
             throw new InvalidSignupException("필수 약관에 동의해주세요.");
         }
+
+        PasswordValidator.validate(dto.getPassword());
 
         if (memberRepository.existsByEmail(dto.getEmail())) {
             throw new DuplicateMemberException("이미 사용중인 이메일입니다.");
@@ -132,13 +137,21 @@ public class AuthService {
     }
 
     @Transactional
-    public TokenResult login(MemberLoginDto dto) {
+    public TokenResult login(MemberLoginDto dto, String clientIp) {
 
-        Member findMember = memberRepository.findByEmail(dto.getEmail()).orElseThrow(() -> new BadCredentialsException("이메일 또는 비밀번호가 올바르지 않습니다."));
+        loginAttemptLimiter.checkIp(clientIp);
 
-        if (!passwordEncoder.matches(dto.getPassword(), findMember.getPassword())) {
-            throw new BadCredentialsException("이메일 또는 비밀번호가 올바르지 않습니다.");
+        Member findMember = memberRepository.findByEmail(dto.getEmail()).orElse(null);
+        Long memberId = findMember == null ? null : findMember.getId();
+        long attempts = loginAttemptLimiter.begin(memberId, dto.getEmail());
+
+        if (findMember == null || dto.getPassword() == null
+                || !passwordEncoder.matches(dto.getPassword(), findMember.getPassword())) {
+            loginAttemptLimiter.fail(memberId, dto.getEmail(), clientIp, attempts);
+            throw new BadCredentialsException(String.format("이메일 또는 비밀번호가 올바르지 않습니다. (%d/%d)",
+                    attempts, LoginAttemptLimiter.MAX_ACCOUNT_FAILURES));
         }
+        loginAttemptLimiter.succeed(memberId, dto.getEmail());
 
         if (findMember.getStatus() == MemberStatus.DELETED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이미 탈퇴한 회원입니다.");

@@ -48,7 +48,8 @@
         <div class="grid2">
             <div class="field">
                 <label for="password">비밀번호</label>
-                <input class="input" id="password" type="password" placeholder="비밀번호 입력" autocomplete="new-password">
+                <input class="input" id="password" type="password" placeholder="비밀번호 입력" autocomplete="new-password" aria-describedby="pwHint">
+                <p class="hint" id="pwHint">영문과 숫자를 포함해 8~64자로 입력해 주세요.</p>
             </div>
             <div class="field">
                 <label for="password2">비밀번호 확인</label>
@@ -271,6 +272,9 @@
             }
         }
         const pw = $('password').value, pw2 = $('password2').value;
+        const pwError = passwordError(pw);
+        $('pwHint').className = pw && pwError ? 'error' : 'hint';
+        $('pwHint').textContent = pwError || '사용할 수 있는 비밀번호예요.';
         $('pwMsg').textContent = pw2 && pw !== pw2 ? '비밀번호가 일치하지 않아요.' : '';
 
         const birth = birthIso();
@@ -278,7 +282,7 @@
         $('birthMsg').textContent = birth ? (ageOk ? '' : '가입할 수 없는 나이예요.')
             : birthLeft && birthDigits() ? '생년월일 8자리를 모두 입력해 주세요. 예: 19980315' : '';
 
-        $('next1').disabled = !(verified.email && verified.nickname && verified.phone && pw && pw === pw2
+        $('next1').disabled = !(verified.email && verified.nickname && verified.phone && !pwError && pw === pw2
             && document.querySelector('[name=gender]:checked')
             && ageOk && /^0\d{9,10}$/.test(phoneDigits()) && agrees.every(a => a.checked));
     }

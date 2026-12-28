@@ -3,6 +3,7 @@ package com.example.backend.service;
 import com.example.backend.model.dto.ReportDto;
 import com.example.backend.model.dto.ReportResponseDto;
 import com.example.backend.model.entity.*;
+import com.example.backend.model.enums.ChatMessageType;
 import com.example.backend.model.enums.MemberRole;
 import com.example.backend.model.enums.MemberStatus;
 import com.example.backend.model.enums.ReportStatus;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 @Service
@@ -26,22 +28,31 @@ import java.util.List;
 public class ReportService {
 
     private static final int MAX_PAGE_SIZE = 100;
+    private static final DateTimeFormatter MESSAGE_TIME = DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm:ss");
+
+    private record ReportTarget(Member member, String snapshot) {}
 
     private final ReportRepository reportRepository;
     private final MemberRepository memberRepository;
     private final CommentRepository commentRepository;
     private final PostRepository postRepository;
     private final ProfileRepository profileRepository;
+    private final ChatMessageRepository chatMessageRepository;
+    private final ChatRoomMemberRepository chatRoomMemberRepository;
     private final BlockService blockService;
     private final NotificationService notificationService;
 
     @Autowired
-    public ReportService(ReportRepository reportRepository, MemberRepository memberRepository, CommentRepository commentRepository, PostRepository postRepository, ProfileRepository profileRepository, BlockService blockService, NotificationService notificationService) {
+    public ReportService(ReportRepository reportRepository, MemberRepository memberRepository, CommentRepository commentRepository, PostRepository postRepository, ProfileRepository profileRepository,
+                         ChatMessageRepository chatMessageRepository, ChatRoomMemberRepository chatRoomMemberRepository,
+                         BlockService blockService, NotificationService notificationService) {
         this.reportRepository = reportRepository;
         this.memberRepository = memberRepository;
         this.commentRepository = commentRepository;
         this.postRepository = postRepository;
         this.profileRepository = profileRepository;
+        this.chatMessageRepository = chatMessageRepository;
+        this.chatRoomMemberRepository = chatRoomMemberRepository;
         this.blockService = blockService;
         this.notificationService = notificationService;
     }
@@ -63,8 +74,9 @@ public class ReportService {
 
         Long targetId = parseTargetId(dto.targetId());
 
-        Member reportedMember = findReportedMemberByRequest(dto.targetType(), targetId);
-        if (reportedMember == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "신고 접수에 실패하였습니다.");
+        ReportTarget target = findReportTarget(dto.targetType(), targetId, userId);
+        if (target == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "신고 접수에 실패하였습니다.");
+        Member reportedMember = target.member();
 
         if (reportedMember.getId().equals(userId))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "본인은 신고할 수 없습니다.");
@@ -80,6 +92,7 @@ public class ReportService {
                 .reason(dto.reason())
                 .targetId(String.valueOf(targetId))
                 .targetType(dto.targetType())
+                .targetSnapshot(target.snapshot())
                 .build();
         try {
             reportRepository.save(report);
@@ -93,7 +106,7 @@ public class ReportService {
     }
 
     // 신고 목록을 페이징하여 가져온다.
-    public List<ReportResponseDto> getReports(int pageNumber, int pageSize) {
+    public List<ReportResponseDto> getReports(int pageNumber, int pageSize, Long memberId, ReportStatus status) {
 
         if (pageNumber < 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "페이지 번호는 0보다 커야합니다.");
@@ -105,7 +118,7 @@ public class ReportService {
 
         PageRequest pageRequest = PageRequest.of(pageNumber, pageSize, Sort.by("id").ascending());
 
-        Slice<Report> reports = reportRepository.getAllReports(pageRequest);
+        Slice<Report> reports = reportRepository.getAllReports(memberId, status, pageRequest);
 
         return reports.getContent().stream()
                 .map(report -> ReportResponseDto.from(report))
@@ -116,7 +129,7 @@ public class ReportService {
         Report report = reportRepository.findById(id).orElseThrow(
                 () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "찾는 신고가 존재하지 않습니다."));
 
-        return ReportResponseDto.from(report);
+        return ReportResponseDto.withSnapshot(report);
     }
 
     // 신고 처리 상태를 업데이트
@@ -140,25 +153,36 @@ public class ReportService {
         return report;
     }
 
-    // 신고한 대상 타입에 따라 신고당한 회원의 정보를 가져온다.
-    private Member findReportedMemberByRequest(ReportTargetType targetType, Long targetId) {
+    // 신고한 대상 타입에 따라 신고당한 회원과 신고 당시 내용을 가져온다.
+    private ReportTarget findReportTarget(ReportTargetType targetType, Long targetId, Long userId) {
         switch (targetType) {
             case ReportTargetType.COMMENT -> {
                 Comment comment = commentRepository.findById(targetId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 댓글이 존재하지 않습니다."));
                 // 삭제된 댓글인지 까지 확인
                 if (comment.getDeletedAt() != null)
                     throw new ResponseStatusException(HttpStatus.NOT_FOUND, "이미 삭제된 댓글입니다.");
-                return comment.getMember();
+                return new ReportTarget(comment.getMember(), comment.getContent());
             }
             case ReportTargetType.POST -> {
                 // 삭제된 게시글인지 까지 확인
                 Post post = postRepository.findByIdAndDeletedAtIsNull(targetId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 게시글이 존재하지 않습니다."));
-                return post.getMember();
+                return new ReportTarget(post.getMember(), post.getTitle() + "\n\n" + post.getContent());
             }
             case ReportTargetType.PROFILE -> {
                 // PROFILE의 targetId는 프로필 ID가 아니라 회원 ID
                 Profile profile = profileRepository.findByMember_Id(targetId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 프로필이 존재하지 않습니다."));
-                return profile.getMember();
+                Member member = profile.getMember();
+                String introduction = profile.getIntroduction() == null ? "" : profile.getIntroduction();
+                return new ReportTarget(member, "닉네임: " + member.getNickname() + "\n\n" + introduction);
+            }
+            case ReportTargetType.CHAT_MESSAGE -> {
+                ChatMessage message = chatMessageRepository.findById(targetId)
+                        .filter(m -> m.getMessageType() != ChatMessageType.SYSTEM)
+                        .filter(m -> chatRoomMemberRepository
+                                .findActiveByRoomIdAndMemberId(m.getRoom().getRoomId(), userId).isPresent())
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 메시지가 존재하지 않습니다."));
+                return new ReportTarget(message.getSender(),
+                        "[" + message.getCreatedAt().format(MESSAGE_TIME) + "] " + message.getContent());
             }
         }
         return null;

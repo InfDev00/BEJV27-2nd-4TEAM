@@ -60,6 +60,11 @@ public class TokenManager {
                 "withdrawn", Duration.ofMillis(jwtProvider.getAccessExpirationMs()));
     }
 
+    public void revokeIssuedTokens(Long memberId) {
+        redisTemplate.opsForValue().set(JwtAuthenticationFilter.PASSWORD_CHANGED_PREFIX + memberId,
+                String.valueOf(System.currentTimeMillis()), Duration.ofMillis(jwtProvider.getAccessExpirationMs()));
+    }
+
     public TokenResult reissue(String refreshToken) {
         if (refreshToken == null) {
             throw new InvalidTokenException("로그인이 필요합니다.");

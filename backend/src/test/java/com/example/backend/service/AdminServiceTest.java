@@ -9,6 +9,7 @@ import com.example.backend.model.enums.ReportStatus;
 import com.example.backend.model.enums.RestrictionType;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.MemberRestrictionRepository;
+import com.example.backend.security.MemberSessionsRevoked;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -99,8 +100,8 @@ class AdminServiceTest {
             MemberRestriction suspension = saved.getValue();
             assertEquals(RestrictionType.SUSPENSION, suspension.getRestrictionType());
             assertEquals(suspension.getStartAt().plusDays(days), suspension.getEndAt());
-            verify(notificationService).notifyWarningToSuspension(target, count, days);
-            verify(events).publishEvent(new AdminService.MemberSuspended(REPORTED_ID));
+            verify(notificationService).notifyWarningToSuspension(target, count, suspension.getEndAt());
+            verify(events).publishEvent(new MemberSessionsRevoked(REPORTED_ID));
         }
         verifyNoMoreInteractions(notificationService);
     }
@@ -116,11 +117,14 @@ class AdminServiceTest {
         assertEquals(RestrictionType.SUSPENSION, restriction.getRestrictionType());
         assertEquals(restriction.getStartAt().plusDays(90), restriction.getEndAt());
         verify(notificationService).notifySuspension(target, 90);
-        verify(events).publishEvent(new AdminService.MemberSuspended(REPORTED_ID));
+        verify(events).publishEvent(new MemberSessionsRevoked(REPORTED_ID));
 
         when(memberRepository.findById(ADMIN_ID)).thenReturn(Optional.of(admin()));
+        when(memberRestrictionRepository.findMemberIdById(RESTRICTION_ID)).thenReturn(Optional.of(REPORTED_ID));
         when(memberRestrictionRepository.findWithLockById(RESTRICTION_ID)).thenReturn(Optional.of(restriction));
-        adminService.liftRestriction(RESTRICTION_ID, ADMIN_ID);
+        when(memberRestrictionRepository.findByMember_IdAndRestrictionTypeAndEndAtAfter(eq(REPORTED_ID), any(), any()))
+                .thenReturn(List.of(restriction));
+        adminService.liftRestriction(RESTRICTION_ID, ADMIN_ID, "소명");
         assertFalse(restriction.isActiveAt(LocalDateTime.now()));
         verify(notificationService).notifySuspensionLifted(target);
     }
@@ -202,10 +206,14 @@ class AdminServiceTest {
     @Test
     void 해제하면_바로_종료되고_회원에게_알린다() {
         MemberRestriction restriction = restriction(LocalDateTime.now().plusDays(3));
+        when(memberRepository.findWithLockById(REPORTED_ID)).thenReturn(Optional.of(member(REPORTED_ID)));
         when(memberRepository.findById(ADMIN_ID)).thenReturn(Optional.of(admin()));
+        when(memberRestrictionRepository.findMemberIdById(RESTRICTION_ID)).thenReturn(Optional.of(REPORTED_ID));
         when(memberRestrictionRepository.findWithLockById(RESTRICTION_ID)).thenReturn(Optional.of(restriction));
+        when(memberRestrictionRepository.findByMember_IdAndRestrictionTypeAndEndAtAfter(eq(REPORTED_ID), any(), any()))
+                .thenReturn(List.of(restriction));
 
-        adminService.liftRestriction(RESTRICTION_ID, ADMIN_ID);
+        adminService.liftRestriction(RESTRICTION_ID, ADMIN_ID, "소명");
 
         assertFalse(restriction.isActiveAt(LocalDateTime.now()));
         assertEquals(0, restriction.getEndAt().getNano());
@@ -215,11 +223,13 @@ class AdminServiceTest {
     @Test
     void 이미_끝났거나_없는_제재는_해제할_수_없다() {
         when(memberRepository.findById(ADMIN_ID)).thenReturn(Optional.of(admin()));
+        when(memberRestrictionRepository.findMemberIdById(RESTRICTION_ID)).thenReturn(Optional.of(REPORTED_ID));
+        when(memberRepository.findWithLockById(REPORTED_ID)).thenReturn(Optional.of(member(REPORTED_ID)));
         when(memberRestrictionRepository.findWithLockById(RESTRICTION_ID))
                 .thenReturn(Optional.of(restriction(LocalDateTime.now().minusHours(1))), Optional.empty());
 
-        assertStatus(HttpStatus.CONFLICT, () -> adminService.liftRestriction(RESTRICTION_ID, ADMIN_ID));
-        assertStatus(HttpStatus.NOT_FOUND, () -> adminService.liftRestriction(RESTRICTION_ID, ADMIN_ID));
+        assertStatus(HttpStatus.CONFLICT, () -> adminService.liftRestriction(RESTRICTION_ID, ADMIN_ID, "소명"));
+        assertStatus(HttpStatus.NOT_FOUND, () -> adminService.liftRestriction(RESTRICTION_ID, ADMIN_ID, "소명"));
         verifyNoInteractions(notificationService);
     }
 
@@ -231,17 +241,17 @@ class AdminServiceTest {
                 Optional.empty(), Optional.of(member(ADMIN_ID)), Optional.of(withdrawnAdmin));
 
         for (int i = 0; i < 3; i++) {
-            assertStatus(HttpStatus.FORBIDDEN, () -> adminService.liftRestriction(RESTRICTION_ID, ADMIN_ID));
+            assertStatus(HttpStatus.FORBIDDEN, () -> adminService.liftRestriction(RESTRICTION_ID, ADMIN_ID, "소명"));
         }
         verifyNoInteractions(memberRestrictionRepository, notificationService);
     }
 
     @Test
     void 제재_내역에서_진행_중인_제재를_구분한다() {
-        when(memberRestrictionRepository.findAllWithMember(PageRequest.of(0, 20))).thenReturn(new SliceImpl<>(List.of(
+        when(memberRestrictionRepository.findAllWithMember(null, PageRequest.of(0, 20))).thenReturn(new SliceImpl<>(List.of(
                 restriction(LocalDateTime.now().plusDays(1)), restriction(LocalDateTime.now().minusDays(1)))));
 
-        List<RestrictionResponseDto> result = adminService.getRestrictions(0, 20);
+        List<RestrictionResponseDto> result = adminService.getRestrictions(0, 20, null);
 
         assertTrue(result.get(0).active());
         assertFalse(result.get(1).active());
@@ -251,8 +261,8 @@ class AdminServiceTest {
 
     @Test
     void 제재_내역의_페이지_범위가_잘못되면_400() {
-        assertStatus(HttpStatus.BAD_REQUEST, () -> adminService.getRestrictions(-1, 20));
-        assertStatus(HttpStatus.BAD_REQUEST, () -> adminService.getRestrictions(0, 0));
-        assertStatus(HttpStatus.BAD_REQUEST, () -> adminService.getRestrictions(0, 101));
+        assertStatus(HttpStatus.BAD_REQUEST, () -> adminService.getRestrictions(-1, 20, null));
+        assertStatus(HttpStatus.BAD_REQUEST, () -> adminService.getRestrictions(0, 0, null));
+        assertStatus(HttpStatus.BAD_REQUEST, () -> adminService.getRestrictions(0, 101, null));
     }
 }

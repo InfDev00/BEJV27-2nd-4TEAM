@@ -12,9 +12,12 @@ import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.util.Date;
+import java.util.UUID;
 
 @Component
 public class JwtProvider {
+
+    private static final String ISSUED_AT_MS = "iatMs";
 
     private final SecretKey secretKey;
     private final long accessExpirationMs;
@@ -33,6 +36,7 @@ public class JwtProvider {
         return Jwts.builder()
                 .subject(String.valueOf(member.getId()))
                 .claim("role", "ROLE_" + member.getRole())
+                .claim(ISSUED_AT_MS, now.getTime())
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + accessExpirationMs))
                 .signWith(secretKey)
@@ -42,6 +46,7 @@ public class JwtProvider {
     public String createRefreshToken(Member member) {
         Date now = new Date();
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(String.valueOf(member.getId()))
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + refreshExpirationMs))
@@ -55,6 +60,11 @@ public class JwtProvider {
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
+    }
+
+    public long getIssuedAtMillis(Claims claims) {
+        Number issuedAt = claims.get(ISSUED_AT_MS, Number.class);
+        return issuedAt != null ? issuedAt.longValue() : claims.getIssuedAt().getTime();
     }
 
     public boolean isValid(String token) {

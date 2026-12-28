@@ -29,6 +29,8 @@ public interface VerificationRepository extends JpaRepository<Verification, Long
                                                                  Collection<VerifyType> verifyTypes,
                                                                  VerificationStatus status);
 
+    long countByVerifyTypeAndStatus(VerifyType verifyType, VerificationStatus status);
+
     // 확인을 기다리는 사진 인증 신청 (오래된 순)
     @Query("""
                 SELECT new 

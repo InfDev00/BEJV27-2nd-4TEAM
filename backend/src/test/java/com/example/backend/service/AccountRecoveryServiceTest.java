@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.http.HttpStatus;
@@ -50,9 +51,10 @@ class AccountRecoveryServiceTest {
     @BeforeEach
     void setUp() {
         member = member(EMAIL);
-        service = new AccountRecoveryService(memberRepository, smsSender, fakeRedis(), passwordEncoder, tokenManager);
+        service = new AccountRecoveryService(memberRepository, smsSender, fakeRedis(), passwordEncoder, tokenManager,
+                mock(ApplicationEventPublisher.class));
         when(memberRepository.findByPhoneIn(List.of(PHONE))).thenAnswer(_ -> List.of(member));
-        when(passwordEncoder.encode("newPw")).thenReturn("encodedNewPw");
+        when(passwordEncoder.encode("newPw123")).thenReturn("encodedNewPw");
     }
 
     private static Member member(String email) {
@@ -87,7 +89,7 @@ class AccountRecoveryServiceTest {
     }
 
     private static ResetPasswordRequestDto reset(String code) {
-        return new ResetPasswordRequestDto(EMAIL, PHONE, code, "newPw");
+        return new ResetPasswordRequestDto(EMAIL, PHONE, code, "newPw123");
     }
 
     private String sentCode() {

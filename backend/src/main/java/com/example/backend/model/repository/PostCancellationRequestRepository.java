@@ -21,6 +21,8 @@ public interface PostCancellationRequestRepository
             PostCancellationStatus status
     );
 
+    long countByStatus(PostCancellationStatus status);
+
     // 게시글의 가장 최근 취소 신청 조회
     Optional<PostCancellationRequest> findFirstByPost_IdOrderByIdDesc(
             Long postId

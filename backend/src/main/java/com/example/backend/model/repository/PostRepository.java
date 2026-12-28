@@ -22,6 +22,10 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     // 삭제되지 않은 게시글 상세 조회
     Optional<Post> findByIdAndDeletedAtIsNull(Long id);
 
+    long countByMember_IdAndDeletedAtIsNull(Long memberId);
+
+    long countByDeletedAtIsNull();
+
     // 동시 조회 시 조회수 누락을 방지하기 위한 원자적 증가
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
