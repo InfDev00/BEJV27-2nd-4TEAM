@@ -115,7 +115,7 @@
             ? `${m.gender === 'FEMALE' ? '여' : '남'} · ${age(m.birthDate)}세 · 신청 번호 ${a.id}` : `신청 번호 ${a.id}`));
         const link = el('a', 'link', '프로필 보기');
         link.href = `/profiles/${a.memberId}`;
-        who.append(el('div', 'avatar'), info, link);
+        who.append(avatar(a.memberId), info, link);
 
         // TODO: 미팅 참여 횟수는 회원별 조회 API가 생기면 추가
         const history = el('dl', 'gray');

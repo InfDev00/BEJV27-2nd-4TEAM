@@ -65,7 +65,6 @@
 </main>
 
 <script src="/js/common.js"></script>
-<script src="https://js.tosspayments.com/v2/standard"></script>
 <script th:inline="javascript">
     const CLIENT_KEY = /*[[${tossClientKey}]]*/ '';
     const $ = (id) => document.getElementById(id);
@@ -79,17 +78,14 @@
         $('notice').hidden = false;
     }
 
-    // 토스 결제창에서 돌아온 경우. 새로고침으로 승인을 다시 요청하지 않게 주소의 결제 정보를 먼저 지운다
+    // 토스 결제창에서 돌아온 경우
     async function handleReturn() {
-        const q = new URLSearchParams(location.search);
-        if (q.has('paymentKey') || q.has('code')) history.replaceState(null, '', location.pathname + (wanted ? `?plan=${encodeURIComponent(wanted)}` : ''));
-        if (q.has('code')) return notice(q.get('message') || '결제가 완료되지 않았어요. 다시 시도해 주세요.', true);
-        if (!q.has('paymentKey')) return;
+        const result = takeTossResult();
+        if (!result) return;
+        if (result.error) return notice(result.error, true);
         notice('결제를 확인하고 있어요…');
         try {
-            const s = await api('/api/payments/confirm', { method: 'POST', body: {
-                paymentKey: q.get('paymentKey'), orderId: q.get('orderId'), amount: Number(q.get('amount'))
-            }});
+            const s = await api('/api/payments/confirm', { method: 'POST', body: result.confirm });
             notice(`결제가 완료됐어요. ${s.planName} 상품을 ${fmtYmd(s.endAt)}까지 이용할 수 있어요.`
                 + (s.planType === 'HOST' ? ' 이제 미팅을 만들 수 있어요.' : ''));
         } catch (e) {
@@ -162,21 +158,11 @@
 
     $('pay').onclick = async () => {
         $('error').textContent = '';
-        if (!CLIENT_KEY) return $('error').textContent = '결제 키가 설정되지 않아 결제할 수 없어요.';
-        if (!window.TossPayments) return $('error').textContent = '결제창을 불러오지 못했어요. 새로고침해 주세요.';
         $('pay').disabled = true;
         try {
-            const payment = TossPayments(CLIENT_KEY).payment({ customerKey: TossPayments.ANONYMOUS });
-            const order = await api('/api/payments/subscriptions', { method: 'POST', body: { planId: selected.planId } });
-            const url = `${location.origin}${location.pathname}?plan=${selected.planType}`;   // 실패해도 고른 상품으로 돌아온다
-            await payment.requestPayment({
-                method: 'CARD',
-                amount: { currency: 'KRW', value: order.amount },
-                orderId: order.orderNo,
-                orderName: order.orderName,
-                successUrl: url,
-                failUrl: url
-            });
+            await requestToss(CLIENT_KEY,
+                () => api('/api/payments/subscriptions', { method: 'POST', body: { planId: selected.planId } }),
+                `${location.origin}${location.pathname}?plan=${selected.planType}`);   // 실패해도 고른 상품으로 돌아온다
         } catch (e) {   // 결제창을 닫은 경우도 여기로 온다
             $('error').textContent = e.message;
         }

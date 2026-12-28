@@ -42,6 +42,7 @@
     const root = document.getElementById('root');
     const headActions = document.getElementById('headActions');
     let profile;
+    let photos = null; // 프로필 사진 목록, 조회에 실패하면 null
 
     const button = (text, cls, onclick) => {
         const b = el('button', cls, text);
@@ -89,45 +90,12 @@
         const msg = el('p', 'stat-label');
         msg.setAttribute('role', 'alert');
 
-        const input = el('input', 'input');
-        input.inputMode = 'numeric';
-        input.maxLength = 6;
-        input.autocomplete = 'one-time-code';
-        input.placeholder = '인증번호 6자리';
-        input.setAttribute('aria-label', '인증번호 6자리');
-        const form = el('form', 'inline');
-        form.append(input, el('button', 'btn dark', '확인'));
-        form.onsubmit = e => {
-            e.preventDefault(); // 폼 제출로 페이지가 새로고침 되는 것을 막는다
-            confirmPhone(input.value, msg);
-        };
-
-        const b = button(phone ? '다시 인증' : '인증번호 받기', 'btn', async () => {
-            b.disabled = true;
-            c.append(form); // 이미 받은 번호가 있을 수 있어 발송이 거절돼도 입력창은 보여 준다
-            input.focus();
-            try {
-                await api('/api/verifications/phone/code', { method: 'POST' });
-                msg.textContent = '인증번호를 보냈어요. 3분 안에 입력해 주세요.';
-            } catch (e) {
-                msg.textContent = e.message; // ex) 1분 후에 다시 요청해 주세요
-            }
-            b.disabled = false;
-        });
+        const b = button(phone ? '다시 인증' : '인증번호 받기', 'btn', null);
+        b.onclick = phoneVerifier(c, b, msg, (v) => { phone = v; showView(); });
         text.append(el('p', 'stat-label', '휴대폰 인증'),
             el('p', 'stat-value', phone ? phone.verifiedValue : '인증 전'), msg);
         c.append(text, b);
         return c;
-    }
-
-    async function confirmPhone(code, msg) {
-        try {
-            phone = await api('/api/verifications/phone/confirm', { method:
-            'POST', body: { code } });
-            showView();
-        } catch (e) {
-            msg.textContent = e.message; // ex) 인증번호가 일치하지 않습니다. (1/5)
-        }
     }
 
     // 사진 인증 카드 : 셀카를 내면 관리자가 대표 사진과 비교해서 승인한다
@@ -140,7 +108,8 @@
             photo?.status === 'REJECTED' ? '대표 사진과 같은 사람인지 확인하기 어려웠어요. 얼굴이 잘 보이는 셀카로 다시 신청해 주세요.' : '');
         msg.setAttribute('role', 'alert');
         text.append(el('p', 'stat-label', '사진 인증'),
-            el('p', 'stat-value', PHOTO_STATUS[photo?.status] ?? '인증 전'), msg);
+            el('p', 'stat-value', PHOTO_STATUS[photo?.status] ?? '인증 전'),
+            el('p', 'stat-label', '대표 사진과 본인 셀카가 같은 사람인지 비교해요.'), msg);
         c.append(text);
         if (photo?.status === 'PENDING' || photo?.status === 'VERIFIED') return c;
 
@@ -180,7 +149,7 @@
         };
         const subText = !subscriptions ? '불러오지 못했어요'
             : subscriptions.map(s => `${s.planName} · ${fmtYmd(s.endAt).slice(5)} 만료`).join(', ') || '없음';
-        // 결제 기능이 생기기 전까지는 수락된 신청을 확정으로 세고, 지난 미팅은 뺀다
+        // 수락된 신청을 확정으로 세고, 지난 미팅은 뺀다
         const joinText = !participations ? '불러오지 못했어요'
             : `${participations.filter(p => p.status === 'ACCEPTED' && new Date(p.post?.meetAt) > new Date()).length}건`;
         const row = el('div', 'stat-cards');
@@ -195,7 +164,7 @@
     function showView() {
         document.getElementById('heading').textContent = '내 프로필';
         headActions.replaceChildren(button('프로필 수정', 'btn', showEdit));
-        root.replaceChildren(profileView(profile, statCards(), { age: AGE }));
+        root.replaceChildren(profileView(profile, statCards(), { age: AGE, photos }));
     }
 
     // 프로필 수정 상태: 자기소개·관심사(5)·매력(3). 프로필 삭제는 없다.
@@ -205,10 +174,11 @@
         const error = el('p', 'error');
         error.setAttribute('role', 'alert');
 
-        // 사진 (업로드 API가 없어 미리보기만, 저장에 포함되지 않음)
+        // 사진 (저장을 누르면 서버에 반영). 목록을 못 불러왔으면 기존 사진이 없는 것처럼 보이지 않게 편집을 막는다
         const photoGrid = el('div', 'photos');
         const photoMsg = el('p', 'error');
-        photoEditor(photoGrid, photoMsg);
+        const photoEdit = photos && photoEditor(photoGrid, photoMsg, undefined, photos);
+        if (!photos) photoMsg.textContent = '사진을 불러오지 못했어요. 새로고침 후 다시 시도해 주세요.';
 
         // 질문형 자기소개: 저장된 문자열을 질문별 답으로 나눠 채운다
         const answers = splitIntro(profile.introduction);
@@ -272,6 +242,14 @@
             save.disabled = true;
             error.textContent = '';
             try {
+                if (photoEdit) {
+                    try {
+                        await photoEdit.save();
+                    } finally {   // 일부만 저장됐어도 화면을 서버 상태와 맞춘다. 대표 사진이 바뀌면 사진 인증 상태도 바뀐다
+                        [photos, photo] = await Promise.all([fetchPhotos('me').catch(() => null),
+                            api('/api/verifications/photo').catch(() => null)]);
+                    }
+                }
                 profile = await api('/api/profiles/me', { method: 'PUT', body: {
                     introduction: joinIntro(introFields.map(x => x.ta.value)),
                     interestTagIds: getInterests?.() ?? profile.interests.map(t => t.tagId),
@@ -290,13 +268,14 @@
 
     async function load() {
         try {
-            [profile, subscriptions, participations, region, phone, photo] = await Promise.all([
+            [profile, subscriptions, participations, region, phone, photo, photos] = await Promise.all([
                 api('/api/profiles/me'),
                 api('/api/subscriptions/me').catch(() => null),   // 카드 조회가 실패해도 프로필은 보여 준다
                 fetchMyParticipations().catch(() => null),
                 api('/api/verifications/region').catch(() => null), // 인증 전이면 404 -> null
                 api('/api/verifications/phone').catch(() => null),
-                api('/api/verifications/photo').catch(() => null)
+                api('/api/verifications/photo').catch(() => null),
+                fetchPhotos('me').catch(() => null)
             ]);
             showView();
         } catch (e) {

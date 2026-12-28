@@ -23,7 +23,12 @@
         <form id="form" novalidate>
             <div class="field">
                 <label for="email">이메일</label>
-                <input class="input" id="email" type="email" th:value="${email}" readonly>
+                <input class="input" id="email" type="email" readonly>
+            </div>
+            <div class="field">
+                <label for="phone">전화번호</label>
+                <input class="input" id="phone" type="tel" readonly>
+                <p class="hint">이메일과 전화번호는 바꿀 수 없어요.</p>
             </div>
             <div class="field">
                 <label for="nickname">닉네임</label>
@@ -61,11 +66,15 @@
 
 <script>
     const $ = (id) => document.getElementById(id);
-    let original = '';   // 지금 쓰는 닉네임 — 기존 GET /api/profiles/me 에서 받아 채운다
+    let original = '';   // 지금 쓰는 닉네임
 
-    api('/api/profiles/me')
-        .then(p => { original = p.nickname; $('nickname').value = p.nickname; })
-        .catch(() => { $('nickname').placeholder = '닉네임'; });   // 프로필 미등록 등 — 비워 두면 닉네임은 바꾸지 않음
+    // 이메일·전화번호는 보여 주기만 한다 (수정 API 가 닉네임과 비밀번호만 받는다)
+    api('/api/members/me')
+        .then(m => {
+            original = m.nickname;
+            for (const f of ['email', 'nickname', 'phone']) $(f).value = m[f];
+        })
+        .catch(e => { $('error').textContent = '회원정보를 불러오지 못했어요. ' + e.message; });
     let verifiedNickname = null;
 
     $('nickname').oninput = () => {
