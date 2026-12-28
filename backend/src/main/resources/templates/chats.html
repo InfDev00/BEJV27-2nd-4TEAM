@@ -337,7 +337,7 @@
             current.loaded = true;
             current.members = data.members;
             current.memberCount = data.members.length;
-            // 1:1 상대는 멤버 목록에서 구한다 (상대가 나갔으면 없음 → 프로필·신고 메뉴 숨김)
+            // 1:1 상대는 멤버 목록에서 구한다 (상대가 나갔으면 없음 → 프로필·차단·신고 메뉴 숨김)
             if (!isGroup) {
                 const partnerId = data.members.find(m => m.memberId !== MY_ID)?.memberId ?? null;
                 head.querySelector('.menu').replaceWith(roomMenu(r, partnerId));
@@ -353,7 +353,7 @@
         input.focus();
     }
 
-    // ⋯ 메뉴: 단체 — 미팅 정보 · 참여자 목록 · 나가기 / 1:1 — 프로필 보기 · 신고하기 · 나가기
+    // ⋯ 메뉴: 단체 — 미팅 정보 · 참여자 목록 · 나가기 / 1:1 — 프로필 보기 · 차단하기 · 신고하기 · 나가기
     function roomMenu(r, partnerId) {
         const wrap = el('div', 'menu');
         const list = el('div', 'menu-list');
@@ -369,6 +369,9 @@
             list.append(item('참여자 목록', showMembers));
         } else if (partnerId) {
             list.append(item('프로필 보기', () => location.href = `/profiles/${partnerId}`),
+                        item('차단하기', async () => {
+                            if (await blockMember(partnerId, r.title)) alert('차단했어요. 지난 대화는 볼 수 있지만 서로 메시지를 보낼 수 없어요.');
+                        }),
                         item('신고하기', () => location.href = `/report?targetType=PROFILE&targetId=${partnerId}`));
         }
         list.append(item('채팅방 나가기', leaveRoom, 'danger'));

@@ -49,13 +49,7 @@
         const list = el('div', 'menu-list');
         list.hidden = true;
         list.append(button('차단하기', null, async () => {
-            if (!confirm(`${nickname}님을 차단할까요? 서로의 프로필과 글을 볼 수 없게 돼요.`)) return;
-            try {
-                await api(`/api/blocks/${MEMBER_ID}`, { method: 'POST' });
-                location.replace('/mypage/contacts');   // 차단하면 이 프로필은 더 볼 수 없다
-            } catch (e) {
-                alert(e.message);
-            }
+            if (await blockMember(MEMBER_ID, nickname)) location.replace('/mypage/contacts');   // 차단하면 이 프로필은 더 볼 수 없다
         }), button('신고하기', null, () => location.href = `/report?targetType=PROFILE&targetId=${MEMBER_ID}`));
         const btn = button('⋯', 'menu-btn', (e) => {
             e.stopPropagation();
