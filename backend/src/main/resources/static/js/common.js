@@ -224,7 +224,6 @@ const isChangeable = (post) => post.status === 'RECRUITING'
     || (post.status === 'CLOSED' && Date.now() - new Date(post.closedAt) < 60 * 60 * 1000);
 const CANCEL_CLOSED = '마감 후 1시간이 지나 취소할 수 없어요';
 
-// 수락된 소개팅은 매칭이 확정돼 되돌리거나 취소할 수 없다 (서버 checkBlindDate 와 같은 기준)
 const isMatched = (post, status) => post.matchType === 'BLIND_DATE' && status === 'ACCEPTED';
 
 // 내가 이미 평가한 게시글 ID. 조회에 실패해도 화면은 보여 준다(중복 평가는 서버가 409로 막는다)

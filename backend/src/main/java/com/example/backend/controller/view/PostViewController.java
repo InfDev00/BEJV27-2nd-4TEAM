@@ -3,6 +3,7 @@ package com.example.backend.controller.view;
 import com.example.backend.model.dto.participation.ApplicantProfileDto;
 import com.example.backend.service.ParticipationService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -17,10 +18,13 @@ import java.util.List;
 public class PostViewController {
 
     private final ParticipationService participationService;
+    private final String tossClientKey;
 
     @Autowired
-    public PostViewController(ParticipationService participationService) {
+    public PostViewController(ParticipationService participationService,
+                              @Value("${toss.payments.client-key:}") String tossClientKey) {
         this.participationService = participationService;
+        this.tossClientKey = tossClientKey;
     }
 
     @GetMapping
@@ -36,6 +40,7 @@ public class PostViewController {
         model.addAttribute("postId", postId);
         model.addAttribute("loggedIn", memberId != null);
         model.addAttribute("myId", memberId);
+        model.addAttribute("tossClientKey", tossClientKey);
         return "post-detail";
     }
 

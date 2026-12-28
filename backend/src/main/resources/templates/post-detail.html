@@ -66,6 +66,7 @@
         <h2 id="applyTitle">참여 신청</h2>
         <label for="applyMessage" class="sub">주선자에게 보여질 한 줄 어필글을 남겨 주세요</label>
         <textarea class="input" id="applyMessage" maxlength="100" placeholder="예: 와인 초보지만 대화는 자신 있어요!"></textarea>
+        <p class="sub" id="applyFee" hidden></p>
         <p class="error" id="applyBlocked" role="status" hidden>차단한 회원이 참여 확정된 모집입니다.</p>
         <p class="error" id="applyError" role="alert"></p>
         <div class="dialog-actions">
@@ -76,10 +77,12 @@
 </dialog>
 
 <script src="/js/common.js"></script>
+<script src="https://js.tosspayments.com/v2/standard"></script>
 <script th:inline="javascript">
     const POST_ID = /*[[${postId}]]*/ 0;
     const MY_ID = /*[[${myId}]]*/ null;
     const LOGGED_IN = /*[[${loggedIn}]]*/ false;
+
     const TOSS_KEY = /*[[${@environment.getProperty('toss.payments.client-key')}]]*/ '';
     const root = document.getElementById('root');
 
@@ -274,35 +277,42 @@
             alert(`신청을 완료하지 못했어요. ${e.message}`);
         }
     }
-
     async function openApplyDialog(fee) {
         const dialog = document.getElementById('applyDialog');
         // 차단한 회원이 확정된 모집이면 안내만 하고 신청은 막지 않는다 (확인에 실패해도 신청은 가능)
         document.getElementById('applyBlocked').hidden =
             !(await api(`/api/posts/${POST_ID}/participations/blocked-accepted`).catch(() => false));
-        if (dialog.open) return;   // 확인하는 동안 버튼을 여러 번 누른 경우
+        if (dialog.open) return;                                      // 확인하는 동안 버튼을 여러 번 누른 경우
         const msg = document.getElementById('applyMessage');
         const error = document.getElementById('applyError');
-        msg.value = '';
-        document.getElementById('applySubmit').textContent = fee ? `${fee.toLocaleString()}원 결제하고 신청` : '신청하기';
+        const submit = document.getElementById('applySubmit');
+        msg.value = '';                                               // 창을 열 때마다 입력칸 비우기
         error.textContent = '';
+        document.getElementById('applyFee').hidden = !fee;            // 무료 글이면 참가비 안내 숨김
+        document.getElementById('applyFee').textContent =
+            `참가비 ${fee?.toLocaleString()}원을 결제해야 신청이 완료돼요. 거절/파토 시 전액 환불돼요.`;
+        submit.textContent = fee ? `${fee.toLocaleString()}원 결제하고 신청` : '신청하기';   // 팀원 쪽 문구
         document.getElementById('applyClose').onclick = () => dialog.close();
         document.getElementById('applyForm').onsubmit = async (e) => {
-            e.preventDefault();
+            e.preventDefault();                                       // form 기본 동작(페이지 이동) 막기
             const message = msg.value.trim();
-            if (fee) {   // 결제를 마쳐야 신청이 접수된다. 결제창을 가리지 않게 먼저 닫는다
-                dialog.close();
-                return requestToss(TOSS_KEY,
-                    () => api('/api/payments/participations', { method: 'POST', body: { postId: POST_ID, message } }),
-                    location.origin + location.pathname).catch(ex => alert(ex.message));   // 결제창을 닫은 경우도 여기로 온다
+            error.textContent = '';
+            if (fee) {   // 결제를 마쳐야 신청이 접수된다. 결제창을 가리지 않게 먼저 닫는다 (팀원 코드)
+                dialog.close();                                       // dialog 는 top layer 라 결제창을 덮으므로 먼저 닫음
+                return requestToss(TOSS_KEY,                          // common.js 공통 함수: 주문 생성 → 토스 결제창
+                    () => api('/api/payments/participations', { method: 'POST', body: { postId: POST_ID, message } }), // 주문 생성 API
+                    location.origin + location.pathname)              // 결제 후 돌아올 주소: 지금 게시글
+                    .catch(ex => alert(ex.message));                  // 결제창을 닫은 경우도 여기로 온다
             }
+            submit.disabled = true;                                   // 무료 신청: 두 번 눌러도 한 번만 요청
             try {
-                await api(`/api/posts/${POST_ID}/participations`, { method: 'POST', body: { message } });
+                await api(`/api/posts/${POST_ID}/participations`, { method: 'POST', body: { message } }); // 기존 무료 신청 API
                 dialog.close();
-                load();
+                load();                                               // 화면 새로 그리기 → "신청 완료"
             } catch (ex) {
-                error.textContent = ex.message;   // 성별 마감, 모집 마감 등
+                error.textContent = ex.message;                       // 성별 마감, 모집 마감 등
             }
+            submit.disabled = false;
         };
         dialog.showModal();
         msg.focus();
@@ -387,6 +397,7 @@
             }),
             ...list.map(c => commentItem(c, section, false)));
     }
+
 
     finishPayment().then(load);
 </script>
