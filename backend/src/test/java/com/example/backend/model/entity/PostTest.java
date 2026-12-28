@@ -3,6 +3,7 @@ package com.example.backend.model.entity;
 import com.example.backend.model.enums.MatchType;
 import com.example.backend.model.enums.PostStatus;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -32,4 +33,66 @@ class PostTest {
         post.closePost();
         assertThrows(IllegalStateException.class, post::closePost);
     }
+
+    @Test
+    void 과거_모임_일시로_게시글을_생성할_수_없다() {
+        Post post = newPost();
+
+        assertThrows(IllegalArgumentException.class, () ->
+                new Post(
+                        post.getMember(),
+                        MatchType.MEETING,
+                        "테스트",
+                        "내용",
+                        null,
+                        "서울",
+                        null,
+                        LocalDateTime.now().minusDays(1),
+                        (byte) 3,
+                        (byte) 3,
+                        0
+                )
+        );
+    }
+    @Test
+    void 과거_모임_일시로_게시글을_수정할_수_없다() {
+        Post post = newPost();
+
+        assertThrows(IllegalArgumentException.class, () ->
+                post.updatePost(
+                        "수정 제목",
+                        "내용",
+                        null,
+                        "서울",
+                        null,
+                        LocalDateTime.now().minusDays(1),
+                        (byte) 3,
+                        (byte) 3,
+                        0
+                )
+        );
+    }
+
+    @Test
+    void 모임_시간이_지난_게시글은_모집을_재개할_수_없다() {
+        Post post = newPost();
+        post.closePost();
+
+        ReflectionTestUtils.setField(
+                post,
+                "meetAt",
+                LocalDateTime.now().minusMinutes(1)
+        );
+
+        assertThrows(
+                IllegalStateException.class,
+                post::reopenPost
+        );
+
+        assertEquals(PostStatus.CLOSED, post.getStatus());
+    }
+
+
+
+
 }
