@@ -88,7 +88,8 @@ public class AuthService {
         Member member = Member.create(dto.getEmail(), password, dto.getName(), dto.getNickname(), dto.getGender(), dto.getBirthDate(), dto.getPhone());
 
         memberRepository.save(member);
-        for (TermsType termsType : TermsType.values()) {
+        // 인증용 동의 (위치, 전화번호, 셀카)는 인증할 때 따로 받는다
+        for (TermsType termsType : List.of(TermsType.SERVICE, TermsType.PRIVACY)) {
             MemberAgreement memberAgreement = MemberAgreement.create(member, termsType);
             memberAgreementRepository.save(memberAgreement);
         }

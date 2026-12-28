@@ -7,6 +7,7 @@ import com.example.backend.model.dto.verification.PhotoVerificationDto;
 import com.example.backend.model.dto.verification.VerificationResponseDto;
 import com.example.backend.model.entity.Profile;
 import com.example.backend.model.entity.Verification;
+import com.example.backend.model.enums.TermsType;
 import com.example.backend.model.enums.VerificationStatus;
 import com.example.backend.model.enums.VerifyType;
 import com.example.backend.model.repository.ProfileRepository;
@@ -33,11 +34,15 @@ public class PhotoVerificationService {
     private final ImageProcessingService imageProcessor;
     private final LocalImageStorageService imageStorage;
     private final ImageCleanupService imageCleanup;
+    private final AgreementService agreementService;
 
     // 사진 인증 신청
     @Transactional
     public VerificationResponseDto apply(Long memberId,
                                          MultipartFile selfie) {
+
+        agreementService.validateAgreed(memberId, TermsType.SELFIE);
+
         // 신청 버튼을 연달아 눌러도 하나만 처리되도록 프로필을 잠근다
         Profile profile = profileRepository.findByMemberIdForUpdate(memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "프로필이 없습니다."));

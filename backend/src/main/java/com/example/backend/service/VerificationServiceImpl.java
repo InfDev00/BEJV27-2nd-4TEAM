@@ -7,6 +7,7 @@ import com.example.backend.model.dto.verification.RegionVerifyRequestDto;
 import com.example.backend.model.dto.verification.VerificationResponseDto;
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.entity.Verification;
+import com.example.backend.model.enums.TermsType;
 import com.example.backend.model.enums.VerificationStatus;
 import com.example.backend.model.enums.VerifyType;
 import com.example.backend.model.repository.MemberRepository;
@@ -40,23 +41,29 @@ public class VerificationServiceImpl implements VerificationService {
     private final KakaoLocalClient kakaoLocalClient;
     private final SmsSender smsSender;
     private final StringRedisTemplate redisTemplate;
+    private final AgreementService agreementService;
 
     @Autowired
     public VerificationServiceImpl(VerificationRepository verificationRepository,
                                    MemberRepository memberRepository,
                                    KakaoLocalClient kakaoLocalClient,
                                    SmsSender smsSender,
-                                   StringRedisTemplate redisTemplate) {
+                                   StringRedisTemplate redisTemplate,
+                                   AgreementService agreementService) {
         this.verificationRepository = verificationRepository;
         this.memberRepository = memberRepository;
         this.kakaoLocalClient = kakaoLocalClient;
         this.smsSender = smsSender;
         this.redisTemplate = redisTemplate;
+        this.agreementService = agreementService;
     }
 
     // 외부 API를 기다리는 동안 DB 커넥션을 잡지 않도록 일부로 @Transactional 을 붙이지 않는다
     @Override
     public VerificationResponseDto verifyRegion(Long memberId, RegionVerifyRequestDto request) {
+
+        agreementService.validateAgreed(memberId, TermsType.LOCATION);
+
         if (request.latitude() == null || request.longitude() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "위치 정보가 없습니다.");
         }
@@ -85,6 +92,9 @@ public class VerificationServiceImpl implements VerificationService {
 
     @Override
     public void sendPhoneCode(Long memberId) {
+
+        agreementService.validateAgreed(memberId, TermsType.PHONE);
+
         Member member = findMember(memberId);
 
         // 1분에 한 번만 보낼 수 있다 (키가 이미 있으면 setIfAbsent = false)
