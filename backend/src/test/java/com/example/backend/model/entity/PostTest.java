@@ -8,6 +8,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -92,7 +93,76 @@ class PostTest {
         assertEquals(PostStatus.CLOSED, post.getStatus());
     }
 
+    private Post createValidationPost(String content, int male, int female) {
+        Post post = newPost();
 
+        return new Post(
+                post.getMember(),
+                MatchType.MEETING,
+                "검증 테스트",
+                content,
+                null,
+                "서울",
+                null,
+                LocalDateTime.now().plusDays(1),
+                (byte) male,
+                (byte) female,
+                0
+        );
+    }
 
+    @Test
+    void 게시글_내용_2000자는_등록할_수_있다() {
+        Post post = createValidationPost("가".repeat(2000), 3, 3);
+
+        assertEquals(2000, post.getContent().length());
+    }
+
+    @Test
+    void 게시글_내용_2001자는_등록할_수_없다() {
+        assertThrows(IllegalArgumentException.class,
+                () -> createValidationPost("가".repeat(2001), 3, 3));
+    }
+
+    @Test
+    void 모집_정원은_성별별_1명부터_10명까지_허용한다() {
+        Post post = createValidationPost("내용", 1, 10);
+
+        assertEquals(1, post.getMaleCapacity());
+        assertEquals(10, post.getFemaleCapacity());
+    }
+
+    @Test
+    void 모집_정원이_0명이거나_11명이면_거부한다() {
+        assertThrows(IllegalArgumentException.class,
+                () -> createValidationPost("내용", 0, 3));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> createValidationPost("내용", 3, 11));
+    }
+
+    @Test
+    void 게시글_상태가_변경되면_수정_일시를_갱신한다() {
+        Post post = newPost();
+        LocalDateTime oldTime = LocalDateTime.now().minusDays(1);
+
+        // 모집 마감
+        post.closePost();
+        assertEquals(post.getClosedAt(), post.getUpdatedAt());
+
+        // 모집 재개
+        ReflectionTestUtils.setField(post, "updatedAt", oldTime);
+        post.reopenPost();
+        assertTrue(post.getUpdatedAt().isAfter(oldTime));
+
+        // 모집 취소
+        ReflectionTestUtils.setField(post, "updatedAt", oldTime);
+        post.cancelPost();
+        assertTrue(post.getUpdatedAt().isAfter(oldTime));
+
+        // 논리 삭제
+        post.deletePost();
+        assertEquals(post.getDeletedAt(), post.getUpdatedAt());
+    }
 
 }

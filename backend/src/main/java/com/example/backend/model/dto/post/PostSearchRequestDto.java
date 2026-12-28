@@ -7,6 +7,7 @@ public record PostSearchRequestDto(
         MatchType matchType,
         PostStatus status,
         String region,
-        String keyword
+        String keyword,
+        Boolean mine
 ) {
 }

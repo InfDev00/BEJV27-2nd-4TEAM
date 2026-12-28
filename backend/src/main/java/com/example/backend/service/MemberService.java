@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.annotation.Isolation;
 
 import java.util.List;
 
@@ -35,11 +36,13 @@ public class MemberService {
     private final TokenManager tokenManager;
     private final ProfileImageService profileImageService;
     private final PostService postService;
+    private final PostLikeService postLikeService;
 
     public MemberService(ParticipationService participationService,
                          ChatRoomService chatRoomService,
                          MemberRepository memberRepository, PasswordEncoder passwordEncoder, TokenManager tokenManager,
-                         ProfileImageService profileImageService, PostService postService) {
+                         ProfileImageService profileImageService, PostService postService,
+                         PostLikeService postLikeService) {
         this.participationService = participationService;
         this.chatRoomService = chatRoomService;
         this.memberRepository = memberRepository;
@@ -47,6 +50,7 @@ public class MemberService {
         this.tokenManager = tokenManager;
         this.profileImageService = profileImageService;
         this.postService = postService;
+        this.postLikeService = postLikeService;
     }
 
     public MemberResponseDto getMemberById(Long memberId) {
@@ -112,9 +116,9 @@ public class MemberService {
         return tokenManager.issueTokens(member);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void delete(String password, Long memberId, String accessToken) {
-        Member member = memberRepository.findById(memberId)
+        Member member = memberRepository.findWithLockById(memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회원이 존재하지 않습니다."));
 
         if (member.getStatus() != MemberStatus.ACTIVE)
@@ -125,6 +129,7 @@ public class MemberService {
         }
 
         postService.deleteAllByMember(memberId);
+        postLikeService.deleteAllByMember(memberId);
         participationService.cancelAllByMember(memberId);
         chatRoomService.leaveAllByMemberId(memberId);
         profileImageService.deleteAllByMember(memberId);

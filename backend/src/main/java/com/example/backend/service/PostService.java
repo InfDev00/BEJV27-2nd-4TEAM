@@ -10,6 +10,10 @@ import com.example.backend.model.enums.PostStatus;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.PostRepository;
 import com.example.backend.model.repository.ParticipationRepository;
+import com.example.backend.model.enums.ImageType;
+import com.example.backend.model.repository.ChatRoomRepository;
+import com.example.backend.model.enums.MemberStatus;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,14 +22,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.multipart.MultipartFile;
+
 import java.io.IOException;
 import java.nio.file.NoSuchFileException;
-import com.example.backend.model.enums.ImageType;
-import com.example.backend.model.repository.ChatRoomRepository;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.List;
 
 @Service
 @Transactional(readOnly = true)
@@ -72,10 +76,11 @@ public class PostService {
 
 
         // 1. 작성자 조회
-        Member member = memberRepository.findById(memberId)
+        Member member = memberRepository.findWithLockById(memberId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "회원이 존재하지 않습니다."
                 ));
+        validateActiveMember(member);
 
         // 2. 매칭 유형 검증
         if (request.matchType() == null) {
@@ -201,6 +206,19 @@ public class PostService {
         String region = normalizeSearchText(request.region());
         String keyword = normalizeSearchText(request.keyword());
 
+        Long authorId = null;
+
+        // 내 게시글 조회 요청인 경우 로그인 회원 ID 사용
+        if (Boolean.TRUE.equals(request.mine())) {
+            if (memberId == null) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "로그인이 필요합니다."
+                );
+            }
+
+            authorId = memberId;
+        }
 
         Page<PostListQueryDto> posts = postRepository.searchPostList(
                 request.matchType(),
@@ -208,19 +226,18 @@ public class PostService {
                 region,
                 keyword,
                 memberId,
+                authorId,
                 pageable
         );
 
         // 게시글별 좋아요 정보 일괄조회
-        Map<Long, PostLikeResponseDto> likeInfo =
-                postLikeService.getLikeInfoForPosts(
+        Map<Long, PostLikeResponseDto> likeInfo = postLikeService.getLikeInfoForPosts(
                         posts.getContent()
                                 .stream()
                                 .map(PostListQueryDto::postId)
                                 .toList(),
                         memberId
                 );
-
 
         return posts.map(post -> toListResponseDto(post, likeInfo.get(post.postId())));
     }
@@ -373,6 +390,16 @@ public class PostService {
         // 4. 참가비 미입력 시 0원
         int fee = request.fee() == null ? 0 : request.fee();
 
+        // 참여 신청 이력이 존재하면 참가비 변경 제한
+        if (post.getFee() != fee
+                && participationRepository.existsByPost_IdAndHostFalse(postId)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "참여 신청 이력이 존재하는 게시글은 참가비를 변경할 수 없습니다."
+            );
+        }
+
         // 5. 게시글 정보 수정
         try {
             post.updatePost(
@@ -403,12 +430,19 @@ public class PostService {
 
     // 게시글 작성자 권한 검증
     private void validateAuthor(Post post, Long memberId) {
-
         if (!post.getMember().getId().equals(memberId)) {
             throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "게시글 작성자만 해당 기능을 이용할 수 있습니다."
-            );
+                    HttpStatus.FORBIDDEN, "게시글 작성자만 해당 기능을 이용할 수 있습니다.");
+        }
+
+        validateActiveMember(post.getMember());
+    }
+
+    // 활성 회원 여부 검증
+    private void validateActiveMember(Member member) {
+        if (member.getStatus() != MemberStatus.ACTIVE) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "활성 회원만 해당 기능을 이용할 수 있습니다.");
         }
     }
 
@@ -452,8 +486,8 @@ public class PostService {
 
         int maleCount = countAccepted(post, "MALE");
         int femaleCount = countAccepted(post, "FEMALE");
-        if(post.getMatchType() == MatchType.BLIND_DATE
-            && maleCount == femaleCount && maleCount == 1) {
+        if (post.getMatchType() == MatchType.BLIND_DATE
+                && maleCount == femaleCount && maleCount == 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "매칭이 확정된 소개팅은 다시 모집할 수 없습니다.");
         }
 
@@ -553,10 +587,25 @@ public class PostService {
 
     @Transactional
     public void deleteAllByMember(Long memberId) {
+
+        List<Post> posts = postRepository.findAllByMemberIdForUpdate(memberId);
         LocalDateTime now = LocalDateTime.now();
 
-        for (Post post : postRepository.findAllByMemberIdForUpdate(memberId)) {
-            if (post.getStatus() != PostStatus.CANCELLED && !isMeetingHeld(post, now)) {
+        // 진행 예정인 확정 모임 존재 여부 검증
+        for (Post post : posts) {
+            if (post.getStatus() != PostStatus.CANCELLED
+                    && post.getMeetAt().isAfter(now)
+                    && chatRoomRepository.existsByPost_Id(post.getId())) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT, "진행 예정인 확정 모임이 있습니다. 관리자 취소 승인 이후 회원 탈퇴가 가능합니다.");
+            }
+        }
+
+        // 기존 회원 탈퇴 시 게시글 정리 로직
+        for (Post post : posts) {
+            if (post.getStatus() != PostStatus.CANCELLED
+                    && !isMeetingHeld(post, now)) {
                 cancelRecruitment(post);
             }
             softDelete(post);
@@ -655,7 +704,7 @@ public class PostService {
     }
 
     @Transactional
-    public PostImageContentDto  getPostImage(Long postId, Long memberId) {
+    public PostImageContentDto getPostImage(Long postId, Long memberId) {
         Post post = postRepository.findByIdForImageRead(postId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
@@ -697,7 +746,6 @@ public class PostService {
             );
         }
     }
-
 
 
 }

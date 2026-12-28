@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.annotation.Isolation;
 import com.example.backend.model.enums.ImageType;
 
 import java.io.IOException;
@@ -37,7 +38,7 @@ public class PhotoVerificationService {
     private final AgreementService agreementService;
 
     // 사진 인증 신청
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public VerificationResponseDto apply(Long memberId,
                                          MultipartFile selfie) {
 
@@ -99,19 +100,35 @@ public class PhotoVerificationService {
     // 관리자 : 승인, imageId 는 관리자가 화면에서 본 대표 사진 번호
     @Transactional
     public void approve(Long verificationId, Long imageId) {
-        Verification verification = findPending(verificationId);
 
-        // 확인하는 사이에 대표 사진이 바뀌었으면 보지 않은 사진이 인증되므로 막는다
-        if (!imageId.equals(findRepresentativeImageId(verification.getMember().getId()))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "대표 사진이 바뀌었습니다. 새로고침 후 다시 확인해 주세요.");
+        // 프로필 잠금 후 인증 내역 잠금
+        Profile profile = lockOwnerProfile(verificationId);
+        Verification verification = lockPending(verificationId);
+
+        // 관리자가 확인한 대표 사진과 현재 대표 사진 비교
+        if (imageId == null
+                || !imageId.equals(profile.getRepresentativeImageId())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "대표 사진이 바뀌었습니다. 새로고침 후 다시 확인해 주세요."
+            );
         }
-        finish(verification, VerificationStatus.VERIFIED, String.valueOf(imageId), LocalDateTime.now());
+
+        finish(
+                verification,
+                VerificationStatus.VERIFIED,
+                String.valueOf(imageId),
+                LocalDateTime.now()
+        );
     }
 
     // 관리자 : 반려
     @Transactional
     public void reject(Long verificationId) {
-        finish(findPending(verificationId), VerificationStatus.REJECTED, null, null);
+        lockOwnerProfile(verificationId);
+        Verification verification = lockPending(verificationId);
+        finish(verification, VerificationStatus.REJECTED, null, null);
     }
 
     // 확인이 끝난 셀카는 더 필요 없으므로 지운다
@@ -165,5 +182,31 @@ public class PhotoVerificationService {
     // 셀카 파일명이 밖으로 나가지 않도록 verifiedValue 는 비운다
     private VerificationResponseDto toDto(Verification v) {
         return new VerificationResponseDto(v.getVerifyType(), v.getStatus(), null, v.getVerifiedAt());
+    }
+
+    // 인증 신청자의 프로필 조회 및 잠금
+    private Profile lockOwnerProfile(Long verificationId) {
+        Long memberId = verificationRepository.findOwnerId(verificationId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "인증 내역이 없습니다."
+                ));
+
+        return profileRepository.findByMemberIdForUpdate(memberId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "프로필이 없습니다."
+                ));
+    }
+
+    // 인증 내역 잠금 및 대기 상태 검증
+    private Verification lockPending(Long verificationId) {
+        return verificationRepository.findByIdForUpdate(verificationId)
+                .filter(v -> v.getVerifyType() == VerifyType.PHOTO
+                        && v.getStatus() == VerificationStatus.PENDING)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "확인 중인 신청이 아닙니다."
+                ));
     }
 }

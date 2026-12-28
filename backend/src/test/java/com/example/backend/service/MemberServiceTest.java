@@ -15,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.SliceImpl;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -45,6 +46,8 @@ class MemberServiceTest {
     private ProfileImageService profileImageService;
     @Mock
     private PostService postService;
+    @Mock
+    private PostLikeService postLikeService;
     @InjectMocks
     private MemberService memberService;
 
@@ -52,7 +55,7 @@ class MemberServiceTest {
                 LocalDate.of(1999, 1, 1), "010-0000-0000");
 
     private void givenMember() {
-        when(memberRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
+        when(memberRepository.findWithLockById(MEMBER_ID)).thenReturn(Optional.of(member));
     }
 
     @Test
@@ -67,6 +70,7 @@ class MemberServiceTest {
         verify(tokenManager).deleteRefreshToken(MEMBER_ID);
         verify(tokenManager).blockMember(MEMBER_ID);
         verify(profileImageService).deleteAllByMember(MEMBER_ID);
+        verify(postLikeService).deleteAllByMember(MEMBER_ID);
     }
 
     @Test
@@ -97,5 +101,27 @@ class MemberServiceTest {
 
         assertEquals(1, memberService.getMembers(0, 20, keyword).size());
         verify(memberRepository, never()).findByEmailContainingOrNicknameContaining(any(), any(), any());
+    }
+
+    @Test
+    void 확정_모임으로_탈퇴가_거절되면_회원_정보를_유지한다() {
+
+        givenMember();
+
+        when(passwordEncoder.matches("pw", "encoded"))
+                .thenReturn(true);
+
+        doThrow(new ResponseStatusException(
+                HttpStatus.CONFLICT, "진행 예정인 확정 모임이 있습니다."
+        )).when(postService).deleteAllByMember(MEMBER_ID);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class, () -> memberService.delete("pw", MEMBER_ID, "token"));
+
+        assertEquals(409, exception.getStatusCode().value());
+        assertEquals(MemberStatus.ACTIVE, member.getStatus());
+
+        verifyNoInteractions(participationService, chatRoomService, profileImageService,
+                tokenManager, postLikeService);
     }
 }
