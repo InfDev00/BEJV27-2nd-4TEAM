@@ -55,27 +55,58 @@
 <script src="/js/common.js"></script>
 <script>
     const TABS = [ ['', '전체'], ['SUBSCRIPTION', '정기 결제'], ['PARTICIPATION', '참가비'] ];   // [ 를 붙여 쓰면 Thymeleaf 가 표현식으로 읽는다
+    let hostTab = false;                                                     // 정산 탭을 보여줄지 (init 에서 결정)
+    const tabs = () => hostTab ? [...TABS, ['SETTLEMENT', '정산 내역']] : TABS;
     const list = document.getElementById('list');
     let tab = '', seq = 0;
 
     function row(p) {
-        const fee = p.paymentType === 'PARTICIPATION';
-        const refunded = p.status === 'REFUNDED';
-        const settled = p.status === 'SETTLED';
+        const fee = p.paymentType === 'PARTICIPATION';                       // 참가비인지
+        const refunded = p.status === 'REFUNDED';                            // 환불됨
+        const settled = p.status === 'SETTLED';                              // 미팅이 끝나 주선자에게 정산됨
         const main = el('div');
         main.append(el('b', null, fee ? p.title : `${p.title} 정기 결제`));
         const note = [p.method, refunded && `${fmtYmd(p.refundedAt)} 환급`].filter(Boolean).join(' · ');
         if (note) main.append(el('p', 'muted', note));
         const r = el('div', 'row');
-        // TODO: 참가비 '주선자 전달' 상태는 서버에 값이 생기면 추가
         r.append(el('span', 'muted', fmtYmd(p.paidAt)), main, el('span', null, `${p.amount.toLocaleString()}원`),
-            el('span', 'pill' + (fee || refunded ? '' : ' dark'), refunded ? '환급 완료' : settled ? '참여 완료' : fee ? '보관 중' : '결제 완료'));
+            el('span', 'pill' + (fee || refunded ? '' : ' dark'),
+                refunded ? '환급 완료' : settled ? '참여 완료' : fee ? '보관 중' : '결제 완료'));   // SETTLED 는 "참여 완료"
         return r;
+    }
+
+    const won = (n) => `${n.toLocaleString()}원`;
+
+    // 정산 내역 한 줄 표시
+    function settlementRow(s) {
+        const settled = s.status === 'SETTLED';
+        const link = el('a', null, s.postTitle);
+        link.href = `/posts/${s.postId}`;
+        const title = el('b');
+        title.append(link);
+        const main = el('div');
+        main.append(title, el('p', 'muted', settled ? `${fmtYmd(s.settledAt)} 정산` : '미팅 다음 날 정산돼요'));
+        const r = el('div', 'row');
+        r.append(el('span', 'muted', fmtYmd(s.paidAt)), main, el('span', null, won(s.amount)),
+            el('span', 'pill' + (settled ? ' dark' : ''), settled ? '정산 완료' : '정산 예정'));
+        return r;
+    }
+
+    // 정산 탭 전체(합계)
+    function settlementNodes(data) {
+        const sum = el('dl');
+        sum.append(el('dt', null, '정산 완료'), el('dd', null, won(data.settledTotal)),
+            el('dt', null, '정산 예정'), el('dd', null, won(data.pendingTotal)));
+        const box = el('div', 'box');
+        box.style.margin = '20px 0 8px';
+        box.append(sum);
+        return [box, ...(data.items.length ? data.items.map(settlementRow)
+            : [el('p', 'msg', '정산 내역이 없어요.')])];
     }
 
     async function load() {
         const mine = ++seq;   // 탭을 빠르게 바꾸면 늦게 온 응답은 버린다
-        document.getElementById('tabs').replaceChildren(...TABS.map(([v, label]) => {
+        document.getElementById('tabs').replaceChildren(...tabs().map(([v, label]) => {
             const b = el('button', v === tab ? 'active' : '', label);
             b.type = 'button';
             b.setAttribute('role', 'tab');
@@ -86,8 +117,12 @@
         list.replaceChildren(el('p', 'msg', '불러오는 중…'));
         let nodes;
         try {
-            const payments = await api('/api/payments/me' + (tab ? `?type=${tab}` : ''));
-            nodes = payments.length ? payments.map(row) : [el('p', 'msg', '결제 내역이 없어요.')];
+            if (tab === 'SETTLEMENT') {                                      // 정산 탭: 주선자 정산 API
+                nodes = settlementNodes(await api('/api/payments/settlements/me'));
+            } else {                                                         // 나머지 탭: 기존 결제 내역 API
+                const payments = await api('/api/payments/me' + (tab ? `?type=${tab}` : ''));
+                nodes = payments.length ? payments.map(row) : [el('p', 'msg', '결제 내역이 없어요.')];
+            }
         } catch (e) {
             const m = el('p', 'msg', e.message + ' ');
             const retry = el('button', 'btn', '다시 시도');
@@ -105,22 +140,34 @@
         try {
             const subs = await api('/api/subscriptions/me');
             box.replaceChildren(...subs.map(s => {
+                const lifetime = s.endAt?.startsWith('9999');
                 const dl = el('dl');
                 for (const [k, v] of [
                     ['상품', s.planName],
-                    ['이용 기간', `~ ${fmtYmd(s.endAt)}`],
-                    ['다음 결제일', s.autoRenew ? fmtYmd(s.endAt) : '자동 결제 안 함']
+                    ['이용 기간', lifetime ? '평생' : `~ ${fmtYmd(s.endAt)}`],
+                    ['다음 결제일', lifetime ? '결제 없음' : s.autoRenew ? fmtYmd(s.endAt) : '자동 결제 안 함']
                 ]) dl.append(el('dt', null, k), el('dd', null, v));
                 return dl;
             }));
             if (!subs.length) box.append(el('p', 'muted', '이용 중인 정기 결제가 없어요.'));
+            return subs;
         } catch (e) {
             box.replaceChildren(el('p', 'muted', e.message));
+            return [];
         }
     }
 
-    load();
-    loadSubs();
+    async function init() {
+        const [subs, settle] = await Promise.all([
+            loadSubs(),
+            api('/api/payments/settlements/me').catch(() => null)
+        ]);
+        hostTab = subs.some(s => s.planType === 'HOST') || settle?.items.length > 0;
+        if (hostTab && new URLSearchParams(location.search).get('tab') === 'settlement') tab = 'SETTLEMENT';
+        load();
+    }
+
+    init();
 </script>
 </body>
 </html>
