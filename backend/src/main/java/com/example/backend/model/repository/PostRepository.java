@@ -11,6 +11,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
+
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -47,6 +49,16 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     ORDER BY p.id
     """)
     List<Post> findAllByMemberIdForUpdate(@Param("memberId") Long memberId);
+
+    // 모임 시간이 지났는데 아직 모집 중인 게시글 번호 (자동 취소용)
+    @Query("""
+    SELECT p.id FROM Post p
+    WHERE p.status = :status
+    AND p.meetAt <= :now
+    AND p.deletedAt IS NULL
+    ORDER BY p.id
+    """)
+    List<Long> findExpiredPostIds(@Param("status") PostStatus status, @Param("now") LocalDateTime now);
 
     // 게시글 목록 DTO Projection 조회
     // viewerId 가 차단했거나 viewerId 를 차단한 회원의 글은 제외한다 (비로그인은 null 이라 아무것도 제외되지 않음)

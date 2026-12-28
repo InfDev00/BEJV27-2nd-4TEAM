@@ -27,6 +27,7 @@ import java.io.IOException;
 import java.nio.file.NoSuchFileException;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.List;
 
@@ -43,6 +44,7 @@ public class PostService {
     private final ImageProcessingService imageProcessor;
     private final LocalImageStorageService imageStorage;
     private final ImageCleanupService imageCleanup;
+    private final SubscriptionService subscriptionService;
     private final ChatRoomRepository chatRoomRepository;
 
 
@@ -51,6 +53,7 @@ public class PostService {
                        PostLikeService postLikeService, ParticipationRepository participationRepository,
                        ParticipationService participationService, BlockService blockService,
                        ImageProcessingService imageProcessor, LocalImageStorageService imageStorage,
+                       SubscriptionService subscriptionService,
                        ImageCleanupService imageCleanup, ChatRoomRepository chatRoomRepository) {
 
         this.postRepository = postRepository;
@@ -63,6 +66,7 @@ public class PostService {
         this.imageStorage = imageStorage;
         this.imageCleanup = imageCleanup;
         this.chatRoomRepository = chatRoomRepository;
+        this.subscriptionService = subscriptionService;
     }
 
 
@@ -88,6 +92,11 @@ public class PostService {
         // 매칭이 미팅일 경우, 일반 유저 개설 제한
         if (request.matchType() == MatchType.MEETING && member.getRole() == MemberRole.USER) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "주선자만 미팅을 개설할 수 있습니다.");
+        }
+
+        // 추가: 소개팅 글은 Basic 이상 구독 회원만 작성 가능 (주선자 상품은 Basic 혜택 포함)
+        if (request.matchType() == MatchType.BLIND_DATE && !subscriptionService.hasMemberBenefits(memberId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Basic 이상 구독 회원만 소개팅 글을 작성할 수 있습니다.");
         }
 
         //3. 모집 인원 검증
@@ -520,6 +529,28 @@ public class PostService {
             );
         }
         participationService.rejectAllByPost(post.getId());
+    }
+
+    // 모임 시간이 지났는데 마감하지 않은 게시글 번호 (자동 취소 대상)
+    public List<Long> findExpiredPostIds() {
+        return postRepository.findExpiredPostIds(PostStatus.RECRUITING, LocalDateTime.now());
+    }
+
+    // 모임 시간까지 마감하지 않은 게시글은 성사되지 않은 모임으로 보고 모집을 취소한다
+    @Transactional
+    public void cancelExpired(Long postId) {
+
+        // 1. 게시글 잠금
+        Post post = postRepository.findByIdForUpdate(postId).orElse(null);
+
+        // 2. 잠금을 기다리는 동안 마감, 취소, 삭제되거나 모임 시간이 바뀌었으면 넘어간다
+        if (post == null || post.getStatus() != PostStatus.RECRUITING
+                || post.getMeetAt().isAfter(LocalDateTime.now())) {
+            return;
+        }
+
+        // 3. 모집 취소
+        cancelRecruitment(post);
     }
 
     private void validateChatRoomNotCreated(Long postId) {

@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -74,6 +75,12 @@ public interface ParticipationRepository extends JpaRepository<Participation, Lo
     // 중복 결제 방지
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Participation> findWithLockById(Long id);
+
+    // 미구독자 월 신청 횟수 1회 제한
+    long countByMember_IdAndHostFalseAndStatusInAndUpdatedAtGreaterThanEqual(
+            Long memberId,
+            Collection<ParticipationStatus> statuses,
+            LocalDateTime monthStart);
 
     // 시간 범위 내에서 평가 요청을 보내지 않은 참여자 탐색
     @Query("""

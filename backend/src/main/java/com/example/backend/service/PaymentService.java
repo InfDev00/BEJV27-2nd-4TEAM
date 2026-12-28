@@ -50,6 +50,11 @@ public class PaymentService {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "판매 중인 상품이 아닙니다."));
 
+        // 1-2. 여성 회원은 Basic 주문을 막음(평생 무료)
+        if (plan.getPlanType() == PlanType.BASIC && subscriptionService.isFreeBasicTarget(memberId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "여성 회원은 BASIC이 무료 적용 되어있습니다.");
+        }
+
         // 2. 중복 결제 방지
         if (subscriptionService.hasActiveSubscription(memberId, plan.getPlanType())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 이용중인 상품입니다.");
