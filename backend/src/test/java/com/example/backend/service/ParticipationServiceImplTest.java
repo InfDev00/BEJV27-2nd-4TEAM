@@ -92,7 +92,7 @@ class ParticipationServiceImplTest {
         Participation accepted = participation(4L, ParticipationStatus.ACCEPTED);
         Participation cancelled = participation(5L, ParticipationStatus.CANCELLED);
         Participation rejected = participation(6L, ParticipationStatus.REJECTED);
-        when(participationRepository.findByPost_IdAndHostFalseOrderByCreatedAtAsc(POST_ID))
+        when(participationRepository.findAllForCancellation(POST_ID))
                 .thenReturn(List.of(applied, accepted, cancelled, rejected));
 
         participationService.rejectAllByPost(POST_ID);
