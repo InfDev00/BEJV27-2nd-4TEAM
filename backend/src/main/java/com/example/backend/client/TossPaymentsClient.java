@@ -1,5 +1,6 @@
 package com.example.backend.client;
 
+import com.example.backend.model.dto.payment.TossCancelRequestDto;
 import com.example.backend.model.dto.payment.TossConfirmRequestDto;
 import com.example.backend.model.dto.payment.TossConfirmResponseDto;
 import com.example.backend.model.dto.payment.TossErrorResponseDto;
@@ -22,6 +23,8 @@ public class TossPaymentsClient {
 
     private static final String BASE_URL = "https://api.tosspayments.com";
     private static final String CONFIRM_PATH = "/v1/payments/confirm";
+    private static final String CANCEL_PATH= "/v1/payments/{paymentsKey}/cancel";
+    private static final String ALREADY_CANCELED = "ALREADY_CANCELED_PAYMENT";
 
     private final RestClient restClient;
     private final boolean keyConfigured;
@@ -62,6 +65,31 @@ public class TossPaymentsClient {
                     error != null ? error.code() : "-", error != null ? error.message() : "-");
             String reason = (error != null) ? error.message() : "결제 승인에 실패했습니다.";
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
+        }
+    }
+
+    public void cancel(String paymentKey, String orderNo, String reason) {
+        if (!keyConfigured) {
+            log.error("[토스] 시크릿 키가 설정되지 않음 orderId={}", orderNo);
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "결제 키가 설정되지 않았습니다.");
+        }
+        try {
+            restClient.post()
+                    .uri(CANCEL_PATH, paymentKey)
+                    .header("Idempotency-Key", "CANCEL_" + orderNo)
+                    .body(new TossCancelRequestDto(reason))
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientResponseException e) {
+            TossErrorResponseDto error = e.getResponseBodyAs(TossErrorResponseDto.class);
+            if (error != null && ALREADY_CANCELED.equals(error.code())) {
+                log.info("[토스-취소] 이미 취소된 결제 orderId={}", orderNo);
+                return;
+            }
+            log.error("[토스-취소실패] orderId={} status={} code={} message={}",
+                    orderNo, e.getStatusCode().value(),
+                    error != null ? error.code() : "-", error != null ? error.message() : "-");
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "결제 취소에 실패했습니다.");
         }
     }
 }

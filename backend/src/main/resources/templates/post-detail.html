@@ -66,21 +66,23 @@
         <h2 id="applyTitle">참여 신청</h2>
         <label for="applyMessage" class="sub">주선자에게 보여질 한 줄 어필글을 남겨 주세요</label>
         <textarea class="input" id="applyMessage" maxlength="100" placeholder="예: 와인 초보지만 대화는 자신 있어요!"></textarea>
+        <p class="sub" id="applyFee" hidden></p>
         <p class="error" id="applyBlocked" role="status" hidden>차단한 회원이 참여 확정된 모집입니다.</p>
         <p class="error" id="applyError" role="alert"></p>
         <div class="dialog-actions">
             <button class="btn" type="button" id="applyClose">닫기</button>
-            <button class="btn dark" type="submit">신청하기</button>
+            <button class="btn dark" type="submit" id="applySubmit">신청하기</button>
         </div>
     </form>
 </dialog>
 
 <script src="/js/common.js"></script>
+<script src="https://js.tosspayments.com/v2/standard"></script>
 <script th:inline="javascript">
     const POST_ID = /*[[${postId}]]*/ 0;
     const MY_ID = /*[[${myId}]]*/ null;
     const LOGGED_IN = /*[[${loggedIn}]]*/ false;
-    const root = document.getElementById('root');
+    const CLIENT_KEY = /*[[${tossClientKey}]]*/ '';
 
     const requireLogin = () => {
         if (LOGGED_IN) return true;
@@ -191,12 +193,12 @@
                 }
                 actions.append(patch('모집 취소', 'cancel', '모집을 취소할까요? 대기·수락된 신청은 모두 거절 처리돼요.'));
             }
-        } else if (p.status !== 'CANCELLED' && mine && mine.status !== 'CANCELLED') {
+        }  else if (p.status !== 'CANCELLED' && mine && !['CANCELLED', 'PAYMENT_PENDING'].includes(mine.status)) {
             renderMine(actions, mine, needsPayment(p, mine.status), new Date(p.meetAt) > new Date(), changeable);
             if (rateable) actions.append(rateHostButton(POST_ID, rated, 'btn dark block'));
         } else if (p.status === 'RECRUITING') {
             const apply = button(myGenderFull ? '정원이 마감됐어요' : '참여 신청', `btn block big${myGenderFull ? '' : ' dark'}`, () => {
-                if (requireLogin()) openApplyDialog();
+                if (requireLogin()) openApplyDialog(p.fee);
             });
             apply.disabled = myGenderFull;
             actions.append(apply);
@@ -262,30 +264,79 @@
         }, load)));
     }
 
-    async function openApplyDialog() {
+    async function openApplyDialog(fee) {
         const dialog = document.getElementById('applyDialog');
-        // 차단한 회원이 확정된 모집이면 안내만 하고 신청은 막지 않는다 (확인에 실패해도 신청은 가능)
         document.getElementById('applyBlocked').hidden =
             !(await api(`/api/posts/${POST_ID}/participations/blocked-accepted`).catch(() => false));
-        if (dialog.open) return;   // 확인하는 동안 버튼을 여러 번 누른 경우
+        if (dialog.open) return;                                      // 확인하는 동안 버튼을 여러 번 누른 경우
         const msg = document.getElementById('applyMessage');
         const error = document.getElementById('applyError');
+        const submit = document.getElementById('applySubmit');
+        const paid = fee > 0;                                         // 참가비가 있는 모집인지
         msg.value = '';
         error.textContent = '';
+        document.getElementById('applyFee').hidden = !paid;           // 무료 글이면 참가비 안내 숨김
+        document.getElementById('applyFee').textContent =
+            `참가비 ${fee?.toLocaleString()}원을 결제해야 신청이 완료돼요. 거절/파토 시 전액 환불돼요.`;
+        submit.textContent = paid ? `${fee.toLocaleString()}원 결제하고 신청하기` : '신청하기';
         document.getElementById('applyClose').onclick = () => dialog.close();
         document.getElementById('applyForm').onsubmit = async (e) => {
             e.preventDefault();
             const message = msg.value.trim();
+            error.textContent = '';
+            submit.disabled = true;                                   // 중복방지
             try {
-                await api(`/api/posts/${POST_ID}/participations`, { method: 'POST', body: { message } });
-                dialog.close();
-                load();
+                if (paid) {
+                    dialog.close();
+                    await payAndApply(message);                       // 유료: 결제창으로 이동
+                } else {
+                    await api(`/api/posts/${POST_ID}/participations`, { method: 'POST', body: { message } }); // 무료 신청
+                    dialog.close();
+                    load();
+                }
             } catch (ex) {
-                error.textContent = ex.message;   // 성별 마감, 모집 마감 등
+                if (!dialog.open) dialog.showModal();
+                error.textContent = ex.message;                       // 성별 마감, 모집 마감, 결제창 닫음 등
             }
+            submit.disabled = false;
         };
         dialog.showModal();
         msg.focus();
+    }
+
+    // 참가비 결제: 주문 생성 -> 토스 결제창
+    async function payAndApply(message) {
+        if (!CLIENT_KEY) throw new Error('결제 키가 설정되지 않아 결제할 수 없습니다.');
+        if (!window.TossPayments) throw new Error('결제창을 불러오지 못했어요. 새로고침해 주세요.');
+        const payment = TossPayments(CLIENT_KEY).payment({ customerKey: TossPayments.ANONYMOUS });
+        const order = await api('/api/payments/participations', {
+            method: 'POST', body: { postId: POST_ID, message }
+        });
+        const url = `${location.origin}${location.pathname}`;
+        await payment.requestPayment({
+            method: 'CARD',
+            amount: { currency: 'KRW', value: order.amount },
+            orderId: order.orderNo,
+            orderName: order.orderName,
+            successUrl: url,
+            failUrl: url
+        });
+    }
+
+    // 승인 요청
+    async function handleReturn() {
+        const q = new URLSearchParams(location.search);
+        if (!q.has('paymentKey') && !q.has('code')) return;
+        history.replaceState(null, '', location.pathname);
+        if (q.has('code')) return alert(q.get('message') || '결제가 완료되지 않았어요. 다시 시도해 주세요.');
+        try {
+            await api('/api/payments/participations/confirm', { method: 'POST', body: {
+                    paymentKey: q.get('paymentKey'), orderId: q.get('orderId'), amount: Number(q.get('amount'))
+                }});
+            alert('결제가 완료되어 참여 신청이 접수됐어요. 주선자가 확인하면 알려 드릴게요.');
+        } catch (e) {
+            alert(`결제를 완료하지 못했어요. ${e.message} 결제 내역을 확인해 주세요.`);
+        }
     }
 
     // ── 댓글
@@ -368,7 +419,7 @@
             ...list.map(c => commentItem(c, section, false)));
     }
 
-    load();
+    handleReturn().then(load);
 </script>
 </body>
 </html>

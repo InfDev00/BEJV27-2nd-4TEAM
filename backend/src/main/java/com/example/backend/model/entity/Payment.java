@@ -71,6 +71,15 @@ public class Payment {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
+    @Column(name = "settled_at")
+    private LocalDateTime settledAt;
+
+    // 정산 완료 처리
+    public void markSettled(LocalDateTime settledAt) {
+        this.status = PaymentStatus.SETTLED;
+        this.settledAt = settledAt;
+    }
+
     public static Payment forSubscription(Member member, SubscriptionPlan plan, String orderNo) {
         Payment payment = new Payment();
         payment.member = member;
@@ -114,5 +123,16 @@ public class Payment {
     // 결제 -> 구독 프로세스
     public void linkSubscription(Subscription subscription) {
         this.subscription = subscription;
+    }
+
+    // 환불(승인 완료된 결제)
+    public boolean isPaid() {
+        return this.status == PaymentStatus.PAID;
+    }
+
+    // 환불 완료 처리
+    public void markRefunded(LocalDateTime refundedAt) {
+        this.status = PaymentStatus.REFUNDED;
+        this.refundedAt = refundedAt;
     }
 }

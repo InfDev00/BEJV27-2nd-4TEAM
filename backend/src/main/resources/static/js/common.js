@@ -76,9 +76,8 @@ const isChangeable = (post) => post.status === 'RECRUITING'
     || (post.status === 'CLOSED' && Date.now() - new Date(post.closedAt) < 60 * 60 * 1000);
 const CANCEL_CLOSED = '마감 후 1시간이 지나 취소할 수 없어요';
 
-// 참가비 결제 대상: 신청이 수락됐고 참가비가 있으며 아직 지나지 않은 모임
-const needsPayment = (post, participationStatus) => participationStatus === 'ACCEPTED'
-    && post?.fee > 0 && new Date(post.meetAt) > new Date();
+// 참가비는 신청할 때 결제
+const needsPayment = () => false
 
 // 참가비 결제 버튼. ponytail: 결제 API가 없어 안내만 한다. API가 생기면 onclick 을 결제 화면 이동으로 교체
 function payButton(cls) {
