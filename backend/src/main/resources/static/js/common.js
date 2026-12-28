@@ -459,6 +459,20 @@ function photoEditor(grid, msgEl, onChange = () => {}, saved = []) {
                 remove.onclick = () => { discard(ph); photos.splice(i, 1); render(); };
                 ops.append(change, remove);
                 slot.append(img, ops);
+                // 일반 사진을 대표 사진으로 지정
+                if (i !== 0) {
+                    const representative = el('button', 'badge', '대표 지정');
+
+                    representative.type = 'button';
+
+                    representative.onclick = () => {
+                        photos.splice(i, 1);
+                        photos.unshift(ph);
+                        render();
+                    };
+
+                    slot.append(representative);
+                }
             } else if (i === photos.length) {
                 const add = el('button', 'photo-add', i === 0 ? '📷 대표 사진' : '+');
                 add.type = 'button';
