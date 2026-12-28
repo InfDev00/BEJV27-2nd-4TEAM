@@ -130,15 +130,15 @@
 <script src="/js/common.js"></script>
 <script th:inline="javascript">
     const MY_ID = /*[[${myId}]]*/ 0;
-    const ROOMS = /*[[${rooms}]]*/ [];               // { roomId, type, title, postId, memberCount, lastContent, lastAt }
-    // 안 읽은 수는 페이지를 연 뒤 소켓으로 받은 것만 센다 (서버 lastReadMessageId 갱신 API 생기면 서버 값으로)
-    ROOMS.forEach(r => r.unread = 0);
+    const ROOMS = /*[[${rooms}]]*/ [];               // { roomId, type, title, postId, memberCount, unreadCount, lastContent, lastAt }
     const INITIAL_ROOM = /*[[${initialRoom}]]*/ null;
     const PAGE_SIZE = 50;                             // 서버 MESSAGE_LIMIT 과 같게
 
     let tab = 'DIRECT';
     let current = null;                               // 열린 방 { roomId, ..., msgs(오래된 순), loaded, hasMore }
     const roomById = (id) => ROOMS.find(r => r.roomId === id);
+    // 방의 마지막 메시지까지 읽음 처리 (실패해도 대화는 계속한다. 내가 보낸 메시지는 서버가 전송할 때 처리)
+    const markRead = (roomId) => api(`/api/chatroom/${roomId}/read`, { method: 'PATCH' }).catch(() => {});
 
     // ── 시간 표시
     const timeOf = (iso) => {
@@ -181,7 +181,7 @@
             body.append(name, el('div', 'preview', r.lastContent ?? '대화를 시작해 보세요'));
             const meta = el('div', 'meta');
             meta.append(el('span', 'time', listTime(r.lastAt)));
-            if (r.unread > 0) meta.append(el('span', 'badge', r.unread > 99 ? '99+' : r.unread));
+            if (r.unreadCount > 0) meta.append(el('span', 'badge', r.unreadCount > 99 ? '99+' : r.unreadCount));
             li.append(el('div', r.type === 'GROUP' ? 'avatar square' : 'avatar'), body, meta);
             li.onclick = () => openRoom(r.roomId);
             li.onkeydown = (e) => { if (e.key === 'Enter') openRoom(r.roomId); };
@@ -353,7 +353,7 @@
         conn.id = 'conn';
         pane.replaceChildren(head, notice, conn, box, form);
 
-        r.unread = 0;   // 화면상 읽음 처리 (서버 last_read 갱신 API는 아직 없음)
+        r.unreadCount = 0;
         renderRooms();
 
         try {
@@ -363,6 +363,7 @@
             current.msgs = chats.slice();
             current.hasMore = chats.length === PAGE_SIZE;
             current.loaded = true;
+            markRead(roomId);
             setChatReadOnly(roomId, data.readOnly);
             current.members = data.members;
             current.memberCount = data.members.length;
@@ -526,6 +527,7 @@
             document.getElementById('messages').replaceChildren();
         }
         chats.forEach(m => receive(r, m));
+        markRead(r.roomId);
         renderRooms();
     }
 
@@ -565,7 +567,9 @@
                 client.subscribe(`/topic/${r.roomId}`, (frame) => {
                     const m = JSON.parse(frame.body);
                     receive(r, m);
-                    if (current?.roomId !== r.roomId && m.senderId !== MY_ID && m.messageType !== 'SYSTEM') r.unread++;
+                    if (m.senderId !== MY_ID && m.messageType !== 'SYSTEM') {
+                        if (current?.roomId === r.roomId) markRead(r.roomId); else r.unreadCount++;
+                    }
                     renderRooms();
                     if (m.messageType === 'SYSTEM') refreshMembers(r).catch(() => {});   // 갱신에 실패해도 대화는 계속한다
                 });
