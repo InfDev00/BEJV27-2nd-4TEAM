@@ -38,8 +38,12 @@ function el(tag, cls, text) {
 // 올릴 수 없는 이미지면 안내 문구, 괜찮으면 '' (형식은 서버 ImageProcessingService 와 같은 기준)
 const IMAGE_ACCEPT = 'image/jpeg,image/png';
 function imageError(file) {
-    if (!IMAGE_ACCEPT.split(',').includes(file.type)) return 'JPG, PNG 이미지만 올릴 수 있어요.';
-    if (file.size > 5 * 1024 * 1024) return '이미지 한 장은 5MB 이하만 올릴 수 있어요.';
+    if (!IMAGE_ACCEPT.split(',').includes(file.type))
+        return 'JPG, PNG 이미지만 올릴 수 있어요.';
+
+    if (file.size > 10 * 1024 * 1024)
+        return '이미지 한 장은 10MB 이하만 올릴 수 있어요.';
+
     return '';
 }
 
