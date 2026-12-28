@@ -121,7 +121,7 @@ public class NotificationService {
             case REJECTED -> "주선자 신청이 거절되었습니다. 수정 후 다시 시도해 주세요";
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "적절하지 않은 타입입니다.");
         };
-        notify(application.getMember(), application.getReviewer(),
+        notify(application.getMember(), null,
                 NotificationType.SUBSCRIPTION, NotificationTargetType.MEMBER,
                 application.getMember().getId(), content);
     }
@@ -327,6 +327,6 @@ public class NotificationService {
     // 확정 모임 취소 신청 결과 및 참여자 안내
     @Transactional
     public void notifyPostCancellation(Member receiver, Member reviewer, Post post, String content) {
-        notify(receiver, reviewer, NotificationType.SYSTEM, NotificationTargetType.POST, post.getId(), content);
+        notify(receiver, null, NotificationType.SYSTEM, NotificationTargetType.POST, post.getId(), content);
     }
 }
