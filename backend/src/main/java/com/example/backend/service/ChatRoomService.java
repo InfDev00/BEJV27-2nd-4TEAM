@@ -202,6 +202,8 @@ public class ChatRoomService {
                 .content(content).build();
 
         ChatMessage saved = chatMessageRepository.save(message);
+        // 메시지를 보낸 사람은 이 메시지까지 모두 읽은 것으로 본다
+        roomMember.setLastReadMessageId(saved.getMessageId());
         return ChatMessageResponseDto.from(saved);
     }
 
@@ -262,6 +264,7 @@ public class ChatRoomService {
     public List<ChatRoomSummaryDto> findAllSummaryByMemberId(Long memberId) {
         return chatRoomRepository.findAllByMemberId(memberId)
                 .stream().map(room -> {
+                    int unreadCount = chatMessageRepository.countUnreadMessage(room.getRoomId(), memberId);
                     ChatMessage lastMessage = chatMessageRepository
                             .findLastByRoomId(room.getRoomId())
                             .orElse(null);
@@ -269,17 +272,26 @@ public class ChatRoomService {
                         // 미팅방인 경우
                         case GROUP -> ChatRoomSummaryDto.fromGroup(room,
                                 chatRoomMemberRepository.countAllActiveByRoomId(room.getRoomId()),
-                                lastMessage);
+                                lastMessage, unreadCount);
                         // 소개팅인 경우
                         case DIRECT -> {
                             Member partner = chatRoomMemberRepository.findAllActiveByRoomId(room.getRoomId())
                                     .stream().map(ChatRoomMember::getMember)
                                     .filter(m -> !Objects.equals(m.getId(), memberId))
                                     .findFirst().orElse(null);
-                            yield ChatRoomSummaryDto.fromDirect(room, partner, lastMessage);
+                            yield ChatRoomSummaryDto.fromDirect(room, partner, lastMessage, unreadCount);
                         }
                     };
                 }).toList();
+    }
+
+    // 최종 읽은 메시지 업데이트
+    @Transactional
+    public void markAsRead(Long roomId, Long memberId) {
+        ChatRoomMember member = chatRoomMemberRepository.findActiveByRoomIdAndMemberId(roomId, memberId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅방 멤버가 아닙니다."));
+        chatMessageRepository.findLastByRoomId(roomId)
+                .ifPresent(last -> member.setLastReadMessageId(last.getMessageId()));
     }
 
     // 1:1 채팅은 둘 중 한 명이라도 차단했으면 메시지를 보낼 수 없다 (단체 채팅은 미팅 진행을 위해 막지 않는다)
