@@ -32,6 +32,12 @@ public class MemberController {
         return "signup";
     }
 
+    /** 이메일 찾기 · 비밀번호 재설정 화면 */
+    @GetMapping("/find-account")
+    public String findAccount() {
+        return "find-account";
+    }
+
     @GetMapping("/mypage")
     public String myPage(@AuthenticationPrincipal Long memberId, Model model) {
         if (memberId == null) return "redirect:/login?redirect=/mypage";
