@@ -318,4 +318,15 @@ class PostCancellationRequestServiceTest {
 
         verifyNoInteractions(participationRepository, chatRoomService);
     }
+
+    @Test
+    void 취소_사유가_비어_있으면_400을_반환한다() {
+        stubRequest();
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+                () -> cancellationService.requestCancellation(POST_ID, HOST_ID, " "));
+
+        assertEquals(400, e.getStatusCode().value());
+        verify(cancellationRepository, never()).save(any());
+    }
 }
