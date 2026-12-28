@@ -1,7 +1,10 @@
 package com.example.backend.controller;
 
 import com.example.backend.config.SecurityConfig;
+import com.example.backend.model.repository.MemberRestrictionRepository;
 import com.example.backend.model.entity.Member;
+import com.example.backend.model.entity.MemberRestriction;
+import com.example.backend.model.enums.RestrictionType;
 import com.example.backend.security.CookieManager;
 import com.example.backend.security.JwtAuthenticationFilter;
 import com.example.backend.security.JwtProvider;
@@ -21,6 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.time.LocalDate;
+import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -47,6 +51,8 @@ class MemberApiSecurityTest {
     private ProfileAccessService profileAccessService;
     @MockitoBean
     private StringRedisTemplate redisTemplate;
+    @MockitoBean
+    private MemberRestrictionRepository restrictions;
 
     private static MockHttpServletRequestBuilder createProfile() {
         return post("/api/profiles").with(csrf())
@@ -71,6 +77,17 @@ class MemberApiSecurityTest {
     void 로그인하면_본인_프로필을_등록한다() throws Exception {
         mockMvc.perform(createProfile().cookie(token())).andExpect(status().isCreated());
         verify(profileService).create(eq(MEMBER_ID), any());
+    }
+
+    @Test
+    void 정지_중에는_기존_토큰을_거부하고_해제되면_다시_인증한다() throws Exception {
+        Cookie issued = token();
+        when(restrictions.findFinalRestriction(any(), eq(MEMBER_ID), eq(RestrictionType.SUSPENSION)))
+                .thenReturn(Optional.of(new MemberRestriction())).thenReturn(Optional.empty());
+
+        mockMvc.perform(createProfile().cookie(issued)).andExpect(status().isUnauthorized());
+        verifyNoInteractions(profileService);
+        mockMvc.perform(createProfile().cookie(issued)).andExpect(status().isCreated());
     }
 
     @Test

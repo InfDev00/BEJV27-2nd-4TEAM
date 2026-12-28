@@ -20,6 +20,7 @@ import org.springframework.data.domain.Slice;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -121,13 +122,41 @@ public class NotificationService {
     }
 
     @Transactional
+    public void notifyWarning(Member member, int count){
+        notifySystem(member, String.format(
+                "신고 검토 결과 경고가 1회 부여되었습니다. 현재 누적 경고는 %d회이며, 3회 누적 시 서비스 이용이 정지됩니다.",
+                count));
+    }
+
+    @Transactional
+    public void notifyWarningToSuspension(Member member, int count, int days){
+        notifySystem(member, String.format(
+                "경고가 %d회 누적되어 %d일간 서비스 이용이 정지되었습니다.",
+                count, days));
+    }
+
+    @Transactional
     public void notifyChatRestricted(Member member, int days) {
-        notifySystem(member, String.format("신고 검토 결과에 따라 %d일 동안 채팅이 제한되었습니다.", days));
+        notifySystem(member, String.format(
+                "운영 정책 위반으로 %d일간 채팅 메시지 전송이 제한되었습니다.",
+                days));
+    }
+
+    @Transactional
+    public void notifySuspension(Member member, int days) {
+        notifySystem(member, String.format(
+                "신고 검토 결과 운영 정책 위반이 확인되어 %d일간 서비스 이용이 정지되었습니다.",
+                days));
     }
 
     @Transactional
     public void notifyChatRestrictionLifted(Member member) {
-        notifySystem(member, "채팅 제한이 해제되었습니다.");
+        notifySystem(member, "채팅 제한이 해제되었습니다. 다시 메시지를 전송할 수 있습니다.");
+    }
+
+    @Transactional
+    public void notifySuspensionLifted(Member member) {
+        notifySystem(member, "이용 정지가 해제되었습니다. 다시 서비스를 이용할 수 있습니다.");
     }
 
     private void notifySystem(Member receiver, String content) {
@@ -210,6 +239,12 @@ public class NotificationService {
                 .build());
 
         eventPublisher.publishEvent(NotificationDto.from(saved));
+    }
+
+    @TransactionalEventListener
+    public void disconnectSuspendedMember(AdminService.MemberSuspended event) {
+        List<SseEmitter> connections = emitters.remove(event.memberId());
+        if (connections != null) connections.forEach(SseEmitter::complete);
     }
 
     public SseEmitter subscribe(Long memberId) {

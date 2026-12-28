@@ -128,6 +128,10 @@ public class ChatRoomService {
     public ChatMessageResponseDto send(Long roomId, Long memberId, String content) {
 
         LocalDateTime now = LocalDateTime.now();
+        // 정지 전에 연결한 WebSocket에서도 메시지 전송을 막는다.
+        if (memberRestrictionRepository.findFinalRestriction(now, memberId, RestrictionType.SUSPENSION).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "이용 정지 기간에는 메시지를 보낼 수 없습니다.");
+        }
         memberRestrictionRepository.findFinalRestriction(now, memberId, RestrictionType.CHAT_RESTRICTION)
                 .ifPresent(restriction -> {
                     throw new ResponseStatusException(HttpStatus.FORBIDDEN, "채팅이 제한되었습니다. 남은 시간: "

@@ -48,10 +48,31 @@ public class AdminApiController {
                 verificationService.findHostVerifications(memberId)));
     }
 
-    @PostMapping("/reports")
+    @GetMapping("/members/{memberId}/warnings")
+    public ResponseEntity<ApiResponse<AdminService.WarningSummary>> getWarningSummary(@PathVariable Long memberId) {
+        return ResponseEntity.ok(ApiResponse.success("누적 경고를 조회했습니다.", adminService.getWarningSummary(memberId)));
+    }
+
+    @PostMapping("/reports/warning")
+    public ResponseEntity<ApiResponse<Void>> warning(@RequestBody MemberRestrictionDto dto,
+                                                          @AuthenticationPrincipal Long memberId) {
+        adminService.warning(memberId, dto.reportId(), dto.reason());
+        return ResponseEntity.ok()
+                .body(ApiResponse.success("제재가 성공적으로 처리되었습니다.", null));
+    }
+
+    @PostMapping({"/reports", "/reports/message"})
     public ResponseEntity<ApiResponse<Void>> messageBlock(@RequestBody MemberRestrictionDto dto,
-                                                          @AuthenticationPrincipal Long userId) {
-        adminService.messageBlock(userId, dto.reportId(), dto.days(), dto.reason());
+                                                          @AuthenticationPrincipal Long memberId) {
+        adminService.messageBlock(memberId, dto.reportId(), dto.days(), dto.reason());
+        return ResponseEntity.ok()
+                .body(ApiResponse.success("제재가 성공적으로 처리되었습니다.", null));
+    }
+
+    @PostMapping("/reports/suspension")
+    public ResponseEntity<ApiResponse<Void>> suspension(@RequestBody MemberRestrictionDto dto,
+                                                        @AuthenticationPrincipal Long memberId) {
+        adminService.suspension(memberId, dto.reportId(), dto.days(), dto.reason());
         return ResponseEntity.ok()
                 .body(ApiResponse.success("제재가 성공적으로 처리되었습니다.", null));
     }

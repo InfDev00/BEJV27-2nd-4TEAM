@@ -12,12 +12,14 @@ import com.example.backend.model.repository.MemberRestrictionRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.SliceImpl;
 import org.springframework.http.HttpStatus;
@@ -51,6 +53,8 @@ class AdminServiceTest {
     private MemberRepository memberRepository;
     @Mock
     private NotificationService notificationService;
+    @Mock
+    private ApplicationEventPublisher events;
     @InjectMocks
     private AdminService adminService;
 
@@ -69,6 +73,64 @@ class AdminServiceTest {
         Report report = Report.builder().id(REPORT_ID).reportedMember(member(REPORTED_ID)).handler(member(ADMIN_ID)).build();
         when(reportService.updateStatus(REPORT_ID, ADMIN_ID, ReportStatus.RESOLVED)).thenReturn(report);
         return report;
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1,0", "2,0", "3,3", "4,7", "5,14", "6,30", "7,30"})
+    void 누적_경고에_따른_정지_기간과_알림이_일치한다(int count, int days) {
+        Report report = stubResolved();
+        Member target = report.getReportedMember();
+        when(memberRepository.findWithLockById(REPORTED_ID)).thenReturn(Optional.of(target));
+        when(memberRestrictionRepository.countRestrictionByMemberId(REPORTED_ID, RestrictionType.WARNING))
+                .thenReturn(count);
+
+        adminService.warning(ADMIN_ID, REPORT_ID, "비매너");
+
+        ArgumentCaptor<MemberRestriction> saved = ArgumentCaptor.forClass(MemberRestriction.class);
+        verify(memberRestrictionRepository, times(days == 0 ? 1 : 2)).save(saved.capture());
+        MemberRestriction warning = saved.getAllValues().getFirst();
+        assertEquals(RestrictionType.WARNING, warning.getRestrictionType());
+        assertSame(target, warning.getMember());
+        assertEquals("비매너", warning.getReason());
+        if (days == 0) {
+            verify(notificationService).notifyWarning(target, count);
+            verifyNoInteractions(events);
+        } else {
+            MemberRestriction suspension = saved.getValue();
+            assertEquals(RestrictionType.SUSPENSION, suspension.getRestrictionType());
+            assertEquals(suspension.getStartAt().plusDays(days), suspension.getEndAt());
+            verify(notificationService).notifyWarningToSuspension(target, count, days);
+            verify(events).publishEvent(new AdminService.MemberSuspended(REPORTED_ID));
+        }
+        verifyNoMoreInteractions(notificationService);
+    }
+
+    @Test
+    void 직접_정지하고_해제하면_정지_기간과_알림이_반영된다() {
+        Member target = stubResolved().getReportedMember();
+        when(memberRepository.findWithLockById(REPORTED_ID)).thenReturn(Optional.of(target));
+        adminService.suspension(ADMIN_ID, REPORT_ID, 90, "사칭");
+        ArgumentCaptor<MemberRestriction> saved = ArgumentCaptor.forClass(MemberRestriction.class);
+        verify(memberRestrictionRepository).save(saved.capture());
+        MemberRestriction restriction = saved.getValue();
+        assertEquals(RestrictionType.SUSPENSION, restriction.getRestrictionType());
+        assertEquals(restriction.getStartAt().plusDays(90), restriction.getEndAt());
+        verify(notificationService).notifySuspension(target, 90);
+        verify(events).publishEvent(new AdminService.MemberSuspended(REPORTED_ID));
+
+        when(memberRepository.findById(ADMIN_ID)).thenReturn(Optional.of(admin()));
+        when(memberRestrictionRepository.findWithLockById(RESTRICTION_ID)).thenReturn(Optional.of(restriction));
+        adminService.liftRestriction(RESTRICTION_ID, ADMIN_ID);
+        assertFalse(restriction.isActiveAt(LocalDateTime.now()));
+        verify(notificationService).notifySuspensionLifted(target);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(ints = {-1, 0, 91})
+    void 정지_기간은_1일부터_90일까지만_허용한다(Integer days) {
+        assertStatus(HttpStatus.BAD_REQUEST, () -> adminService.suspension(ADMIN_ID, REPORT_ID, days, "사칭"));
+        verifyNoInteractions(reportService, memberRestrictionRepository);
     }
 
     @Test

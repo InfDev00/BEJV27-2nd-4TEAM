@@ -11,15 +11,18 @@ import com.example.backend.model.enums.RestrictionType;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.MemberRestrictionRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @Transactional(readOnly = true)
@@ -27,18 +30,74 @@ public class AdminService {
 
     private static final int MAX_PAGE_SIZE = 100;
 
+    // 누적 경고 횟수별 이용 정지 일수. 6회부터는 30일로 고정한다.
+    private static final Map<Integer, Integer> SUSPENSION_DAYS_BY_WARNING_COUNT = Map.of(
+            3, 3,
+            4, 7,
+            5, 14,
+            6, 30
+    );
+
     private final ReportService reportService;
     private final MemberRestrictionRepository memberRestrictionRepository;
     private final MemberRepository memberRepository;
     private final NotificationService notificationService;
+    private final ApplicationEventPublisher events;
 
     @Autowired
     public AdminService(ReportService reportService, MemberRestrictionRepository memberRestrictionRepository,
-                        MemberRepository memberRepository, NotificationService notificationService) {
+                        MemberRepository memberRepository, NotificationService notificationService,
+                        ApplicationEventPublisher events) {
         this.reportService = reportService;
         this.memberRestrictionRepository = memberRestrictionRepository;
         this.memberRepository = memberRepository;
         this.notificationService = notificationService;
+        this.events = events;
+    }
+
+    public record MemberSuspended(Long memberId) {}
+    public record WarningSummary(int count, Integer nextSuspensionDays) {}
+
+    public WarningSummary getWarningSummary(Long memberId) {
+        int count = memberRestrictionRepository.countRestrictionByMemberId(memberId, RestrictionType.WARNING);
+        return new WarningSummary(count, suspensionDays(count + 1));
+    }
+
+    private static Integer suspensionDays(int count) {
+        return SUSPENSION_DAYS_BY_WARNING_COUNT.get(Math.min(count, 6));
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void warning(Long memberId, Long reportId, String reason) {
+        if (reportId == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "제재할 신고를 선택해 주세요.");
+
+        if (reason == null || reason.isBlank() || reason.length() > 300)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "제재 사유는 1 ~ 300자여야 합니다.");
+
+        Report report = reportService.updateStatus(reportId, memberId, ReportStatus.RESOLVED);
+
+        Long reportedId = report.getReportedMember().getId();
+        lockReportedMember(reportedId);
+        MemberRestriction memberRestriction = MemberRestriction.builder()
+                .member(report.getReportedMember())
+                .restrictionType(RestrictionType.WARNING)
+                .reason(reason)
+                .report(report)
+                .admin(report.getHandler())
+                .build();
+
+        memberRestrictionRepository.save(memberRestriction);
+
+        int warningCount = memberRestrictionRepository.countRestrictionByMemberId(reportedId, RestrictionType.WARNING);
+        Integer days = suspensionDays(warningCount);
+        if (days == null) {
+            notificationService.notifyWarning(report.getReportedMember(), warningCount);
+            return;
+        }
+
+        saveSuspension(report, days, reason);
+        notificationService.notifyWarningToSuspension(report.getReportedMember(), warningCount, days);
     }
 
     @Transactional
@@ -71,6 +130,49 @@ public class AdminService {
         notificationService.notifyChatRestricted(report.getReportedMember(), days);
     }
 
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void suspension(Long memberId, Long reportId, Integer days, String reason) {
+        if (reportId == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "제재할 신고를 선택해 주세요.");
+
+        if (days == null || days < 1 || days > 90)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "이용 정지 기간은 1~90일 사이여야 합니다.");
+
+        if (reason == null || reason.isBlank() || reason.length() > 300)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "제재 사유는 1 ~ 300자여야 합니다.");
+
+        Report report = reportService.updateStatus(reportId, memberId, ReportStatus.RESOLVED);
+
+        lockReportedMember(report.getReportedMember().getId());
+        saveSuspension(report, days, reason);
+        notificationService.notifySuspension(report.getReportedMember(), days);
+    }
+
+    // 같은 회원에 대한 여러 신고를 동시에 처리해도 경고 수와 정지 여부를 순서대로 확인한다.
+    private void lockReportedMember(Long memberId) {
+        memberRepository.findWithLockById(memberId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 회원이 존재하지 않습니다."));
+    }
+
+    private void saveSuspension(Report report, int days, String reason) {
+        LocalDateTime now = LocalDateTime.now();
+        if (memberRestrictionRepository.findFinalRestriction(now, report.getReportedMember().getId(), RestrictionType.SUSPENSION).isPresent())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 이용 정지 중인 회원입니다. 신고는 '처리 완료'로 마무리해 주세요.");
+
+        MemberRestriction memberRestriction = MemberRestriction.builder()
+                .member(report.getReportedMember())
+                .restrictionType(RestrictionType.SUSPENSION)
+                .report(report)
+                .admin(report.getHandler())
+                .reason(reason)
+                .startAt(now)
+                .endAt(now.plusDays(days))
+                .build();
+
+        memberRestrictionRepository.save(memberRestriction);
+        events.publishEvent(new MemberSuspended(report.getReportedMember().getId()));
+    }
+
     public List<RestrictionResponseDto> getRestrictions(int pageNumber, int pageSize) {
         if (pageNumber < 0)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "페이지 번호는 0 이상이어야 합니다.");
@@ -98,6 +200,10 @@ public class AdminService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 끝난 제재입니다.");
 
         restriction.change(null, now.truncatedTo(ChronoUnit.SECONDS));
-        notificationService.notifyChatRestrictionLifted(restriction.getMember());
+        if (restriction.getRestrictionType() == RestrictionType.SUSPENSION) {
+            notificationService.notifySuspensionLifted(restriction.getMember());
+        } else {
+            notificationService.notifyChatRestrictionLifted(restriction.getMember());
+        }
     }
 }

@@ -15,7 +15,12 @@ import java.util.Optional;
 
 public interface MemberRestrictionRepository extends JpaRepository<MemberRestriction, Long> {
 
-    @Query("select m from MemberRestriction m where m.endAt > :now and m.member.id = :memberId and m.restrictionType = :type order by m.endAt desc limit 1")
+    @Query("""
+            select m from MemberRestriction m
+            where m.member.id = :memberId and m.restrictionType = :type
+              and m.startAt <= :now and m.endAt > :now
+            order by m.endAt desc limit 1
+            """)
     public Optional<MemberRestriction> findFinalRestriction(@Param("now") LocalDateTime now,
                                                             @Param("memberId") Long memberId,
                                                             @Param("type") RestrictionType type);
@@ -25,4 +30,7 @@ public interface MemberRestrictionRepository extends JpaRepository<MemberRestric
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<MemberRestriction> findWithLockById(Long id);
+
+    @Query("select count(*) from MemberRestriction m where m.member.id = :memberId and m.restrictionType = :restrictionType")
+    Integer countRestrictionByMemberId(@Param(value = "memberId") Long memberId,@Param(value = "restrictionType") RestrictionType restrictionType);
 }
