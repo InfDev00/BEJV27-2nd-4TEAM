@@ -6,7 +6,6 @@ import com.example.backend.model.dto.member.MemberResponseDto;
 import com.example.backend.model.dto.verification.VerificationResponseDto;
 import com.example.backend.security.ApiResponse;
 import com.example.backend.service.AdminService;
-import com.example.backend.service.HostService;
 import com.example.backend.service.MemberService;
 import com.example.backend.service.VerificationService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,17 +22,14 @@ public class AdminApiController {
     private final MemberService memberService;
     private final AdminService adminService;
     private final VerificationService verificationService;
-    private final HostService hostService;
 
     @Autowired
     public AdminApiController(MemberService memberService,
                               AdminService adminService,
-                              VerificationService verificationService,
-                              HostService hostService) {
+                              VerificationService verificationService) {
         this.memberService = memberService;
         this.adminService = adminService;
         this.verificationService = verificationService;
-        this.hostService = hostService;
     }
 
     @GetMapping("/members")

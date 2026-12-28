@@ -10,6 +10,7 @@ import com.example.backend.security.JwtProvider;
 import com.example.backend.service.AdminService;
 import com.example.backend.service.MemberService;
 import com.example.backend.service.ReportService;
+import com.example.backend.service.VerificationService;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -57,6 +58,8 @@ class ReportApiSecurityTest {
     private AdminService adminService;
     @MockitoBean
     private MemberService memberService;
+    @MockitoBean
+    private VerificationService verificationService;
     @MockitoBean
     private StringRedisTemplate redisTemplate;
 

@@ -108,10 +108,8 @@ public class HostService {
     }
 
     @Transactional
-    public HostApplicationDto approve(Long applicationId, Long reviewerId) {
-        // 인증이 필수가 되기 전에 들어온 신청도 있으므로 승인할 때 한번 더 확인한다
-        verificationService.validateHostVerified(findById(applicationId).memberId());
-        return review(applicationId, reviewerId, HostApplicationStatus.APPROVED,null);
+    public HostReviewDto approve(Long applicationId, Long reviewerId) {
+        return review(applicationId, reviewerId, HostApplicationStatus.APPROVED, null);
     }
 
     @Transactional

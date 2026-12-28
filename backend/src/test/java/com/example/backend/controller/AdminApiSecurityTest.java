@@ -147,7 +147,7 @@ class AdminApiSecurityTest {
             "/admin/restrictions,/api/admin/restrictions",
             "/admin/members,id=\"keyword\"",
             "/admin/hosts,regionVerified",
-            "/mypage/host,휴대폰 인증과 동네 인증을 모두 마쳐야"})
+            "/mypage/host,휴대폰 인증과 동네 인증을 모두 마치면 신청할 수 있어요"})
     void 바뀐_화면이_열린다(String url, String expected) throws Exception {
         mockMvc.perform(get(url).cookie(tokenOf(MemberRole.ADMIN)))
                 .andExpect(status().isOk())
