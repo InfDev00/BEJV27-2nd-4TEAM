@@ -393,7 +393,7 @@
             const li = el('li');
             const name = m.memberId === MY_ID ? el('span', null, m.nickname) : el('a', 'link', m.nickname);
             if (m.memberId !== MY_ID) name.href = `/profiles/${m.memberId}`;
-            li.append(el('div', 'avatar'), name);
+            li.append(avatar(m.memberId), name);
             if (m.memberId === MY_ID) li.append(el('span', 'me', '나'));
             return li;
         }));
@@ -440,7 +440,7 @@
         const name = el('a', 'link', p.nickname);
         name.href = `/profiles/${p.memberId}`;
         const li = el('li');
-        li.append(el('div', 'avatar'), name, ops);
+        li.append(avatar(p.memberId), name, ops);
         return li;
     }
 

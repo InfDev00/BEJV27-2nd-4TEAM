@@ -2,9 +2,14 @@
 
 const csrfToken = () => decodeURIComponent(document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]+)/)?.[1] ?? '');
 
-// fetch 래퍼: CSRF 헤더, JSON 바디, 401 → 로그인 이동, 실패 시 서버 message로 Error.
+// 로그인 유지: 만료된 토큰을 다시 받는다. 여러 요청이 한꺼번에 401 이 돼도 재발급은 한 번만 한다
+let reissuing = null;
+const reissueToken = () => reissuing ??= fetch('/api/auth/reissue', { method: 'POST', headers: { 'X-XSRF-TOKEN': csrfToken() } })
+    .then(r => r.ok, () => false).finally(() => reissuing = null);
+
+// fetch 래퍼: CSRF 헤더, JSON 바디, 401 → 토큰 재발급 후 한 번 더 시도, 그래도 401 이면 로그인 이동, 실패 시 서버 message로 Error.
 // ApiResponse{success,message,data}는 data만, DTO를 그대로 주는 API(참여)는 그대로 돌려준다.
-async function api(url, { method = 'GET', body } = {}) {
+async function api(url, { method = 'GET', body } = {}, retried = false) {
     const headers = { 'X-XSRF-TOKEN': csrfToken() };
 
     const isForm = body instanceof  FormData; // 파일 업로드는 브라우저가 Content-Type 을 직접 정한다
@@ -13,6 +18,7 @@ async function api(url, { method = 'GET', body } = {}) {
         await fetch(url, { method, headers, body: body === undefined || isForm ? body : JSON.stringify(body) });
 
     if (res.status === 401 && !url.startsWith('/api/auth/')) {
+        if (!retried && await reissueToken()) return api(url, { method, body }, true);
         location.href = '/login?redirect=' + encodeURIComponent(location.pathname + location.search);
         throw new Error('로그인이 필요합니다.');
     }
@@ -27,6 +33,41 @@ function el(tag, cls, text) {
     if (cls) e.className = cls;
     if (text != null) e.textContent = text;
     return e;
+}
+
+// 올릴 수 없는 이미지면 안내 문구, 괜찮으면 '' (형식은 서버 ImageProcessingService 와 같은 기준)
+const IMAGE_ACCEPT = 'image/jpeg,image/png';
+function imageError(file) {
+    if (!IMAGE_ACCEPT.split(',').includes(file.type)) return 'JPG, PNG 이미지만 올릴 수 있어요.';
+    if (file.size > 5 * 1024 * 1024) return '이미지 한 장은 5MB 이하만 올릴 수 있어요.';
+    return '';
+}
+
+// 상자를 이미지로 채운다. 주소가 없거나 불러오지 못하면 상자의 원래 안내 문구가 보인다
+function fillImage(box, src, alt) {
+    if (!src) return box;
+    const img = el('img', 'img-fill');
+    img.alt = alt;
+    img.loading = 'lazy';
+    img.onerror = () => img.remove();
+    img.src = src;
+    box.classList.add('has-img');
+    box.prepend(img);
+    return box;
+}
+
+// 프로필 사진 목록 (대표 사진이 맨 앞). 구독이 없으면 서버가 대표 사진만 준다
+const fetchPhotos = async (who) => (await api(`/api/profiles/${who}/images`)).images
+    .sort((a, b) => b.representative - a.representative);
+
+// 회원 아바타: 대표 사진이 있으면 채운다 (로그인한 화면에서만 쓴다)
+// ponytail: 회원마다 사진 목록을 한 번씩 조회한다. 목록이 커지면 목록 응답에 대표 사진 주소를 넣고 교체
+const avatarPhotos = {};
+function avatar(memberId, cls = 'avatar') {
+    const box = el('div', cls);
+    avatarPhotos[memberId] ??= fetchPhotos(memberId).catch(() => []);   // 탈퇴·차단 회원은 기본 모양 그대로
+    avatarPhotos[memberId].then(photos => fillImage(box, photos[0]?.imageUrl, ''));
+    return box;
 }
 
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
@@ -64,6 +105,73 @@ async function verifyRegion() {
     }});
 }
 
+// 휴대폰 인증 버튼 동작: 인증번호 받기 → box 에 입력칸을 붙여 확인. 성공하면 onDone(인증 정보)
+function phoneVerifier(box, b, msg, onDone) {
+    const input = el('input', 'input');
+    input.inputMode = 'numeric';
+    input.maxLength = 6;
+    input.autocomplete = 'one-time-code';
+    input.placeholder = '인증번호 6자리';
+    input.setAttribute('aria-label', '인증번호 6자리');
+    const form = el('form', 'inline');
+    form.append(input, el('button', 'btn dark', '확인'));
+    form.onsubmit = async (e) => {
+        e.preventDefault(); // 폼 제출로 페이지가 새로고침 되는 것을 막는다
+        try {
+            onDone(await api('/api/verifications/phone/confirm', { method: 'POST', body: { code: input.value } }));
+        } catch (ex) {
+            msg.textContent = ex.message; // ex) 인증번호가 일치하지 않습니다. (1/5)
+        }
+    };
+    return async () => {
+        b.disabled = true;
+        box.append(form); // 이미 받은 번호가 있을 수 있어 발송이 거절돼도 입력창은 보여 준다
+        input.focus();
+        try {
+            await api('/api/verifications/phone/code', { method: 'POST' });
+            msg.textContent = '인증번호를 보냈어요. 3분 안에 입력해 주세요.';
+        } catch (e) {
+            msg.textContent = e.message; // ex) 1분 후에 다시 요청해 주세요
+        }
+        b.disabled = false;
+    };
+}
+
+// ── 토스 결제 (정기 결제·참가비 공용)
+// 결제창을 띄운다. createOrder 는 주문을 만드는 API 호출, 결제가 끝나거나 실패하면 returnUrl 로 돌아온다
+async function requestToss(clientKey, createOrder, returnUrl) {
+    if (!clientKey) throw new Error('결제 키가 설정되지 않아 결제할 수 없어요.');
+    if (!window.TossPayments) await new Promise((resolve, reject) => {
+        const s = el('script');
+        s.src = 'https://js.tosspayments.com/v2/standard';
+        s.onload = resolve;
+        s.onerror = () => reject(new Error('결제창을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'));
+        document.head.append(s);
+    });
+    const payment = TossPayments(clientKey).payment({ customerKey: TossPayments.ANONYMOUS });
+    const order = await createOrder();
+    await payment.requestPayment({
+        method: 'CARD',
+        amount: { currency: 'KRW', value: order.amount },
+        orderId: order.orderNo,
+        orderName: order.orderName,
+        successUrl: returnUrl,
+        failUrl: returnUrl
+    });
+}
+
+// 결제창에서 돌아온 결과. 새로고침으로 승인을 다시 요청하지 않게 주소의 결제 정보를 지운다.
+// 돌아온 것이 아니면 null, 실패면 { error }, 성공이면 { confirm: 승인 요청 본문 }
+function takeTossResult() {
+    const q = new URLSearchParams(location.search);
+    if (!q.has('paymentKey') && !q.has('code')) return null;
+    const result = q.has('code') ? { error: q.get('message') || '결제가 완료되지 않았어요. 다시 시도해 주세요.' }
+        : { confirm: { paymentKey: q.get('paymentKey'), orderId: q.get('orderId'), amount: Number(q.get('amount')) } };
+    for (const k of ['paymentKey', 'orderId', 'amount', 'paymentType', 'code', 'message']) q.delete(k);
+    history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : ''));
+    return result;
+}
+
 const MATCH_TYPE = { MEETING: '미팅', BLIND_DATE: '소개팅' };
 const POST_STATUS = { RECRUITING: '모집 중', CLOSED: '모집 마감', CANCELLED: '모집 취소' };
 
@@ -78,18 +186,6 @@ const CANCEL_CLOSED = '마감 후 1시간이 지나 취소할 수 없어요';
 
 // 수락된 소개팅은 매칭이 확정돼 되돌리거나 취소할 수 없다 (서버 checkBlindDate 와 같은 기준)
 const isMatched = (post, status) => post.matchType === 'BLIND_DATE' && status === 'ACCEPTED';
-
-// 참가비 결제 대상: 신청이 수락됐고 참가비가 있으며 아직 지나지 않은 모임
-const needsPayment = (post, participationStatus) => participationStatus === 'ACCEPTED'
-    && post?.fee > 0 && new Date(post.meetAt) > new Date();
-
-// 참가비 결제 버튼. ponytail: 결제 API가 없어 안내만 한다. API가 생기면 onclick 을 결제 화면 이동으로 교체
-function payButton(cls) {
-    const b = el('button', cls, '결제하기');
-    b.type = 'button';
-    b.onclick = () => alert('참가비 결제는 준비 중이에요.');
-    return b;
-}
 
 // 내가 이미 평가한 게시글 ID. 조회에 실패해도 화면은 보여 준다(중복 평가는 서버가 409로 막는다)
 const fetchRatedPostIds = () => api('/api/hosts/rate/me').then(ids => new Set(ids), () => new Set());
@@ -146,7 +242,7 @@ async function tagPicker(container, type, max, selectedIds = []) {
 }
 
 // 프로필 본문 (내 프로필·타 회원 프로필 공용). extra: 닉네임 아래에 붙일 노드(팔로우 버튼 등)
-// extra: 팔로우 수 아래 버튼 영역, opts.menu: 닉네임 줄 오른쪽(⋯ 메뉴 등), opts.age: 닉네임 옆 나이
+// extra: 팔로우 수 아래 버튼 영역, opts.menu: 닉네임 줄 오른쪽(⋯ 메뉴 등), opts.age: 닉네임 옆 나이, opts.photos: fetchPhotos 결과
 function profileView(p, extra, opts = {}) {
     const tagList = (tags) => {
         const box = el('div', 'tags');
@@ -178,11 +274,14 @@ function profileView(p, extra, opts = {}) {
         info.append(rating);
     }
 
-    // 사진: 대표 1 + 작은 4칸 (사진 API가 없어 자리만)
+    // 사진: 대표 1 + 작은 칸 (최소 4칸)
+    const [mainPhoto, ...restPhotos] = opts.photos ?? [];
     const photos = el('div', 'pf-photos');
     const thumbs = el('div', 'pf-thumbs');
-    for (let i = 0; i < 4; i++) thumbs.append(el('div', 'pf-thumb'));
-    photos.append(el('div', 'pf-photo', '대표 사진'), thumbs);
+    for (let i = 0; i < Math.max(4, restPhotos.length); i++) {
+        thumbs.append(fillImage(el('div', 'pf-thumb'), restPhotos[i]?.imageUrl, `프로필 사진 ${i + 2}`));
+    }
+    photos.append(fillImage(el('div', 'pf-photo', '대표 사진'), mainPhoto?.imageUrl, '대표 사진'), thumbs);
 
     const top = el('div', 'pf-top');
     top.append(photos, info);
@@ -259,7 +358,7 @@ async function openFollowList(memberId, label, path) {
         const li = el('li');
         const link = el('a', null, m.nickname);
         link.href = `/profiles/${m.memberId}`;   // 본인이면 서버가 /mypage 로 보낸다
-        li.append(el('div', 'avatar'), link);
+        li.append(avatar(m.memberId), link);
         return li;
     }));
     if (!members.length) list.append(el('li', 'muted', label === '팔로워' ? '아직 팔로워가 없어요.' : '아직 팔로잉한 회원이 없어요.'));
@@ -309,24 +408,27 @@ function splitIntro(text) {
     return answers;
 }
 
-// ── 프로필 사진 편집 6칸 (첫 칸이 대표). 업로드 API가 없어 미리보기만 하고 서버로 보내지 않는다.
-// 반환: { count() } — onChange 는 사진 수가 바뀔 때마다 호출
-function photoEditor(grid, msgEl, onChange = () => {}) {
-    const MAX = 6, MAX_BYTES = 5 * 1024 * 1024;
-    const photos = [];   // { url }
+// ── 프로필 사진 편집 6칸 (첫 칸이 대표). 고르는 동안은 미리보기만 하고 save() 때 서버에 반영한다.
+// onChange 는 사진 수가 바뀔 때마다 호출, saved 는 이미 등록된 사진(fetchPhotos 결과). 반환: { save() }
+function photoEditor(grid, msgEl, onChange = () => {}, saved = []) {
+    const MAX = 6;
+    const photos = saved.map(s => ({ id: s.imageId, url: s.imageUrl }));   // { id: 등록된 사진, file: 새로 고른 사진, url }
+    const removed = [];   // 저장할 때 지울 사진 ID
+    let mainId = saved.find(s => s.representative)?.imageId;   // 서버에 등록된 대표 사진
+    const discard = (ph) => { if (ph.id) removed.push(ph.id); else URL.revokeObjectURL(ph.url); };
     const input = el('input');
     input.type = 'file';
-    input.accept = 'image/jpeg,image/png,image/webp';
+    input.accept = IMAGE_ACCEPT;
     input.hidden = true;
     let replaceAt = -1;   // 교체 중인 칸 번호, -1 이면 추가
 
     input.onchange = () => {
         msgEl.textContent = '';
         for (const file of input.files) {
-            if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { msgEl.textContent = 'JPG, PNG, WEBP 이미지만 올릴 수 있어요.'; continue; }
-            if (file.size > MAX_BYTES) { msgEl.textContent = '사진 한 장은 5MB 이하만 올릴 수 있어요.'; continue; }
-            const ph = { url: URL.createObjectURL(file) };
-            if (replaceAt >= 0) { URL.revokeObjectURL(photos[replaceAt].url); photos[replaceAt] = ph; break; }
+            const err = imageError(file);
+            if (err) { msgEl.textContent = err; continue; }
+            const ph = { file, url: URL.createObjectURL(file) };
+            if (replaceAt >= 0) { discard(photos[replaceAt]); photos[replaceAt] = ph; break; }
             if (photos.length >= MAX) { msgEl.textContent = '사진은 최대 6장까지 올릴 수 있어요.'; break; }
             photos.push(ph);
         }
@@ -337,7 +439,7 @@ function photoEditor(grid, msgEl, onChange = () => {}) {
 
     function render() {
         grid.replaceChildren(input);
-        for (let i = 0; i < MAX; i++) {
+        for (let i = 0; i < Math.max(MAX, photos.length); i++) {
             const slot = el('div', 'photo' + (i === 0 ? ' main' : ''));
             const ph = photos[i];
             if (ph) {
@@ -350,7 +452,7 @@ function photoEditor(grid, msgEl, onChange = () => {}) {
                 change.onclick = () => pick(i);
                 const remove = el('button', null, '삭제');
                 remove.type = 'button';
-                remove.onclick = () => { URL.revokeObjectURL(ph.url); photos.splice(i, 1); render(); };
+                remove.onclick = () => { discard(ph); photos.splice(i, 1); render(); };
                 ops.append(change, remove);
                 slot.append(img, ops);
             } else if (i === photos.length) {
@@ -366,5 +468,27 @@ function photoEditor(grid, msgEl, onChange = () => {}) {
         onChange(photos.length);
     }
     render();
-    return { count: () => photos.length };
+
+    // 새 사진 등록 → 대표 지정 → 뺀 사진 삭제 (서버가 대표·마지막 사진 삭제를 막으므로 이 순서여야 한다).
+    // 끝난 단계는 기록해 두어, 중간에 실패해도 다시 부르면 남은 것만 처리한다.
+    async function save() {
+        if (!photos.length && removed.length) throw new Error('사진은 최소 1장이 필요해요.');
+        for (const ph of photos) {
+            if (ph.id) continue;
+            const body = new FormData();
+            body.append('image', ph.file);
+            const res = await api('/api/profiles/me/images', { method: 'POST', body });
+            ph.id = res.imageId;
+            if (res.representative) mainId = ph.id;
+        }
+        if (photos.length && photos[0].id !== mainId) {
+            await api(`/api/profiles/me/images/${photos[0].id}/representative`, { method: 'PATCH' });
+            mainId = photos[0].id;
+        }
+        while (removed.length) {
+            await api(`/api/profiles/me/images/${removed[0]}`, { method: 'DELETE' });
+            removed.shift();
+        }
+    }
+    return { save };
 }

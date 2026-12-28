@@ -88,6 +88,7 @@
         const c = el('div', 'card' + (p.status === 'RECRUITING' ? '' : ' closed'));
         c.onclick = () => location.href = `/posts/${p.postId}`;
         const thumb = el('div', 'thumb', '대표 이미지');
+        fillImage(thumb, p.imageUrl, '');
         thumb.append(el('span', 'badge', TYPE_LABEL[p.matchType] ?? p.matchType));
         c.append(
             thumb,

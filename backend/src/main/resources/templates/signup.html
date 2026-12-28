@@ -287,9 +287,9 @@
     $('step1').addEventListener('change', validate1);
     $('step1').onsubmit = (e) => { e.preventDefault(); show('step2'); };
 
-    // ── 프로필 1/2 : 사진 (공용 photoEditor — 미리보기만, 서버로 보내지 않는다)
+    // ── 프로필 1/2 : 사진 (공용 photoEditor — 가입·로그인이 끝난 뒤 업로드한다)
     let photoCount = 0;
-    photoEditor($('photos'), $('photoMsg'), (n) => { photoCount = n; validate2(); });
+    const photoEdit = photoEditor($('photos'), $('photoMsg'), (n) => { photoCount = n; validate2(); });
 
     // ── 프로필 1/2 : 질문형 자기소개
     for (const q of ['q1', 'q2']) {
@@ -343,13 +343,19 @@
             $('done').disabled = false;
             return;
         }
-        // 가입 성공 → 자동 로그인 후 메인
+        // 가입 성공 → 자동 로그인 → 사진 업로드(로그인이 필요하다) → 메인
         try {
             await api('/api/auth/login', { method: 'POST', body: { email, password } });
-            location.replace('/');
         } catch {
-            location.replace('/login');
+            alert('가입은 완료됐지만 사진은 저장하지 못했어요. 로그인한 뒤 프로필 수정에서 등록해 주세요.');
+            return location.replace('/login');
         }
+        try {
+            await photoEdit.save();
+        } catch (err) {
+            alert(`가입은 완료됐지만 사진을 모두 저장하지 못했어요. 프로필 수정에서 다시 등록해 주세요.\n(${err.message})`);
+        }
+        location.replace('/');
     };
 
 </script>
