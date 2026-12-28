@@ -75,7 +75,9 @@ public class PostService {
     // 게시글 작성 메서드
     @Transactional
     public Long createPost(Long memberId, PostCreateRequestDto request, MultipartFile image) {
-
+        // 이미지 검증 및 가공 (잠금 전에 끝낸다)
+        ImageProcessingService.ProcessedImage processed =
+                image == null ? null : imageProcessor.process(image);
 
         // 1. 작성자 조회
         Member member = memberRepository.findWithLockById(memberId)
@@ -137,7 +139,7 @@ public class PostService {
         }
 
         //6. 선택적으로 게시글 대표 이미지 등록
-        changePostImage(post, image, false);
+        changePostImage(post, processed, false);
 
         //7. 게시글 저장
         Post savedPost = postRepository.save(post);
@@ -372,6 +374,10 @@ public class PostService {
     public void updatePost(Long postId, Long memberId, PostUpdateRequestDto request, MultipartFile image,
                            boolean removeImage) {
 
+        // 이미지 검증 및 가공 (잠금 전에 끝낸다)
+        ImageProcessingService.ProcessedImage processed =
+                image == null ? null : imageProcessor.process(image);
+
         // 1. 기존 게시글 조회
         Post post = findPostForUpdate(postId);
 
@@ -417,7 +423,7 @@ public class PostService {
             );
 
             // 이미지 추가, 유지, 교체 또는 삭제
-            changePostImage(post, image, removeImage);
+            changePostImage(post, processed, removeImage);
 
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(
@@ -641,10 +647,10 @@ public class PostService {
                 : "/api/posts/" + postId + "/image";
     }
 
-    private void changePostImage(Post post, MultipartFile image, boolean removeImage) {
+    private void changePostImage(Post post, ImageProcessingService.ProcessedImage processed,boolean removeImage) {
 
         // 이미지 교체와 삭제를 동시에 요청하는 것은 허용하지 않는다.
-        if (image != null && removeImage) {
+        if (processed != null && removeImage) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "이미지 첨부와 삭제를 동시에 요청할 수 없습니다."
@@ -652,7 +658,7 @@ public class PostService {
         }
 
         // 이미지 변경 요청이 없으면 기존 이미지를 유지한다.
-        if (image == null && !removeImage) {
+        if (processed == null && !removeImage) {
             return;
         }
 
@@ -668,10 +674,6 @@ public class PostService {
 
             return;
         }
-
-        // 이미지 검증 및 가공
-        ImageProcessingService.ProcessedImage processed =
-                imageProcessor.process(image);
 
         // 신규 이미지 파일 저장
         String newKey;

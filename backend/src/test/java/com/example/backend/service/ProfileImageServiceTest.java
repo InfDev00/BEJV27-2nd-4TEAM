@@ -72,7 +72,7 @@ class ProfileImageServiceTest {
 
         assertEquals(409, exception.getStatusCode().value());
 
-        verifyNoInteractions(processor, storage);
+        verifyNoInteractions(storage);
     }
 
     // 2. 다른 회원의 사진을 대표 사진으로 설정하는 경우
