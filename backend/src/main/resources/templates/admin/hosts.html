@@ -138,6 +138,18 @@
         if (a.status === 'PENDING') detail.append(...reviewForm(a));
     }
 
+    // 휴대폰·동네 인증 결과. 하나라도 안 했으면 서버가 승인을 막는다
+    function verifications(a) {
+        const box = el('dl', 'gray');
+        box.append(el('dt', null, '불러오는 중…'));
+        api(`/api/admin/members/${a.memberId}/verifications`).then(done => {
+            const find = type => done.find(v => v.verifyType === type)?.verifiedValue ?? '인증 전';
+            box.replaceChildren(el('dt', null, '휴대폰 인증'), el('dd', null, find('PHONE')),
+                el('dt', null, '동네 인증'), el('dd', null, find('REGION')));
+        }).catch(e => box.replaceChildren(el('dt', null, '조회 실패'), el('dd', null, e.message)));
+        return box;
+    }
+
     function reviewForm(a) {
         const title = el('h3');
         const label = el('label', null, '반려 사유');

@@ -58,9 +58,18 @@ public class NotificationService {
 
     @Transactional
     public void notifyMatchRequest(Member receiver, Member sender, Post post) {
-        notify(receiver, sender, NotificationType.MATCH_REQUEST,
-                NotificationTargetType.POST, post.getId(),
-                String.format("%s님이 '%s' 에서 매칭을 요청했습니다.", sender.getNickname(), post.getTitle()));
+        if (blockRepository.existsByBlocker_IdAndBlockedUser_Id(receiver.getId(), sender.getId())) {
+            notificationRepository.save(Notification.builder()
+                    .receiver(receiver).sender(sender)
+                    .notificationType(NotificationType.MATCH_REJECTED)
+                    .targetType(NotificationTargetType.POST).targetId(post.getId())
+                    .content("차단된 회원의 매칭 요청")
+                    .isRead(true).createdAt(LocalDateTime.now()).build());
+        } else {
+            notify(receiver, sender, NotificationType.MATCH_REQUEST,
+                    NotificationTargetType.POST, post.getId(),
+                    String.format("%s님이 '%s' 에서 매칭을 요청했습니다.", sender.getNickname(), post.getTitle()));
+        }
     }
 
     @Transactional

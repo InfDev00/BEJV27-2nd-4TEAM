@@ -168,7 +168,8 @@ class ParticipationServiceImplTest {
     void 수락된_소개팅은_되돌리거나_취소할_수_없다() {
         blindDate();
         Participation target = participation(TARGET, ParticipationStatus.ACCEPTED);
-        stubAccept(target);
+        when(postRepository.findById(POST_ID)).thenReturn(Optional.of(post));
+        when(participationRepository.findById(target.getId())).thenReturn(Optional.of(target));
         when(participationRepository.findByPost_IdAndMember_Id(POST_ID, TARGET)).thenReturn(Optional.of(target));
 
         assertEquals(409, assertThrows(ResponseStatusException.class,

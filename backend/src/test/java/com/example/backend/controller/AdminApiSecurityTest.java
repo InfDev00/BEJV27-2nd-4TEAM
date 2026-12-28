@@ -10,6 +10,7 @@ import com.example.backend.security.JwtProvider;
 import com.example.backend.service.AdminService;
 import com.example.backend.service.HostService;
 import com.example.backend.service.MemberService;
+import com.example.backend.service.VerificationService;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,6 +56,8 @@ class AdminApiSecurityTest {
     private MockMvc mockMvc;
     @Autowired
     private JwtProvider jwtProvider;
+    @MockitoBean
+    private VerificationService verificationService;
     @MockitoBean
     private HostService hostService;
     @MockitoBean

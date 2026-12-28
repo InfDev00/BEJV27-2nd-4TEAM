@@ -57,6 +57,8 @@ class HostServiceTest {
     @Mock
     private ParticipationRepository participationRepository;
     @Mock
+    private VerificationService verificationService;
+    @Mock
     private VerificationRepository verificationRepository;
     @InjectMocks
     private HostService hostService;
