@@ -50,10 +50,16 @@ public class PostCancellationRequestService {
             );
         }
 
-        PostCancellationRequest request =
-                new PostCancellationRequest(post, member, reason);
+        PostCancellationRequest request;
+        try {
+            request = new PostCancellationRequest(post, member, reason);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+        request = cancellationRepository.save(request);
+        notificationService.notifyPostCancelRequest(request);
 
-        return PostCancellationRequestDto.from(cancellationRepository.save(request));
+        return PostCancellationRequestDto.from(request);
     }
 
     // 2. 작성자의 최근 취소 신청 조회
@@ -160,7 +166,11 @@ public class PostCancellationRequestService {
 
         validatePending(request);
 
-        request.reject(admin, reason);
+        try {
+            request.reject(admin, reason);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
 
         notificationService.notifyPostCancellation(request.getRequester(), admin, post,
                 "모임 취소 신청이 거절되었습니다. 신청 결과를 확인해주세요."

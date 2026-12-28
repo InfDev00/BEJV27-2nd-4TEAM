@@ -10,6 +10,10 @@ import com.example.backend.model.enums.PostStatus;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.PostRepository;
 import com.example.backend.model.repository.ParticipationRepository;
+import com.example.backend.model.enums.ImageType;
+import com.example.backend.model.repository.ChatRoomRepository;
+import com.example.backend.model.enums.MemberStatus;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,14 +22,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.multipart.MultipartFile;
+
 import java.io.IOException;
 import java.nio.file.NoSuchFileException;
-import com.example.backend.model.enums.ImageType;
-import com.example.backend.model.repository.ChatRoomRepository;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.List;
 
 @Service
 @Transactional(readOnly = true)
@@ -40,7 +44,9 @@ public class PostService {
     private final ImageProcessingService imageProcessor;
     private final LocalImageStorageService imageStorage;
     private final ImageCleanupService imageCleanup;
+    private final SubscriptionService subscriptionService;
     private final ChatRoomRepository chatRoomRepository;
+    private final NotificationService notificationService;
 
 
     @Autowired
@@ -48,7 +54,8 @@ public class PostService {
                        PostLikeService postLikeService, ParticipationRepository participationRepository,
                        ParticipationService participationService, BlockService blockService,
                        ImageProcessingService imageProcessor, LocalImageStorageService imageStorage,
-                       ImageCleanupService imageCleanup, ChatRoomRepository chatRoomRepository) {
+                       ImageCleanupService imageCleanup, ChatRoomRepository chatRoomRepository,
+                       NotificationService notificationService, SubscriptionService subscriptionService) {
 
         this.postRepository = postRepository;
         this.memberRepository = memberRepository;
@@ -60,19 +67,24 @@ public class PostService {
         this.imageStorage = imageStorage;
         this.imageCleanup = imageCleanup;
         this.chatRoomRepository = chatRoomRepository;
+        this.notificationService = notificationService;
+        this.subscriptionService = subscriptionService;
     }
 
 
     // 게시글 작성 메서드
     @Transactional
     public Long createPost(Long memberId, PostCreateRequestDto request, MultipartFile image) {
-
+        // 이미지 검증 및 가공 (잠금 전에 끝낸다)
+        ImageProcessingService.ProcessedImage processed =
+                image == null ? null : imageProcessor.process(image);
 
         // 1. 작성자 조회
-        Member member = memberRepository.findById(memberId)
+        Member member = memberRepository.findWithLockById(memberId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "회원이 존재하지 않습니다."
                 ));
+        validateActiveMember(member);
 
         // 2. 매칭 유형 검증
         if (request.matchType() == null) {
@@ -84,6 +96,11 @@ public class PostService {
         // 매칭이 미팅일 경우, 일반 유저 개설 제한
         if (request.matchType() == MatchType.MEETING && member.getRole() == MemberRole.USER) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "주선자만 미팅을 개설할 수 있습니다.");
+        }
+
+        // 추가: 소개팅 글은 Basic 이상 구독 회원만 작성 가능 (주선자 상품은 Basic 혜택 포함)
+        if (request.matchType() == MatchType.BLIND_DATE && !subscriptionService.hasMemberBenefits(memberId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Basic 이상 구독 회원만 소개팅 글을 작성할 수 있습니다.");
         }
 
         //3. 모집 인원 검증
@@ -122,7 +139,7 @@ public class PostService {
         }
 
         //6. 선택적으로 게시글 대표 이미지 등록
-        changePostImage(post, image, false);
+        changePostImage(post, processed, false);
 
         //7. 게시글 저장
         Post savedPost = postRepository.save(post);
@@ -193,6 +210,19 @@ public class PostService {
         String region = normalizeSearchText(request.region());
         String keyword = normalizeSearchText(request.keyword());
 
+        Long authorId = null;
+
+        // 내 게시글 조회 요청인 경우 로그인 회원 ID 사용
+        if (Boolean.TRUE.equals(request.mine())) {
+            if (memberId == null) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "로그인이 필요합니다."
+                );
+            }
+
+            authorId = memberId;
+        }
 
         Page<PostListQueryDto> posts = postRepository.searchPostList(
                 request.matchType(),
@@ -200,19 +230,18 @@ public class PostService {
                 region,
                 keyword,
                 memberId,
+                authorId,
                 pageable
         );
 
         // 게시글별 좋아요 정보 일괄조회
-        Map<Long, PostLikeResponseDto> likeInfo =
-                postLikeService.getLikeInfoForPosts(
+        Map<Long, PostLikeResponseDto> likeInfo = postLikeService.getLikeInfoForPosts(
                         posts.getContent()
                                 .stream()
                                 .map(PostListQueryDto::postId)
                                 .toList(),
                         memberId
                 );
-
 
         return posts.map(post -> toListResponseDto(post, likeInfo.get(post.postId())));
     }
@@ -345,6 +374,10 @@ public class PostService {
     public void updatePost(Long postId, Long memberId, PostUpdateRequestDto request, MultipartFile image,
                            boolean removeImage) {
 
+        // 이미지 검증 및 가공 (잠금 전에 끝낸다)
+        ImageProcessingService.ProcessedImage processed =
+                image == null ? null : imageProcessor.process(image);
+
         // 1. 기존 게시글 조회
         Post post = findPostForUpdate(postId);
 
@@ -365,6 +398,16 @@ public class PostService {
         // 4. 참가비 미입력 시 0원
         int fee = request.fee() == null ? 0 : request.fee();
 
+        // 참여 신청 이력이 존재하면 참가비 변경 제한
+        if (post.getFee() != fee
+                && participationRepository.existsByPost_IdAndHostFalse(postId)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "참여 신청 이력이 존재하는 게시글은 참가비를 변경할 수 없습니다."
+            );
+        }
+
         // 5. 게시글 정보 수정
         try {
             post.updatePost(
@@ -380,7 +423,7 @@ public class PostService {
             );
 
             // 이미지 추가, 유지, 교체 또는 삭제
-            changePostImage(post, image, removeImage);
+            changePostImage(post, processed, removeImage);
 
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(
@@ -395,12 +438,19 @@ public class PostService {
 
     // 게시글 작성자 권한 검증
     private void validateAuthor(Post post, Long memberId) {
-
         if (!post.getMember().getId().equals(memberId)) {
             throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "게시글 작성자만 해당 기능을 이용할 수 있습니다."
-            );
+                    HttpStatus.FORBIDDEN, "게시글 작성자만 해당 기능을 이용할 수 있습니다.");
+        }
+
+        validateActiveMember(post.getMember());
+    }
+
+    // 활성 회원 여부 검증
+    private void validateActiveMember(Member member) {
+        if (member.getStatus() != MemberStatus.ACTIVE) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "활성 회원만 해당 기능을 이용할 수 있습니다.");
         }
     }
 
@@ -444,8 +494,8 @@ public class PostService {
 
         int maleCount = countAccepted(post, "MALE");
         int femaleCount = countAccepted(post, "FEMALE");
-        if(post.getMatchType() == MatchType.BLIND_DATE
-            && maleCount == femaleCount && maleCount == 1) {
+        if (post.getMatchType() == MatchType.BLIND_DATE
+                && maleCount == femaleCount && maleCount == 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "매칭이 확정된 소개팅은 다시 모집할 수 없습니다.");
         }
 
@@ -509,6 +559,8 @@ public class PostService {
 
         // 3. 모집 취소
         cancelRecruitment(post);
+
+        notificationService.notifyPostExpireToHost(post);
     }
 
     private void validateChatRoomNotCreated(Long postId) {
@@ -545,10 +597,25 @@ public class PostService {
 
     @Transactional
     public void deleteAllByMember(Long memberId) {
+
+        List<Post> posts = postRepository.findAllByMemberIdForUpdate(memberId);
         LocalDateTime now = LocalDateTime.now();
 
-        for (Post post : postRepository.findAllByMemberIdForUpdate(memberId)) {
-            if (post.getStatus() != PostStatus.CANCELLED && !isMeetingHeld(post, now)) {
+        // 진행 예정인 확정 모임 존재 여부 검증
+        for (Post post : posts) {
+            if (post.getStatus() != PostStatus.CANCELLED
+                    && post.getMeetAt().isAfter(now)
+                    && chatRoomRepository.existsByPost_Id(post.getId())) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT, "진행 예정인 확정 모임이 있습니다. 관리자 취소 승인 이후 회원 탈퇴가 가능합니다.");
+            }
+        }
+
+        // 기존 회원 탈퇴 시 게시글 정리 로직
+        for (Post post : posts) {
+            if (post.getStatus() != PostStatus.CANCELLED
+                    && !isMeetingHeld(post, now)) {
                 cancelRecruitment(post);
             }
             softDelete(post);
@@ -580,10 +647,10 @@ public class PostService {
                 : "/api/posts/" + postId + "/image";
     }
 
-    private void changePostImage(Post post, MultipartFile image, boolean removeImage) {
+    private void changePostImage(Post post, ImageProcessingService.ProcessedImage processed,boolean removeImage) {
 
         // 이미지 교체와 삭제를 동시에 요청하는 것은 허용하지 않는다.
-        if (image != null && removeImage) {
+        if (processed != null && removeImage) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "이미지 첨부와 삭제를 동시에 요청할 수 없습니다."
@@ -591,7 +658,7 @@ public class PostService {
         }
 
         // 이미지 변경 요청이 없으면 기존 이미지를 유지한다.
-        if (image == null && !removeImage) {
+        if (processed == null && !removeImage) {
             return;
         }
 
@@ -607,10 +674,6 @@ public class PostService {
 
             return;
         }
-
-        // 이미지 검증 및 가공
-        ImageProcessingService.ProcessedImage processed =
-                imageProcessor.process(image);
 
         // 신규 이미지 파일 저장
         String newKey;
@@ -647,7 +710,7 @@ public class PostService {
     }
 
     @Transactional
-    public PostImageContentDto  getPostImage(Long postId, Long memberId) {
+    public PostImageContentDto getPostImage(Long postId, Long memberId) {
         Post post = postRepository.findByIdForImageRead(postId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
@@ -689,7 +752,6 @@ public class PostService {
             );
         }
     }
-
 
 
 }

@@ -24,4 +24,14 @@ public interface ProfileRepository extends JpaRepository<Profile, Long> {
     Optional<Profile> findByMemberIdForUpdate(
             @Param("memberId") Long memberId
     );
+
+    // 실제 프로필 이미지 조회 시 읽기 잠금
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("""
+    SELECT p FROM Profile p
+    WHERE p.member.id = :memberId
+    """)
+    Optional<Profile> findByMemberIdForImageRead(
+            @Param("memberId") Long memberId
+    );
 }

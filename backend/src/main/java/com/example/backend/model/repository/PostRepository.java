@@ -1,6 +1,5 @@
 package com.example.backend.model.repository;
 import com.example.backend.model.entity.Post;
-import com.example.backend.model.entity.Member;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -96,6 +95,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
         FROM Post p
         JOIN p.member m
         WHERE p.deletedAt IS NULL
+        AND (:authorId IS NULL OR m.id = :authorId)
         AND (:matchType IS NULL OR p.matchType = :matchType)
         AND (:status IS NULL OR p.status = :status)
         AND (:region IS NULL OR p.region = :region)
@@ -112,6 +112,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
         FROM Post p
         JOIN p.member m
         WHERE p.deletedAt IS NULL
+        AND (:authorId IS NULL OR m.id = :authorId)
         AND (:matchType IS NULL OR p.matchType = :matchType)
         AND (:status IS NULL OR p.status = :status)
         AND (:region IS NULL OR p.region = :region)
@@ -130,6 +131,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
             @Param("region") String region,
             @Param("keyword") String keyword,
             @Param("viewerId") Long viewerId,
+            @Param("authorId") Long authorId,
             Pageable pageable
 
     );

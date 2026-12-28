@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,6 +24,9 @@ public interface ParticipationRepository extends JpaRepository<Participation, Lo
     // 신정자 목록 (주선자 제외, 먼저 신청한 순서)
     @EntityGraph(attributePaths = "member")
     List<Participation> findByPost_IdAndHostFalseOrderByCreatedAtAsc(Long postId);
+
+    // 주선자를 제외한 참여 신청 이력 존재 여부 확인
+    boolean existsByPost_IdAndHostFalse(Long postId);
 
     // 신청자 목록을 상태별로 (대기 / 수락 / 거절 / 취소)
     @EntityGraph(attributePaths = "member")
@@ -79,6 +83,12 @@ public interface ParticipationRepository extends JpaRepository<Participation, Lo
     // 중복 결제 방지
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Participation> findWithLockById(Long id);
+
+    // 미구독자 월 신청 횟수 1회 제한
+    long countByMember_IdAndHostFalseAndStatusInAndUpdatedAtGreaterThanEqual(
+            Long memberId,
+            Collection<ParticipationStatus> statuses,
+            LocalDateTime monthStart);
 
     // 시간 범위 내에서 평가 요청을 보내지 않은 참여자 탐색
     @Query("""

@@ -41,10 +41,14 @@ public class ProfileImageService {
             boolean representative
     ) {
 
-        // 1. 프로필 조회 및 잠금
+        // 1. 이미지 검증 및 가공 (잠금 전에 끝낸다)
+        ImageProcessingService.ProcessedImage processed =
+                processor.process(file);
+
+        // 2. 프로필 조회 및 잠금
         Profile profile = lockProfile(memberId);
 
-        // 2. 사진 최대 등록 개수 검증
+        // 3. 사진 최대 등록 개수 검증
         long count = images.countByMember_Id(memberId);
 
         if (count >= MAX_IMAGES) {
@@ -54,10 +58,10 @@ public class ProfileImageService {
             );
         }
 
-        // 3. 최초 사진 또는 대표 사진 지정 요청 처리
+        // 4. 최초 사진 또는 대표 사진 지정 요청 처리
         return save(
                 profile,
-                file,
+                processed,
                 representative
                         || profile.getRepresentativeImageId() == null
         );
@@ -65,7 +69,11 @@ public class ProfileImageService {
 
     // 회원가입 시 최초 사진 등록
     @Transactional(propagation = Propagation.MANDATORY)
-    public void registerFirstPhoto(Long memberId,MultipartFile file) {
+    public void registerFirstPhoto(Long memberId, MultipartFile file) {
+
+        // 이미지 검증 및 가공 (잠금 전에 끝낸다)
+        ImageProcessingService.ProcessedImage processed =
+                processor.process(file);
 
         Profile profile = lockProfile(memberId);
 
@@ -76,7 +84,7 @@ public class ProfileImageService {
         }
 
         // 최초 사진을 대표 사진으로 등록
-        save(profile, file, true);
+        save(profile, processed, true);
     }
 
     // 대표 사진 변경
@@ -219,17 +227,24 @@ public class ProfileImageService {
     }
 
     // 실제 이미지 파일 조회
-    public ImageContent readVisible(
-            Long viewerId,
-            Long memberId,
-            Long imageId
-    ) {
+// 실제 이미지 파일 조회
+    @Transactional
+    public ImageContent readVisible(Long viewerId, Long memberId, Long imageId) {
 
-        // 1. 조회 권한 및 양방향 차단 확인
+        // 1. 로그인 여부 확인
+        if (viewerId == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "로그인이 필요합니다."
+            );
+        }
+
+        // 2. 프로필 조회 및 읽기 잠금
+        Profile profile = profiles.findByMemberIdForImageRead(memberId)
+                .orElseThrow(this::notFound);
+
+        // 3. 조회 권한 및 양방향 차단 확인
         access.validateCanView(viewerId, memberId);
-
-        // 2. 프로필 조회
-        Profile profile = findProfile(memberId);
 
         // 3. 대표 사진이 아닌 경우 갤러리 접근 권한 확인
         if (!Objects.equals(
@@ -268,20 +283,16 @@ public class ProfileImageService {
         }
     }
 
-    // 이미지 가공 및 저장
+    // 가공된 이미지 저장
     private ProfileImageResponseDto save(
             Profile profile,
-            MultipartFile file,
+            ImageProcessingService.ProcessedImage processed,
             boolean representative
     ) {
 
-        // 1. 이미지 검증 및 가공
-        ImageProcessingService.ProcessedImage processed =
-                processor.process(file);
-
         String key;
 
-        // 2. 실제 파일 저장
+        // 1. 실제 파일 저장
         try {
 
             key = storage.save(
@@ -299,7 +310,7 @@ public class ProfileImageService {
             );
         }
 
-        // 3. DB 롤백 발생 시 저장된 파일 정리 예약
+        // 2. DB 롤백 발생 시 저장된 파일 정리 예약
         try {
 
             files.removeOnRollback(ImageType.PROFILE, key);
@@ -311,7 +322,7 @@ public class ProfileImageService {
             throw e;
         }
 
-        // 4. DB 사진 정보 저장
+        // 3. DB 사진 정보 저장
         ProfileImage image = images.saveAndFlush(
                 ProfileImage.builder()
                         .member(profile.getMember())
@@ -319,13 +330,13 @@ public class ProfileImageService {
                         .build()
         );
 
-        // 5. 대표 사진 지정
+        // 4. 대표 사진 지정
         if (representative) {
 
             profile.setRepresentativeImageId(image.getId());
         }
 
-        // 6. DTO 변환 및 반환
+        // 5. DTO 변환 및 반환
         return toDto(profile, image);
     }
 

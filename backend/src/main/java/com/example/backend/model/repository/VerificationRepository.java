@@ -4,9 +4,13 @@ import com.example.backend.model.dto.verification.PhotoVerificationDto;
 import com.example.backend.model.entity.Verification;
 import com.example.backend.model.enums.VerificationStatus;
 import com.example.backend.model.enums.VerifyType;
+
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -39,4 +43,23 @@ public interface VerificationRepository extends JpaRepository<Verification, Long
                                         ORDER BY v.updatedAt, v.id                                                        
             """)
     List<PhotoVerificationDto> findPendingPhotos();
+
+    // 인증 신청자의 회원 ID 조회
+    @Query("""
+        SELECT v.member.id FROM Verification v
+        WHERE v.id = :verificationId
+        """)
+    Optional<Long> findOwnerId(
+            @Param("verificationId") Long verificationId
+    );
+
+    // 인증 내역 조회 및 쓰기 잠금
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT v FROM Verification v
+        WHERE v.id = :verificationId
+        """)
+    Optional<Verification> findByIdForUpdate(
+            @Param("verificationId") Long verificationId
+    );
 }

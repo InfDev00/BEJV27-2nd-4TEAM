@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +38,10 @@ public class ParticipationServiceImpl implements ParticipationService {
     private final NotificationService notificationService;
     private final BlockService blockService;
     private final ChatRoomService chatRoomService;
+    private static final int FREE_MONTHLY_LIMIT = 1;
+    private static final List<ParticipationStatus> LIVE_STATUSES =
+            List.of(ParticipationStatus.APPLIED, ParticipationStatus.ACCEPTED);
+    private final SubscriptionService subscriptionService;
 
     @Autowired
     public ParticipationServiceImpl(ParticipationRepository participationRepository,
@@ -45,7 +50,8 @@ public class ParticipationServiceImpl implements ParticipationService {
                                     MemberTagRepository memberTagRepository,
                                     ProfileService profileService,
                                     NotificationService notificationService,
-                                    BlockService blockService, ChatRoomService chatRoomService) {
+                                    BlockService blockService, ChatRoomService chatRoomService,
+                                    SubscriptionService subscriptionService) {
         this.participationRepository = participationRepository;
         this.postRepository = postRepository;
         this.memberRepository = memberRepository;
@@ -54,6 +60,7 @@ public class ParticipationServiceImpl implements ParticipationService {
         this.notificationService = notificationService;
         this.blockService = blockService;
         this.chatRoomService = chatRoomService;
+        this.subscriptionService = subscriptionService;
     }
 
     @Override
@@ -65,6 +72,7 @@ public class ParticipationServiceImpl implements ParticipationService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회원이 존재하지 않습니다."));
 
         validateApplicable(post, memberId);
+        validateMembershipLimit(post, memberId);
         if (post.getFee() > 0) {    // 참가비가 없는 미팅은 결제 없이 신청 가능
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "결제 후 참여 가능한 미팅입니다.");
         }
@@ -104,6 +112,7 @@ public class ParticipationServiceImpl implements ParticipationService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회원이 존재하지 않습니다."));
 
         validateApplicable(post, memberId);
+        validateMembershipLimit(post, memberId);
         if (post.getFee() <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "참가비가 없는 미팅은 결제 없이 바로 신청 가능");
         }
@@ -227,6 +236,24 @@ public class ParticipationServiceImpl implements ParticipationService {
         blockService.validateNotBlocked(
                 memberId, post.getMember().getId()
         );
+    }
+
+    // 미구독자 신청 제한
+    private void validateMembershipLimit(Post post, Long memberId) {
+        if (subscriptionService.hasMemberBenefits(memberId)) {                       // Basic/주선자 구독 중이면 제한 없음
+            return;
+        }
+        if (post.getFee() > 0) {                                                     // 유료 모임은 구독 회원 전용
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "참가비가 있는 모임은 구독 회원만 신청할 수 있습니다.");
+        }
+        LocalDateTime monthStart = LocalDate.now().withDayOfMonth(1).atStartOfDay();  // 이번 달 1일 00:00 (서버 시간 = 한국 시간)
+        long used = participationRepository.countByMember_IdAndHostFalseAndStatusInAndUpdatedAtGreaterThanEqual(
+                memberId, LIVE_STATUSES, monthStart);                                 // 이번 달 살아 있는 신청 수(1개)
+        if (used >= FREE_MONTHLY_LIMIT) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "미구독 회원은 한 달에 1번만 신청할 수 있어요. Basic 구독 시 제한 없이 신청할 수 있어요.");
+        }
     }
 
     @Override
@@ -472,15 +499,21 @@ public class ParticipationServiceImpl implements ParticipationService {
     public void rejectAllByPost(Long postId) {
         LocalDateTime now = LocalDateTime.now();
 
+        // 결제 승인 중인 신청도 빠지지 않도록 잠금 후 최신 상태로 조회
         for (Participation participation :
-                participationRepository.findByPost_IdAndHostFalseOrderByCreatedAtAsc(postId)) {
+                participationRepository.findAllForCancellation(postId)) {
+
+            // 주선자 본인은 거절 대상이 아니다
+            if (participation.isHost()) {
+                continue;
+            }
 
             if (participation.getStatus() == ParticipationStatus.APPLIED
                     || participation.getStatus() == ParticipationStatus.ACCEPTED) {
                 participation.setStatus(ParticipationStatus.REJECTED);
                 participation.setDecidedAt(now);
 
-                notificationService.notifyParticipate(participation, NotificationType.REJECT);
+                notificationService.notifyParticipate(participation, NotificationType.POST_CANCELLED);
             }
         }
     }

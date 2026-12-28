@@ -54,7 +54,7 @@ class ProfileImageServiceTest {
     void setUp() {
         profile = Profile.builder().build();
 
-        when(profiles.findByMemberIdForUpdate(1L))
+        lenient().when(profiles.findByMemberIdForUpdate(1L))
                 .thenReturn(Optional.of(profile));
     }
 
@@ -72,7 +72,7 @@ class ProfileImageServiceTest {
 
         assertEquals(409, exception.getStatusCode().value());
 
-        verifyNoInteractions(processor, storage);
+        verifyNoInteractions(storage);
     }
 
     // 2. 다른 회원의 사진을 대표 사진으로 설정하는 경우
@@ -236,5 +236,75 @@ class ProfileImageServiceTest {
         assertEquals(2L, profile.getRepresentativeImageId());
 
         verify(files).removeOnRollback(ImageType.PROFILE, "test-image.jpg");
+    }
+
+    @Test
+    void 프로필_이미지_조회시_읽기_잠금을_사용한다()
+            throws IOException {
+
+        profile.setRepresentativeImageId(2L);
+
+        ProfileImage image = ProfileImage.builder()
+                .id(2L)
+                .imageUrl("test-image.jpg")
+                .build();
+
+        when(profiles.findByMemberIdForImageRead(1L))
+                .thenReturn(Optional.of(profile));
+
+        when(images.findByIdAndMember_Id(2L, 1L))
+                .thenReturn(Optional.of(image));
+
+        byte[] bytes = {1, 2, 3};
+
+        when(storage.read(ImageType.PROFILE, "test-image.jpg"))
+                .thenReturn(bytes);
+
+        ProfileImageService.ImageContent result =
+                imageService.readVisible(1L, 1L, 2L);
+
+        assertArrayEquals(bytes, result.bytes());
+        assertEquals("image/jpeg", result.contentType());
+
+        var order = inOrder(profiles, access, images, storage);
+
+        order.verify(profiles).findByMemberIdForImageRead(1L);
+        order.verify(access).validateCanView(1L, 1L);
+        order.verify(images).findByIdAndMember_Id(2L, 1L);
+        order.verify(storage).read(ImageType.PROFILE, "test-image.jpg");
+    }
+
+    @Test
+    void 비회원은_프로필_이미지_읽기_잠금을_획득하지_않는다() {
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> imageService.readVisible(null, 1L, 2L)
+        );
+
+        assertEquals(401, exception.getStatusCode().value());
+
+        verifyNoInteractions(profiles, images, storage);
+    }
+
+    @Test
+    void 삭제된_프로필_이미지를_조회하면_404를_반환한다() {
+
+        profile.setRepresentativeImageId(2L);
+
+        when(profiles.findByMemberIdForImageRead(1L))
+                .thenReturn(Optional.of(profile));
+
+        when(images.findByIdAndMember_Id(2L, 1L))
+                .thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> imageService.readVisible(1L, 1L, 2L)
+        );
+
+        assertEquals(404, exception.getStatusCode().value());
+
+        verifyNoInteractions(storage);
     }
 }

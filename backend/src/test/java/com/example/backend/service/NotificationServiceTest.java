@@ -2,7 +2,12 @@ package com.example.backend.service;
 
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.entity.Notification;
+import com.example.backend.model.entity.Participation;
+import com.example.backend.model.entity.Post;
+import com.example.backend.model.entity.PostCancellationRequest;
 import com.example.backend.model.entity.Report;
+import com.example.backend.model.enums.MemberRole;
+import com.example.backend.model.enums.NotificationTargetType;
 import com.example.backend.model.enums.NotificationType;
 import com.example.backend.model.enums.ReportStatus;
 import com.example.backend.model.repository.BlockRepository;
@@ -19,12 +24,18 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.SliceImpl;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -77,6 +88,52 @@ class NotificationServiceTest {
                 .reporter(reporter).reportedMember(member(2L)).handler(member(3L)).status(status).build());
 
         assertSystemNotification(reporter, expected);
+    }
+
+    @Test
+    void 모임_취소_신청을_다음_페이지까지_모든_관리자에게_알린다() {
+        Member requester = member(1L), first = member(8L), second = member(9L);
+        Post post = mock(Post.class);
+        when(post.getTitle()).thenReturn("보드게임");
+        PostCancellationRequest request = mock(PostCancellationRequest.class);
+        when(request.getId()).thenReturn(5L);
+        when(request.getRequester()).thenReturn(requester);
+        when(request.getPost()).thenReturn(post);
+        when(memberRepository.findAllByRole(eq(MemberRole.ADMIN), any())).thenAnswer(i -> {
+            Pageable pageable = i.getArgument(1);
+            return pageable.getPageNumber() == 0
+                    ? new SliceImpl<>(List.of(first), pageable, true)
+                    : new SliceImpl<>(List.of(second), pageable, false);
+        });
+
+        notificationService.notifyPostCancelRequest(request);
+
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository, times(2)).save(captor.capture());
+        assertEquals(List.of(first, second), captor.getAllValues().stream().map(Notification::getReceiver).toList());
+        assertEquals("회원1님이 '보드게임' 모임 취소를 신청했습니다.", captor.getValue().getContent());
+        assertEquals(NotificationTargetType.POST_CANCELLATION, captor.getValue().getTargetType());
+        assertEquals(5L, captor.getValue().getTargetId());
+    }
+
+    @Test
+    void 모집_취소는_작성자가_참여자에게_보낸다() {
+        Member host = member(1L), participant = member(2L);
+        Post post = mock(Post.class);
+        when(post.getId()).thenReturn(5L);
+        when(post.getTitle()).thenReturn("보드게임");
+        when(post.getMember()).thenReturn(host);
+
+        notificationService.notifyParticipate(
+                Participation.builder().post(post).member(participant).build(), NotificationType.POST_CANCELLED);
+
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(captor.capture());
+        Notification saved = captor.getValue();
+        assertSame(participant, saved.getReceiver());
+        assertSame(host, saved.getSender());
+        assertEquals(NotificationType.POST_CANCELLED, saved.getNotificationType());
+        assertEquals("보드게임 모집이 취소되었습니다.", saved.getContent());
     }
 
     @Test
