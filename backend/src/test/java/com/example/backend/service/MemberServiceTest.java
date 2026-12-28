@@ -41,6 +41,8 @@ class MemberServiceTest {
     private PasswordEncoder passwordEncoder;
     @Mock
     private TokenManager tokenManager;
+    @Mock
+    private ProfileImageService profileImageService;
     @InjectMocks
     private MemberService memberService;
 
@@ -62,6 +64,7 @@ class MemberServiceTest {
         verify(tokenManager).blacklistAccessToken("token");
         verify(tokenManager).deleteRefreshToken(MEMBER_ID);
         verify(tokenManager).blockMember(MEMBER_ID);
+        verify(profileImageService).deleteAllByMember(MEMBER_ID);
     }
 
     @Test

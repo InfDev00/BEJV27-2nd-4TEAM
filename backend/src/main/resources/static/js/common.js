@@ -490,5 +490,10 @@ function photoEditor(grid, msgEl, onChange = () => {}, saved = []) {
             removed.shift();
         }
     }
-    return { save };
+    return {
+        save,
+        getFiles: () => photos
+            .map(photo => photo.file)
+            .filter(Boolean)
+    };
 }

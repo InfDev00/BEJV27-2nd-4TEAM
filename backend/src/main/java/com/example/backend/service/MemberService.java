@@ -33,15 +33,18 @@ public class MemberService {
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
     private final TokenManager tokenManager;
+    private final ProfileImageService profileImageService;
 
     public MemberService(ParticipationService participationService,
                          ChatRoomService chatRoomService,
-                         MemberRepository memberRepository, PasswordEncoder passwordEncoder, TokenManager tokenManager) {
+                         MemberRepository memberRepository, PasswordEncoder passwordEncoder, TokenManager tokenManager,
+                         ProfileImageService profileImageService) {
         this.participationService = participationService;
         this.chatRoomService = chatRoomService;
         this.memberRepository = memberRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenManager = tokenManager;
+        this.profileImageService = profileImageService;
     }
 
     public MemberResponseDto getMemberById(Long memberId) {
@@ -121,6 +124,7 @@ public class MemberService {
 
         participationService.cancelAllByMember(memberId);
         chatRoomService.leaveAllByMemberId(memberId);
+        profileImageService.deleteAllByMember(memberId);
         member.withdraw();
         tokenManager.blacklistAccessToken(accessToken);
         tokenManager.deleteRefreshToken(memberId);

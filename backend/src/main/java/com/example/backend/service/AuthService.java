@@ -20,6 +20,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import java.util.List;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
 import java.time.Period;
@@ -34,20 +36,33 @@ public class AuthService {
     private final JwtProvider jwtProvider;
     private final TokenManager tokenManager;
     private final ProfileService profileService;
+    private final ProfileImageService profileImageService;
+
+    private static final int MAX_SIGNUP_IMAGES = 6;
 
     @Autowired
     public AuthService(PasswordEncoder passwordEncoder, MemberRepository memberRepository, MemberAgreementRepository memberAgreementRepository,
-                       JwtProvider jwtProvider, TokenManager tokenManager, ProfileService profileService) {
+                       JwtProvider jwtProvider, TokenManager tokenManager, ProfileService profileService,
+                       ProfileImageService profileImageService) {
         this.passwordEncoder = passwordEncoder;
         this.memberRepository = memberRepository;
         this.memberAgreementRepository = memberAgreementRepository;
         this.jwtProvider = jwtProvider;
         this.tokenManager = tokenManager;
         this.profileService = profileService;
+        this.profileImageService = profileImageService;
     }
 
     @Transactional
-    public void signup(MemberSignupDto dto) {
+    public void signup(MemberSignupDto dto, List<MultipartFile> images) {
+
+        if (images == null || images.isEmpty() || images.size() > MAX_SIGNUP_IMAGES) {
+            throw new InvalidSignupException("프로필 사진은 1~6장 등록해야 합니다.");
+        }
+
+        if (images.stream().anyMatch(image -> image == null || image.isEmpty())) {
+            throw new InvalidSignupException("비어 있는 사진은 등록할 수 없습니다.");
+        }
 
         if (!Boolean.TRUE.equals(dto.getTermsAgreed())) {
             throw new InvalidSignupException("필수 약관에 동의해주세요.");
@@ -87,6 +102,14 @@ public class AuthService {
         ProfileRequestDto profileRequest = new ProfileRequestDto(
                 dto.getIntroduction(), dto.getInterestTagIds(), dto.getCharmTagIds());
         profileService.createForSignup(member, profileRequest);
+
+        // 최초 사진을 대표 사진으로 등록
+        profileImageService.registerFirstPhoto(member.getId(), images.get(0));
+
+        // 나머지 사진을 일반 프로필 사진으로 등록
+        for (int i = 1; i < images.size(); i++) {
+            profileImageService.upload(member.getId(), images.get(i), false);
+        }
     }
 
     public void isExistsEmail(String email) {
