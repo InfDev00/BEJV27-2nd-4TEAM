@@ -12,6 +12,7 @@ import com.example.backend.security.*;
 import com.example.backend.model.dto.member.MemberLoginDto;
 import com.example.backend.model.dto.member.MemberSignupDto;
 import com.example.backend.model.repository.MemberRepository;
+import com.example.backend.util.PhoneNumbers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -19,6 +20,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import java.util.List;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
 import java.time.Period;
@@ -33,20 +36,33 @@ public class AuthService {
     private final JwtProvider jwtProvider;
     private final TokenManager tokenManager;
     private final ProfileService profileService;
+    private final ProfileImageService profileImageService;
+
+    private static final int MAX_SIGNUP_IMAGES = 6;
 
     @Autowired
     public AuthService(PasswordEncoder passwordEncoder, MemberRepository memberRepository, MemberAgreementRepository memberAgreementRepository,
-                       JwtProvider jwtProvider, TokenManager tokenManager, ProfileService profileService) {
+                       JwtProvider jwtProvider, TokenManager tokenManager, ProfileService profileService,
+                       ProfileImageService profileImageService) {
         this.passwordEncoder = passwordEncoder;
         this.memberRepository = memberRepository;
         this.memberAgreementRepository = memberAgreementRepository;
         this.jwtProvider = jwtProvider;
         this.tokenManager = tokenManager;
         this.profileService = profileService;
+        this.profileImageService = profileImageService;
     }
 
     @Transactional
-    public void signup(MemberSignupDto dto) {
+    public void signup(MemberSignupDto dto, List<MultipartFile> images) {
+
+        if (images == null || images.isEmpty() || images.size() > MAX_SIGNUP_IMAGES) {
+            throw new InvalidSignupException("프로필 사진은 1~6장 등록해야 합니다.");
+        }
+
+        if (images.stream().anyMatch(image -> image == null || image.isEmpty())) {
+            throw new InvalidSignupException("비어 있는 사진은 등록할 수 없습니다.");
+        }
 
         if (!Boolean.TRUE.equals(dto.getTermsAgreed())) {
             throw new InvalidSignupException("필수 약관에 동의해주세요.");
@@ -60,7 +76,12 @@ public class AuthService {
             throw new DuplicateMemberException("이미 사용 중인 닉네임입니다.");
         }
 
-        if (memberRepository.existsByPhone(dto.getPhone())) {
+        String phone = PhoneNumbers.normalize(dto.getPhone());
+        if (!PhoneNumbers.isValid(phone)) {
+            throw new InvalidSignupException("전화번호 형식이 올바르지 않습니다.");
+        }
+
+        if (memberRepository.existsByPhone(phone)) {
             throw new DuplicateMemberException("이미 가입된 전화번호입니다.");
         }
 
@@ -70,10 +91,11 @@ public class AuthService {
         if (age < 19 || age >= 40) throw new InvalidSignupException("나이는 19세 이상 40세 미만이어야 합니다.");
 
         String password = passwordEncoder.encode(dto.getPassword());
-        Member member = Member.create(dto.getEmail(), password, dto.getName(), dto.getNickname(), dto.getGender(), dto.getBirthDate(), dto.getPhone());
+        Member member = Member.create(dto.getEmail(), password, dto.getName(), dto.getNickname(), dto.getGender(), dto.getBirthDate(), phone);
 
         memberRepository.save(member);
-        for (TermsType termsType : TermsType.values()) {
+        // 인증용 동의 (위치, 전화번호, 셀카)는 인증할 때 따로 받는다
+        for (TermsType termsType : List.of(TermsType.SERVICE, TermsType.PRIVACY)) {
             MemberAgreement memberAgreement = MemberAgreement.create(member, termsType);
             memberAgreementRepository.save(memberAgreement);
         }
@@ -81,6 +103,14 @@ public class AuthService {
         ProfileRequestDto profileRequest = new ProfileRequestDto(
                 dto.getIntroduction(), dto.getInterestTagIds(), dto.getCharmTagIds());
         profileService.createForSignup(member, profileRequest);
+
+        // 최초 사진을 대표 사진으로 등록
+        profileImageService.registerFirstPhoto(member.getId(), images.get(0));
+
+        // 나머지 사진을 일반 프로필 사진으로 등록
+        for (int i = 1; i < images.size(); i++) {
+            profileImageService.upload(member.getId(), images.get(i), false);
+        }
     }
 
     public void isExistsEmail(String email) {
@@ -96,7 +126,7 @@ public class AuthService {
     }
 
     public void isExistsPhone(String phone) {
-        if (memberRepository.existsByPhone(phone)) {
+        if (memberRepository.existsByPhone(PhoneNumbers.normalize(phone))) {
             throw new DuplicateMemberException("이미 존재하는 전화번호 입니다.");
         }
     }

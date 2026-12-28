@@ -11,6 +11,10 @@
 <main class="container">
     <a class="muted" href="/admin">‹ 관리자 홈</a>
     <div class="title-row"><h1>회원 관리</h1></div>
+    <form class="inline" id="search" role="search" style="margin-bottom: 16px">
+        <input class="input" id="keyword" type="search" maxlength="100" aria-label="이메일 또는 닉네임" placeholder="이메일 또는 닉네임">
+        <button class="btn" type="submit">검색</button>
+    </form>
     <table class="list">
         <thead><tr><th>ID</th><th>이메일</th><th>닉네임</th><th>이름</th><th>생년월일</th><th></th></tr></thead>
         <tbody id="rows"></tbody>
@@ -27,13 +31,14 @@
 <script>
     const SIZE = 20;
     let page = 0;
+    let keyword = '';
 
     async function load() {
         const error = document.getElementById('error');
         error.textContent = '';
         let members;
         try {
-            members = await api(`/api/admin/members?pageNumber=${page}&pageSize=${SIZE}`);
+            members = await api(`/api/admin/members?pageNumber=${page}&pageSize=${SIZE}&keyword=${encodeURIComponent(keyword)}`);
         } catch (e) {
             error.textContent = e.message;
             return;
@@ -48,12 +53,18 @@
                 el('td', null, m.name), el('td', null, m.birthDate ?? '-'), td);
             return tr;
         }));
-        if (!members.length) document.getElementById('rows').append(Object.assign(el('tr'), { innerHTML: '<td colspan="6" class="msg">회원이 없어요.</td>' }));
+        if (!members.length) document.getElementById('rows').append(Object.assign(el('tr'), { innerHTML: '<td colspan="6" class="msg">' + (keyword ? '검색 결과가 없어요.' : '회원이 없어요.') + '</td>' }));
         document.getElementById('pageNo').textContent = `${page + 1} 페이지`;
         document.getElementById('prev').disabled = page === 0;
         document.getElementById('next').disabled = members.length < SIZE;
     }
 
+    document.getElementById('search').onsubmit = (e) => {
+        e.preventDefault();
+        keyword = document.getElementById('keyword').value.trim();
+        page = 0;
+        load();
+    };
     document.getElementById('prev').onclick = () => { page--; load(); };
     document.getElementById('next').onclick = () => { page++; load(); };
     load();
