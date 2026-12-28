@@ -183,7 +183,8 @@ public class PostController {
                 postService.getPostImage(postId, memberId);
 
         return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
+                .cacheControl(CacheControl.noCache().cachePrivate())
+                .eTag("\"" + image.key() + "\"")
                 .header("X-Content-Type-Options", "nosniff")
                 .contentType(
                         MediaType.parseMediaType(image.contentType())

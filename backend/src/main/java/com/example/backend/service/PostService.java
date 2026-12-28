@@ -760,8 +760,7 @@ public class PostService {
         }
 
         try {
-            return new PostImageContentDto(
-                    imageStorage.read(ImageType.POST, key),
+            return new PostImageContentDto(key, imageStorage.read(ImageType.POST, key),
                     key.endsWith(".png")
                             ? "image/png"
                             : "image/jpeg"
