@@ -56,6 +56,12 @@
 
     const csrfToken = () => decodeURIComponent(document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]+)/)?.[1] ?? '');
 
+    // 보던 화면에서 밀려온 경우, 로그인이 아직 유효하면 토큰만 다시 받아 돌아간다
+    if (new URLSearchParams(location.search).has('redirect')) {
+        fetch('/api/auth/reissue', { method: 'POST', headers: { 'X-XSRF-TOKEN': csrfToken() } })
+            .then(r => { if (r.ok) location.replace(redirectTarget()); }, () => {});
+    }
+
     form.onsubmit = async (e) => {
         e.preventDefault();
         submit.disabled = true;
