@@ -1,20 +1,28 @@
 package com.example.backend.service;
 
-import com.example.backend.model.dto.HostApplicationResponseDto;
+import com.example.backend.model.dto.host.HostReviewDto;
 import com.example.backend.model.entity.HostApplication;
 import com.example.backend.model.entity.Member;
+import com.example.backend.model.entity.Verification;
 import com.example.backend.model.enums.HostApplicationStatus;
 import com.example.backend.model.enums.MemberRole;
+import com.example.backend.model.enums.VerificationStatus;
+import com.example.backend.model.enums.VerifyType;
 import com.example.backend.model.repository.HostRatingRepository;
 import com.example.backend.model.repository.HostRepository;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.ParticipationRepository;
 import com.example.backend.model.repository.PostRepository;
+import com.example.backend.model.repository.VerificationRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
@@ -22,9 +30,11 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -48,6 +58,8 @@ class HostServiceTest {
     private ParticipationRepository participationRepository;
     @Mock
     private VerificationService verificationService;
+    @Mock
+    private VerificationRepository verificationRepository;
     @InjectMocks
     private HostService hostService;
 
@@ -77,9 +89,17 @@ class HostServiceTest {
         return application;
     }
 
+    private void givenVerified(Long memberId, VerifyType... types) {
+        when(verificationRepository.findByMember_IdInAndVerifyTypeInAndStatus(any(), any(), eq(VerificationStatus.VERIFIED)))
+                .thenReturn(Stream.of(types)
+                        .map(type -> Verification.builder().member(member(memberId)).verifyType(type).build())
+                        .toList());
+    }
+
     @Test
     void 승인하면_검토_정보를_기록하고_권한은_결제_전까지_유지한다() {
         HostApplication application = givenPending();
+        givenVerified(APPLICANT_ID, VerifyType.PHONE, VerifyType.REGION);
 
         hostService.approve(APPLICATION_ID, ADMIN_ID);
 
@@ -128,7 +148,7 @@ class HostServiceTest {
 
         assertStatus(HttpStatus.NOT_FOUND, () -> hostService.approve(APPLICATION_ID, ADMIN_ID));
         assertStatus(HttpStatus.NOT_FOUND, () -> hostService.reject(APPLICATION_ID, ADMIN_ID, "사유"));
-        assertStatus(HttpStatus.NOT_FOUND, () -> hostService.findByIdToEntity(APPLICATION_ID));
+        assertStatus(HttpStatus.NOT_FOUND, () -> hostService.findById(APPLICATION_ID));
     }
 
     @Test
@@ -155,12 +175,35 @@ class HostServiceTest {
         verifyNoInteractions(notificationService);
     }
 
-    @Test
-    void 구독과_검토자가_없는_신청도_응답으로_변환한다() {
-        HostApplicationResponseDto dto = HostApplicationResponseDto.from(application(HostApplicationStatus.PENDING));
+    @ParameterizedTest
+    @CsvSource({"PHONE,동네 인증을", "REGION,휴대폰 인증을", ",휴대폰 인증과 동네 인증을"})
+    void 인증을_모두_마치지_않은_신청은_승인할_수_없다(VerifyType verified, String missing) {
+        HostApplication application = givenPending();
+        givenVerified(APPLICANT_ID, verified == null ? new VerifyType[0] : new VerifyType[]{verified});
 
-        assertEquals(APPLICATION_ID, dto.id());
-        assertNull(dto.planName());
-        assertNull(dto.reviewerId());
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+                () -> hostService.approve(APPLICATION_ID, ADMIN_ID));
+
+        assertEquals(HttpStatus.CONFLICT, e.getStatusCode());
+        assertEquals("신청자가 " + missing + " 마쳐야 승인할 수 있습니다.", e.getReason());
+        assertEquals(HostApplicationStatus.PENDING, application.getStatus());
+        assertNull(application.getReviewer());
+        verifyNoInteractions(notificationService);
+    }
+
+    @Test
+    void 목록에서_회원별_인증_결과를_구분한다() {
+        HostApplication other = HostApplication.builder().id(11L).member(member(3L))
+                .status(HostApplicationStatus.PENDING).build();
+        when(hostRepository.findAll(PageRequest.of(0, 10)))
+                .thenReturn(new PageImpl<>(List.of(application(HostApplicationStatus.PENDING), other)));
+        givenVerified(APPLICANT_ID, VerifyType.PHONE);
+
+        List<HostReviewDto> result = hostService.findAll(0, 10).getContent();
+
+        assertTrue(result.get(0).phoneVerified());
+        assertFalse(result.get(0).regionVerified());
+        assertFalse(result.get(1).phoneVerified());
+        assertFalse(result.get(1).regionVerified());
     }
 }

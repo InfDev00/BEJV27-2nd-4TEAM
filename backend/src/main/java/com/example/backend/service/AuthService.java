@@ -12,6 +12,7 @@ import com.example.backend.security.*;
 import com.example.backend.model.dto.member.MemberLoginDto;
 import com.example.backend.model.dto.member.MemberSignupDto;
 import com.example.backend.model.repository.MemberRepository;
+import com.example.backend.util.PhoneNumbers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -75,7 +76,12 @@ public class AuthService {
             throw new DuplicateMemberException("이미 사용 중인 닉네임입니다.");
         }
 
-        if (memberRepository.existsByPhone(dto.getPhone())) {
+        String phone = PhoneNumbers.normalize(dto.getPhone());
+        if (!PhoneNumbers.isValid(phone)) {
+            throw new InvalidSignupException("전화번호 형식이 올바르지 않습니다.");
+        }
+
+        if (memberRepository.existsByPhone(phone)) {
             throw new DuplicateMemberException("이미 가입된 전화번호입니다.");
         }
 
@@ -85,7 +91,7 @@ public class AuthService {
         if (age < 19 || age >= 40) throw new InvalidSignupException("나이는 19세 이상 40세 미만이어야 합니다.");
 
         String password = passwordEncoder.encode(dto.getPassword());
-        Member member = Member.create(dto.getEmail(), password, dto.getName(), dto.getNickname(), dto.getGender(), dto.getBirthDate(), dto.getPhone());
+        Member member = Member.create(dto.getEmail(), password, dto.getName(), dto.getNickname(), dto.getGender(), dto.getBirthDate(), phone);
 
         memberRepository.save(member);
         for (TermsType termsType : TermsType.values()) {
@@ -119,7 +125,7 @@ public class AuthService {
     }
 
     public void isExistsPhone(String phone) {
-        if (memberRepository.existsByPhone(phone)) {
+        if (memberRepository.existsByPhone(PhoneNumbers.normalize(phone))) {
             throw new DuplicateMemberException("이미 존재하는 전화번호 입니다.");
         }
     }

@@ -61,4 +61,8 @@ public class MemberRestriction {
             this.endAt = endAt;
     }
 
+    public boolean isActiveAt(LocalDateTime now) {
+        return endAt != null && endAt.isAfter(now);
+    }
+
 }

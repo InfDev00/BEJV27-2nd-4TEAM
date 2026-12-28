@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>제재 내역 - 취향저격</title>
+    <link rel="stylesheet" href="/css/common.css">
+    <style>
+        .reason { white-space: pre-wrap; overflow-wrap: anywhere; }
+    </style>
+</head>
+<body>
+<header th:replace="~{fragments/header :: header(true, false)}"></header>
+<main class="container">
+    <a class="muted" href="/admin">‹ 관리자 홈</a>
+    <div class="title-row"><h1>제재 내역</h1></div>
+    <table class="list">
+        <thead><tr><th>ID</th><th>회원</th><th>신고</th><th>사유</th><th>시작</th><th>종료</th><th>상태</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+    </table>
+    <p class="error" id="error" role="alert"></p>
+    <div class="inline" style="justify-content: center; margin-top: 24px">
+        <button class="btn" id="prev" type="button">이전</button>
+        <span class="muted" id="pageNo" style="align-self: center"></span>
+        <button class="btn" id="next" type="button">다음</button>
+    </div>
+</main>
+
+<script src="/js/common.js"></script>
+<script>
+    const SIZE = 20;
+    const error = document.getElementById('error');
+    let page = 0;
+
+    function linkCell(href, text) {
+        const td = el('td');
+        const a = el('a', 'link', text);
+        a.href = href;
+        td.append(a);
+        return td;
+    }
+
+    async function lift(restriction, button) {
+        if (!confirm(`${restriction.nickname}님의 채팅 제재를 해제할까요?`)) return;
+        error.textContent = '';
+        button.disabled = true;
+        let message = '';
+        try {
+            await api(`/api/admin/restrictions/${restriction.id}/lift`, { method: 'PATCH' });
+        } catch (e) {
+            message = e.message;
+        }
+        await load();
+        if (message) error.textContent = message;
+        button.disabled = false;
+    }
+
+    function row(r) {
+        const tr = el('tr');
+        const action = el('td');
+        if (r.active) {
+            const button = el('button', 'btn', '해제');
+            button.type = 'button';
+            button.onclick = () => lift(r, button);
+            action.append(button);
+        }
+        tr.append(el('td', null, r.id), linkCell(`/profiles/${r.memberId}`, r.nickname),
+            r.reportId ? linkCell(`/admin/reports/${r.reportId}`, `#${r.reportId}`) : el('td', null, '-'),
+            el('td', 'reason', r.reason), el('td', null, fmtDateTime(r.startAt)), el('td', null, fmtDateTime(r.endAt)),
+            el('td', null, r.active ? '제재 중' : '종료'), action);
+        return tr;
+    }
+
+    async function load() {
+        error.textContent = '';
+        let restrictions;
+        try {
+            restrictions = await api(`/api/admin/restrictions?pageNumber=${page}&pageSize=${SIZE}`);
+        } catch (e) {
+            error.textContent = e.message;
+            return;
+        }
+        const rows = document.getElementById('rows');
+        rows.replaceChildren(...restrictions.map(row));
+        if (!restrictions.length) {
+            const td = el('td', 'msg', '제재 내역이 없어요.');
+            td.colSpan = 8;
+            const tr = el('tr');
+            tr.append(td);
+            rows.append(tr);
+        }
+        document.getElementById('pageNo').textContent = `${page + 1} 페이지`;
+        document.getElementById('prev').disabled = page === 0;
+        document.getElementById('next').disabled = restrictions.length < SIZE;
+    }
+
+    document.getElementById('prev').onclick = () => { page--; load(); };
+    document.getElementById('next').onclick = () => { page++; load(); };
+    load();
+</script>
+</body>
+</html>

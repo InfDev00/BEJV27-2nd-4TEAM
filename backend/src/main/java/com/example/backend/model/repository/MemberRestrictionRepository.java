@@ -2,7 +2,11 @@ package com.example.backend.model.repository;
 
 import com.example.backend.model.entity.MemberRestriction;
 import com.example.backend.model.enums.RestrictionType;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -15,4 +19,10 @@ public interface MemberRestrictionRepository extends JpaRepository<MemberRestric
     public Optional<MemberRestriction> findFinalRestriction(@Param("now") LocalDateTime now,
                                                             @Param("memberId") Long memberId,
                                                             @Param("type") RestrictionType type);
+
+    @Query("select r from MemberRestriction r join fetch r.member order by r.id desc")
+    Slice<MemberRestriction> findAllWithMember(Pageable pageable);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<MemberRestriction> findWithLockById(Long id);
 }

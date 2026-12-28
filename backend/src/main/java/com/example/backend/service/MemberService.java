@@ -55,7 +55,7 @@ public class MemberService {
         return MemberResponseDto.from(member);
     }
 
-    public List<MemberResponseDto> getMembers(int pageNumber, int pageSize) {
+    public List<MemberResponseDto> getMembers(int pageNumber, int pageSize, String keyword) {
 
         if (pageNumber < 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "페이지 번호는 0보다 커야합니다.");
@@ -66,7 +66,10 @@ public class MemberService {
         }
 
         PageRequest pageRequest = PageRequest.of(pageNumber, pageSize, Sort.by("name").ascending().and(Sort.by("id").ascending()));
-        Slice<Member> page = memberRepository.findAllMembers(pageRequest);
+        String trimmed = keyword == null ? "" : keyword.trim();
+        Slice<Member> page = trimmed.isEmpty()
+                ? memberRepository.findAllMembers(pageRequest)
+                : memberRepository.findByEmailContainingOrNicknameContaining(trimmed, trimmed, pageRequest);
         List<Member> members = page.getContent();
 
         return members.stream()

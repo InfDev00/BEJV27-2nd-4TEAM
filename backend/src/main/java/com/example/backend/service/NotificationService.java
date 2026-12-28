@@ -6,6 +6,7 @@ import com.example.backend.model.enums.HostApplicationStatus;
 import com.example.backend.model.enums.MemberRole;
 import com.example.backend.model.enums.NotificationTargetType;
 import com.example.backend.model.enums.NotificationType;
+import com.example.backend.model.enums.ReportStatus;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.model.repository.BlockRepository;
 import com.example.backend.model.repository.NotificationRepository;
@@ -109,6 +110,28 @@ public class NotificationService {
         notify(application.getMember(), application.getReviewer(),
                 NotificationType.SUBSCRIPTION, NotificationTargetType.MEMBER,
                 application.getMember().getId(), content);
+    }
+
+    @Transactional
+    public void notifyReportResult(Report report) {
+        String content = report.getStatus() == ReportStatus.RESOLVED
+                ? "신고하신 내용을 확인해 조치했습니다."
+                : "신고하신 내용을 검토했지만 운영 기준에 해당하지 않아 반려되었습니다.";
+        notifySystem(report.getReporter(), content);
+    }
+
+    @Transactional
+    public void notifyChatRestricted(Member member, int days) {
+        notifySystem(member, String.format("신고 검토 결과에 따라 %d일 동안 채팅이 제한되었습니다.", days));
+    }
+
+    @Transactional
+    public void notifyChatRestrictionLifted(Member member) {
+        notifySystem(member, "채팅 제한이 해제되었습니다.");
+    }
+
+    private void notifySystem(Member receiver, String content) {
+        notify(receiver, null, NotificationType.SYSTEM, null, null, content);
     }
 
     @Transactional

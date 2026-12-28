@@ -32,6 +32,11 @@ public class AdminController {
         return "reports-detail";
     }
 
+    @GetMapping("/restrictions")
+    public String restrictionPage() {
+        return "admin/restrictions";
+    }
+
     @GetMapping("/hosts")
     public String hostPage() {
         return "admin/hosts";

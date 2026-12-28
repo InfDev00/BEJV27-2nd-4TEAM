@@ -29,6 +29,8 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     @Query("select m from Member m")
     public Slice<Member> findAllMembers(PageRequest request);
 
+    Slice<Member> findByEmailContainingOrNicknameContaining(String email, String nickname, Pageable pageable);
+
     @Query("""
         SELECT m FROM Member m
         WHERE m.role = HOST AND NOT EXISTS (
