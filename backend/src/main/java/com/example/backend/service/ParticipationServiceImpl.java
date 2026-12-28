@@ -507,7 +507,7 @@ public class ParticipationServiceImpl implements ParticipationService {
                 participation.setStatus(ParticipationStatus.REJECTED);
                 participation.setDecidedAt(now);
 
-                notificationService.notifyParticipate(participation, NotificationType.REJECT);
+                notificationService.notifyParticipate(participation, NotificationType.POST_CANCELLED);
             }
         }
     }
