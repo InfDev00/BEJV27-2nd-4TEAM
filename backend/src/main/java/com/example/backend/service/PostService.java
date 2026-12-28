@@ -23,6 +23,8 @@ import java.nio.file.NoSuchFileException;
 import com.example.backend.model.enums.ImageType;
 import com.example.backend.model.repository.ChatRoomRepository;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 
 @Service
@@ -487,6 +489,28 @@ public class PostService {
         participationService.rejectAllByPost(post.getId());
     }
 
+    // 모임 시간이 지났는데 마감하지 않은 게시글 번호 (자동 취소 대상)
+    public List<Long> findExpiredPostIds() {
+        return postRepository.findExpiredPostIds(PostStatus.RECRUITING, LocalDateTime.now());
+    }
+
+    // 모임 시간까지 마감하지 않은 게시글은 성사되지 않은 모임으로 보고 모집을 취소한다
+    @Transactional
+    public void cancelExpired(Long postId) {
+
+        // 1. 게시글 잠금
+        Post post = postRepository.findByIdForUpdate(postId).orElse(null);
+
+        // 2. 잠금을 기다리는 동안 마감, 취소, 삭제되거나 모임 시간이 바뀌었으면 넘어간다
+        if (post == null || post.getStatus() != PostStatus.RECRUITING
+                || post.getMeetAt().isAfter(LocalDateTime.now())) {
+            return;
+        }
+
+        // 3. 모집 취소
+        cancelRecruitment(post);
+    }
+
     private void validateChatRoomNotCreated(Long postId) {
 
         if (chatRoomRepository.existsByPost_Id(postId)) {
@@ -515,6 +539,27 @@ public class PostService {
         if (post.getStatus() != PostStatus.CANCELLED) {
             cancelRecruitment(post);
         }
+
+        softDelete(post);
+    }
+
+    @Transactional
+    public void deleteAllByMember(Long memberId) {
+        LocalDateTime now = LocalDateTime.now();
+
+        for (Post post : postRepository.findAllByMemberIdForUpdate(memberId)) {
+            if (post.getStatus() != PostStatus.CANCELLED && !isMeetingHeld(post, now)) {
+                cancelRecruitment(post);
+            }
+            softDelete(post);
+        }
+    }
+
+    private boolean isMeetingHeld(Post post, LocalDateTime now) {
+        return !post.getMeetAt().isAfter(now) && chatRoomRepository.existsByPost_Id(post.getId());
+    }
+
+    private void softDelete(Post post) {
 
         // 삭제 전 기존 이미지 키 확보
         String oldKey = post.getImageUrl();

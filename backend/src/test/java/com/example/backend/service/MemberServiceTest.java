@@ -43,6 +43,8 @@ class MemberServiceTest {
     private TokenManager tokenManager;
     @Mock
     private ProfileImageService profileImageService;
+    @Mock
+    private PostService postService;
     @InjectMocks
     private MemberService memberService;
 
