@@ -93,9 +93,44 @@ function timeAgo(iso) {
     return `${Math.floor(sec / 86400)}일 전`;
 }
 
+// 인증에 쓰는 개인정보 동의 안내 (서버 TermsType 과 같은 이름)
+const CONSENTS = {
+    LOCATION: ['위치 정보 이용 동의', '이용 항목: 현재 위치(위도·경도)', '이용 목적: 활동하는 동네 확인',
+        '보관: 동네 이름만 저장하고 위도·경도는 저장하지 않아요. 동네 이름을 찾기 위해 카카오에 위도·경도를 보내요.'],
+    PHONE: ['전화번호 이용 동의', '이용 항목: 가입할 때 등록한 전화번호', '이용 목적: 인증번호 발송과 본인 확인',
+        '보관: 인증한 전화번호와 인증 시각을 저장해요.'],
+    SELFIE: ['셀카 이용 동의', '이용 항목: 본인 셀카', '이용 목적: 관리자가 대표 사진과 같은 사람인지 확인',
+        '보관: 확인이 끝나면 셀카를 바로 삭제해요.']
+};
+
+// 아직 동의하지 않았으면 동의 창을 띄운다. 동의하지 않으면 안내 문구를 담은 Error
+async function ensureConsent(type) {
+    if (await api(`/api/agreements/${type}`)) return;
+    const [titleText, ...lines] = CONSENTS[type];
+    const dialog = el('dialog', 'follow-dialog');
+    const title = el('h2', null, titleText);
+    title.id = 'consentTitle';
+    dialog.setAttribute('aria-labelledby', title.id);
+    const form = el('form', 'inline');
+    form.method = 'dialog';   // 버튼을 누르면 창이 닫히고 버튼의 value 가 returnValue 가 된다
+    const no = el('button', 'btn', '동의 안 함');
+    const yes = el('button', 'btn dark', '동의');
+    yes.value = 'agree';
+    form.append(no, yes);
+    dialog.append(title, ...lines.map(t => el('p', null, t)),
+        el('p', 'muted', '동의하지 않아도 되지만, 이 인증은 할 수 없어요.'), form);
+    document.body.append(dialog);
+    dialog.showModal();
+    await new Promise(resolve => dialog.onclose = resolve);
+    dialog.remove();
+    if (dialog.returnValue !== 'agree') throw new Error('동의해야 인증할 수 있어요.');
+    await api(`/api/agreements/${type}`, { method: 'POST' });
+}
+
 // 동네 인증: 브라우저 위치로 동네를 확인한다(좌표는 서버에 저장하지 않는다). 실패하면 안내 문구를 담은 Error
 async function verifyRegion() {
     if (!navigator.geolocation) throw new Error('이 브라우저는 위치 확인을 지원하지 않아요.');
+    await ensureConsent('LOCATION');
     const pos = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve,
         () => reject(new Error('위치를 가져오지 못했어요. 브라우저 위치 권한을 확인해 주세요.')),
         { enableHighAccuracy: true, timeout: 10000 }));
@@ -125,9 +160,10 @@ function phoneVerifier(box, b, msg, onDone) {
     };
     return async () => {
         b.disabled = true;
-        box.append(form); // 이미 받은 번호가 있을 수 있어 발송이 거절돼도 입력창은 보여 준다
-        input.focus();
         try {
+            await ensureConsent('PHONE');
+            box.append(form); // 이미 받은 번호가 있을 수 있어 발송이 거절돼도 입력창은 보여 준다
+            input.focus();
             await api('/api/verifications/phone/code', { method: 'POST' });
             msg.textContent = '인증번호를 보냈어요. 3분 안에 입력해 주세요.';
         } catch (e) {

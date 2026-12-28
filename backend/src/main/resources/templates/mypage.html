@@ -131,8 +131,9 @@
         const body = new FormData();
         body.append('selfie', file);
         b.disabled = true;
-        msg.textContent = '올리는 중...';
         try {
+            await ensureConsent('SELFIE');
+            msg.textContent = '올리는 중...';
             photo = await api('/api/verifications/photo', { method: 'POST', body });
             showView();
         } catch (e) {
