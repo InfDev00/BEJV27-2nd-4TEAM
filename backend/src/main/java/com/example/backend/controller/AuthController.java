@@ -1,11 +1,15 @@
 package com.example.backend.controller;
 
 
+import com.example.backend.model.dto.member.FindEmailRequestDto;
+import com.example.backend.model.dto.member.FindEmailResponseDto;
 import com.example.backend.model.dto.member.MemberLoginDto;
 import com.example.backend.model.dto.member.MemberSignupDto;
+import com.example.backend.model.dto.member.ResetPasswordRequestDto;
 import com.example.backend.model.dto.profile.ProfileRequestDto;
 import com.example.backend.security.*;
 import com.example.backend.model.dto.*;
+import com.example.backend.service.AccountRecoveryService;
 import com.example.backend.service.AuthService;
 import com.example.backend.service.ProfileService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,13 +23,19 @@ import java.time.Duration;
 @RequestMapping("/api/auth")
 public class AuthController {
 
+    // 가입 여부가 드러나지 않도록 일치하는 회원이 없어도 같은 문구로 응답한다
+    private static final String CODE_SENT = "입력한 정보와 일치하는 회원이 있으면 인증번호를 보냈습니다.";
+
     private final AuthService authService;
     private final CookieManager cookieManager;
+    private final AccountRecoveryService accountRecoveryService;
 
     @Autowired
-    public AuthController(AuthService authService, CookieManager cookieManager) {
+    public AuthController(AuthService authService, CookieManager cookieManager,
+                          AccountRecoveryService accountRecoveryService) {
         this.authService = authService;
         this.cookieManager = cookieManager;
+        this.accountRecoveryService = accountRecoveryService;
     }
 
     @PostMapping("/signup")
@@ -86,5 +96,28 @@ public class AuthController {
                 .header(HttpHeaders.SET_COOKIE, cookieManager.expiredCookie(CookieManager.ACCESS_COOKIE, "/").toString())
                 .header(HttpHeaders.SET_COOKIE, cookieManager.expiredCookie(CookieManager.REFRESH_COOKIE, "/api/auth").toString())
                 .body(ApiResponse.success("로그아웃 성공", null));
+    }
+
+    @PostMapping("/find-email/code")
+    public ResponseEntity<ApiResponse<Void>> sendFindEmailCode(@RequestBody FindEmailRequestDto dto) {
+        accountRecoveryService.sendFindEmailCode(dto);
+        return ResponseEntity.ok(ApiResponse.success(CODE_SENT, null));
+    }
+
+    @PostMapping("/find-email/confirm")
+    public ResponseEntity<ApiResponse<FindEmailResponseDto>> findEmail(@RequestBody FindEmailRequestDto dto) {
+        return ResponseEntity.ok(ApiResponse.success("이메일 찾기 성공", accountRecoveryService.findEmail(dto)));
+    }
+
+    @PostMapping("/reset-password/code")
+    public ResponseEntity<ApiResponse<Void>> sendResetPasswordCode(@RequestBody ResetPasswordRequestDto dto) {
+        accountRecoveryService.sendResetPasswordCode(dto);
+        return ResponseEntity.ok(ApiResponse.success(CODE_SENT, null));
+    }
+
+    @PostMapping("/reset-password/confirm")
+    public ResponseEntity<ApiResponse<Void>> resetPassword(@RequestBody ResetPasswordRequestDto dto) {
+        accountRecoveryService.resetPassword(dto);
+        return ResponseEntity.ok(ApiResponse.success("비밀번호가 변경되었습니다.", null));
     }
 }
