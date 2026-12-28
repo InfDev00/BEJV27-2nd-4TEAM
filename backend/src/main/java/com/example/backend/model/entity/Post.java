@@ -84,6 +84,10 @@ public class Post {
     private LocalDateTime deletedAt;
 
     private static final int REOPEN_LIMIT_HOURS = 1;
+    private static final int MAX_CONTENT_LENGTH = 2000;
+
+    public static final int MIN_CAPACITY = 1;
+    public static final int MAX_CAPACITY = 10;
 
     @Builder
     public Post(Member member, MatchType matchType, String title, String content, String meetingPurpose, String region,
@@ -183,6 +187,7 @@ public class Post {
 
         this.status = PostStatus.CLOSED;
         this.closedAt = LocalDateTime.now();
+        this.updatedAt = this.closedAt;
     }
 
     // 모집 재개 시 이전 마감 시간을 초기화한다.
@@ -217,6 +222,7 @@ public class Post {
 
         this.status = PostStatus.RECRUITING;
         this.closedAt = null;
+        this.updatedAt = now;
     }
 
     // 모집 취소는 만남 자체를 취소하는 상태 변경이다.
@@ -231,12 +237,14 @@ public class Post {
         }
 
         this.status = PostStatus.CANCELLED;
+        this.updatedAt = LocalDateTime.now();
     }
 
     // 댓글, 참여 내역 등 관련 데이터의 이력을 보존하기 위해 논리 삭제한다.
     public void deletePost() {
         if (this.deletedAt == null) {
             this.deletedAt = LocalDateTime.now();
+            this.updatedAt = this.deletedAt;
             this.imageUrl = null;
         }
     }
@@ -258,6 +266,12 @@ public class Post {
 
         if (content == null || content.isBlank()) {
             throw new IllegalArgumentException("게시글 내용을 입력해야 합니다.");
+        }
+
+        if (content.length() > MAX_CONTENT_LENGTH) {
+            throw new IllegalArgumentException(
+                    "게시글 내용은 2000자 이하여야 합니다."
+            );
         }
 
         if (meetingPurpose != null && meetingPurpose.length() > 20) {
@@ -284,9 +298,12 @@ public class Post {
             );
         }
 
-        if (maleCapacity < 0 || femaleCapacity < 0
-                || maleCapacity + femaleCapacity < 2) {
-            throw new IllegalArgumentException("모집 정원은 총 2명 이상이어야 합니다.");
+        if (maleCapacity < MIN_CAPACITY || maleCapacity > MAX_CAPACITY
+                || femaleCapacity < MIN_CAPACITY || femaleCapacity > MAX_CAPACITY) {
+
+            throw new IllegalArgumentException(
+                    "모집 인원은 성별마다 1~10명이어야 합니다."
+            );
         }
 
         if (fee < 0) {
