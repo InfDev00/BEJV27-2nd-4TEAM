@@ -4,6 +4,8 @@ import com.example.backend.exception.InvalidTokenException;
 import com.example.backend.model.dto.member.MemberResponseDto;
 import com.example.backend.model.entity.Member;
 import com.example.backend.model.enums.MemberStatus;
+import com.example.backend.model.enums.RestrictionType;
+import com.example.backend.model.repository.MemberRestrictionRepository;
 import com.example.backend.model.repository.MemberRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -14,6 +16,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 
 @Component
 public class TokenManager {
@@ -23,12 +27,15 @@ public class TokenManager {
     private final StringRedisTemplate redisTemplate;
     private final JwtProvider jwtProvider;
     private final MemberRepository memberRepository;
+    private final MemberRestrictionRepository memberRestrictionRepository;
 
     @Autowired
-    public TokenManager(StringRedisTemplate redisTemplate, JwtProvider jwtProvider, MemberRepository memberRepository) {
+    public TokenManager(StringRedisTemplate redisTemplate, JwtProvider jwtProvider, MemberRepository memberRepository,
+                        MemberRestrictionRepository memberRestrictionRepository) {
         this.redisTemplate = redisTemplate;
         this.jwtProvider = jwtProvider;
         this.memberRepository = memberRepository;
+        this.memberRestrictionRepository = memberRestrictionRepository;
     }
 
     public void deleteRefreshToken(Long memberId) {
@@ -78,6 +85,16 @@ public class TokenManager {
     }
 
     public TokenResult issueTokens(Member member) {
+        // 로그인, 재발급, 회원정보 변경 시 발급하는 토큰에 동일한 기준을 적용한다.
+        memberRestrictionRepository.findFinalRestriction(
+                LocalDateTime.now(), member.getId(), RestrictionType.SUSPENSION
+        ).ifPresent(restriction -> {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    String.format("운영 정책 위반으로 서비스 이용이 정지된 계정입니다.\n제재 사유: %s\n이용 재개 일시: %s",
+                            restriction.getReason(),
+                            restriction.getEndAt().format(DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm:ss"))));
+        });
+
         String accessToken = jwtProvider.createAccessToken(member);
         String refreshToken = jwtProvider.createRefreshToken(member);
 

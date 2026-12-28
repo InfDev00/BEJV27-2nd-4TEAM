@@ -1,6 +1,7 @@
 package com.example.backend.config;
 
 
+import com.example.backend.model.repository.MemberRestrictionRepository;
 import com.example.backend.security.JwtAuthenticationFilter;
 import com.example.backend.security.JwtProvider;
 import jakarta.servlet.http.HttpServletRequest;
@@ -37,7 +38,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, MemberRestrictionRepository restrictions) {
 
         http
                 .formLogin(form -> form.disable())
@@ -68,7 +69,7 @@ public class SecurityConfig {
                                 response.sendRedirect("/");
                             }
                         }))
-                .addFilterBefore(new JwtAuthenticationFilter(jwtProvider, redisTemplate),
+                .addFilterBefore(new JwtAuthenticationFilter(jwtProvider, redisTemplate, restrictions),
                         UsernamePasswordAuthenticationFilter.class);
 
 

@@ -15,7 +15,7 @@
     <a class="muted" href="/admin">‹ 관리자 홈</a>
     <div class="title-row"><h1>제재 내역</h1></div>
     <table class="list">
-        <thead><tr><th>ID</th><th>회원</th><th>신고</th><th>사유</th><th>시작</th><th>종료</th><th>상태</th><th></th></tr></thead>
+        <thead><tr><th>ID</th><th>회원</th><th>신고</th><th>종류</th><th>사유</th><th>시작</th><th>종료</th><th>상태</th><th></th></tr></thead>
         <tbody id="rows"></tbody>
     </table>
     <p class="error" id="error" role="alert"></p>
@@ -29,6 +29,7 @@
 <script src="/js/common.js"></script>
 <script>
     const SIZE = 20;
+    const TYPES = { WARNING: '경고', CHAT_RESTRICTION: '채팅 제한', SUSPENSION: '이용 정지' };
     const error = document.getElementById('error');
     let page = 0;
 
@@ -41,7 +42,7 @@
     }
 
     async function lift(restriction, button) {
-        if (!confirm(`${restriction.nickname}님의 채팅 제재를 해제할까요?`)) return;
+        if (!confirm(`${restriction.nickname}님의 제재(${TYPES[restriction.restrictionType]})를 해제할까요?`)) return;
         error.textContent = '';
         button.disabled = true;
         let message = '';
@@ -66,8 +67,9 @@
         }
         tr.append(el('td', null, r.id), linkCell(`/profiles/${r.memberId}`, r.nickname),
             r.reportId ? linkCell(`/admin/reports/${r.reportId}`, `#${r.reportId}`) : el('td', null, '-'),
-            el('td', 'reason', r.reason), el('td', null, fmtDateTime(r.startAt)), el('td', null, fmtDateTime(r.endAt)),
-            el('td', null, r.active ? '제재 중' : '종료'), action);
+            el('td', null, TYPES[r.restrictionType]), el('td', 'reason', r.reason),
+            el('td', null, fmtDateTime(r.startAt)), el('td', null, r.endAt ? fmtDateTime(r.endAt) : '-'),
+            el('td', null, r.restrictionType === 'WARNING' ? '누적' : r.active ? '제재 중' : '종료'), action);
         return tr;
     }
 
@@ -84,7 +86,7 @@
         rows.replaceChildren(...restrictions.map(row));
         if (!restrictions.length) {
             const td = el('td', 'msg', '제재 내역이 없어요.');
-            td.colSpan = 8;
+            td.colSpan = 9;
             const tr = el('tr');
             tr.append(td);
             rows.append(tr);

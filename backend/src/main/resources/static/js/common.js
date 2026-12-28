@@ -74,6 +74,18 @@ function avatar(memberId, cls = 'avatar') {
     return box;
 }
 
+// 확인을 받고 회원을 차단한다. 차단했으면 true (취소했거나 실패하면 false)
+async function blockMember(memberId, nickname) {
+    if (!confirm(`${nickname}님을 차단할까요? 서로의 프로필과 글을 볼 수 없고, 1:1 메시지도 보낼 수 없게 돼요.`)) return false;
+    try {
+        await api(`/api/blocks/${memberId}`, { method: 'POST' });
+        return true;
+    } catch (e) {
+        alert(e.message);   // 이미 차단한 회원 등
+        return false;
+    }
+}
+
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 function fmtDateTime(iso) {
     if (!iso) return '-';
@@ -224,7 +236,6 @@ const isChangeable = (post) => post.status === 'RECRUITING'
     || (post.status === 'CLOSED' && Date.now() - new Date(post.closedAt) < 60 * 60 * 1000);
 const CANCEL_CLOSED = '마감 후 1시간이 지나 취소할 수 없어요';
 
-// 수락된 소개팅은 매칭이 확정돼 되돌리거나 취소할 수 없다 (서버 checkBlindDate 와 같은 기준)
 const isMatched = (post, status) => post.matchType === 'BLIND_DATE' && status === 'ACCEPTED';
 
 // 내가 이미 평가한 게시글 ID. 조회에 실패해도 화면은 보여 준다(중복 평가는 서버가 409로 막는다)

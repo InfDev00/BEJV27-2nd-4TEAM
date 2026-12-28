@@ -83,7 +83,7 @@ class NotificationServiceTest {
     void 채팅_제한_기간을_알린다() {
         Member member = member(2L);
         notificationService.notifyChatRestricted(member, 7);
-        assertSystemNotification(member, "7일 동안 채팅이 제한");
+        assertSystemNotification(member, "7일간 채팅 메시지 전송이 제한");
     }
 
     @Test

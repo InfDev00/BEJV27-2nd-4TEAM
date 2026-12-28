@@ -1,6 +1,7 @@
 package com.example.backend.controller;
 
 import com.example.backend.config.SecurityConfig;
+import com.example.backend.model.repository.MemberRestrictionRepository;
 import com.example.backend.controller.view.MemberController;
 import com.example.backend.model.dto.member.FindEmailResponseDto;
 import com.example.backend.security.CookieManager;
@@ -44,6 +45,8 @@ class AccountRecoverySecurityTest {
     private MemberService memberService;
     @MockitoBean
     private StringRedisTemplate redisTemplate;
+    @MockitoBean
+    private MemberRestrictionRepository restrictions;
 
     @ParameterizedTest
     @ValueSource(strings = {"find-email/code", "find-email/confirm", "reset-password/code", "reset-password/confirm"})

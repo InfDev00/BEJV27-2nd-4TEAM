@@ -1,5 +1,7 @@
 package com.example.backend.security;
 
+import com.example.backend.model.enums.RestrictionType;
+import com.example.backend.model.repository.MemberRestrictionRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
@@ -8,13 +10,13 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.time.LocalDateTime;
 import java.util.List;
 
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
@@ -24,10 +26,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtProvider jwtProvider;
     private final StringRedisTemplate redisTemplate;
+    private final MemberRestrictionRepository memberRestrictionRepository;
 
-    public JwtAuthenticationFilter(JwtProvider jwtProvider, StringRedisTemplate redisTemplate) {
+    public JwtAuthenticationFilter(JwtProvider jwtProvider, StringRedisTemplate redisTemplate,
+                                   MemberRestrictionRepository memberRestrictionRepository) {
         this.jwtProvider = jwtProvider;
         this.redisTemplate = redisTemplate;
+        this.memberRestrictionRepository = memberRestrictionRepository;
     }
 
     @Override
@@ -50,7 +55,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 Long memberId = Long.valueOf(claims.getSubject());
                 String role = claims.get("role", String.class);
 
-                if (!isWithdrawn(memberId)) {
+                if (!isWithdrawn(memberId) && memberRestrictionRepository.findFinalRestriction(
+                        LocalDateTime.now(), memberId, RestrictionType.SUSPENSION).isEmpty()) {
                     UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                             memberId, null, List.of(new SimpleGrantedAuthority(role)));
                     SecurityContextHolder.getContextHolderStrategy().getContext().setAuthentication(authentication);

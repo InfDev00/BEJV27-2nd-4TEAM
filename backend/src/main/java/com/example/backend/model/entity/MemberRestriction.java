@@ -62,7 +62,7 @@ public class MemberRestriction {
     }
 
     public boolean isActiveAt(LocalDateTime now) {
-        return endAt != null && endAt.isAfter(now);
+        return !startAt.isAfter(now) && endAt != null && endAt.isAfter(now);
     }
 
 }

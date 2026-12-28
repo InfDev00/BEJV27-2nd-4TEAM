@@ -73,4 +73,12 @@ public class PaymentController {
     ) {
         return ApiResponse.success("참가 신청 완료", paymentService.confirmParticipation(memberId, request));
     }
+
+    // 주선자 장선 내역
+    @GetMapping("/settlements/me")
+    public ApiResponse<HostSettlementResponseDto> findMySettlements(
+            @AuthenticationPrincipal Long memberId
+    ) {
+        return ApiResponse.success("정산 내역 조회 성공", paymentService.findHostSettlements(memberId));
+    }
 }
