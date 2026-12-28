@@ -9,6 +9,7 @@ import com.example.backend.model.enums.ReportStatus;
 import com.example.backend.model.enums.ReportTargetType;
 import com.example.backend.model.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.Sort;
@@ -80,9 +81,12 @@ public class ReportService {
                 .targetId(String.valueOf(targetId))
                 .targetType(dto.targetType())
                 .build();
-        reportRepository.save(report);
-
-
+        try {
+            reportRepository.save(report);
+            // 동시 요청으로 UNIQUE 제약에 걸린 경우
+        } catch (DataIntegrityViolationException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 신고한 대상입니다.");
+        }
 
         // 신고한 회원은 자동으로 차단한다
         blockService.blockByReport(userId, reportedMember);
