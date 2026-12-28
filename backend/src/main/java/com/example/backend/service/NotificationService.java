@@ -57,6 +57,14 @@ public class NotificationService {
     }
 
     @Transactional
+    public void notifyPostCancelRequest(PostCancellationRequest request) {
+        Member requester = request.getRequester();
+        Post post = request.getPost();
+        notifyToAdmin(requester, NotificationType.SYSTEM, NotificationTargetType.POST_CANCELLATION, request.getId(),
+                String.format("%s님이 '%s' 모임 취소를 신청했습니다.", requester.getNickname(), post.getTitle()));
+    }
+
+    @Transactional
     public void notifyPostExpireToHost(Post post) {
         notify(post.getMember(), null, NotificationType.SYSTEM, NotificationTargetType.POST,
                 post.getId(), String.format("%s 모임이 종료 시간까지 마감되지 않아 취소되었습니다.", post.getTitle()));
@@ -100,16 +108,8 @@ public class NotificationService {
     @Transactional
     public void notifyHostApply(HostApplication application) {
         Member applicant = application.getMember();
-        String content = String.format("%s님이 주선자를 신청했습니다.", applicant.getNickname());
-
-        Pageable pageable = PageRequest.of(0, ADMIN_PAGE_SIZE);
-        Slice<Member> admins;
-        do {
-            admins = memberRepository.findAllByRole(MemberRole.ADMIN, pageable);
-            admins.forEach(a -> notify(a, applicant, NotificationType.SUBSCRIPTION,
-                    NotificationTargetType.HOST_APPLICATION, applicant.getId(), content));
-            pageable = admins.nextPageable();
-        } while (admins.hasNext());
+        notifyToAdmin(applicant, NotificationType.SUBSCRIPTION, NotificationTargetType.HOST_APPLICATION,
+                applicant.getId(), String.format("%s님이 주선자를 신청했습니다.", applicant.getNickname()));
     }
 
     @Transactional
@@ -229,6 +229,18 @@ public class NotificationService {
         };
 
         notify(receiver, sender, type, NotificationTargetType.POST, post.getId(), content);
+    }
+
+    // 모든 관리자에게 같은 알림 전송
+    private void notifyToAdmin(Member sender, NotificationType type,
+                               NotificationTargetType targetType, Long targetId, String content) {
+        Pageable pageable = PageRequest.of(0, ADMIN_PAGE_SIZE);
+        Slice<Member> admins;
+        do {
+            admins = memberRepository.findAllByRole(MemberRole.ADMIN, pageable);
+            admins.forEach(admin -> notify(admin, sender, type, targetType, targetId, content));
+            pageable = admins.nextPageable();
+        } while (admins.hasNext());
     }
 
     // 저장은 호출측 트랜잭션에 합류, SSE 전송은 커밋 후 리스너에서 수행

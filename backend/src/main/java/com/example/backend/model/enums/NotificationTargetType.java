@@ -4,5 +4,6 @@ public enum NotificationTargetType {
     POST,
     MEMBER,
     CHAT_ROOM,
-    HOST_APPLICATION
+    HOST_APPLICATION,
+    POST_CANCELLATION
 }

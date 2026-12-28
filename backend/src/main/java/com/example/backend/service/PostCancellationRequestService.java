@@ -50,10 +50,9 @@ public class PostCancellationRequestService {
             );
         }
 
-        PostCancellationRequest request =
-                new PostCancellationRequest(post, member, reason);
-
-        return PostCancellationRequestDto.from(cancellationRepository.save(request));
+        PostCancellationRequest request = cancellationRepository.save(new PostCancellationRequest(post, member, reason));
+        notificationService.notifyPostCancelRequest(request);
+        return PostCancellationRequestDto.from(request);
     }
 
     // 2. 작성자의 최근 취소 신청 조회
