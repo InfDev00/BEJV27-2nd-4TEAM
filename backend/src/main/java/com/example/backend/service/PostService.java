@@ -21,6 +21,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.nio.file.NoSuchFileException;
 import com.example.backend.model.enums.ImageType;
+import com.example.backend.model.repository.ChatRoomRepository;
 
 import java.util.Map;
 
@@ -37,6 +38,7 @@ public class PostService {
     private final ImageProcessingService imageProcessor;
     private final LocalImageStorageService imageStorage;
     private final ImageCleanupService imageCleanup;
+    private final ChatRoomRepository chatRoomRepository;
 
 
     @Autowired
@@ -44,7 +46,7 @@ public class PostService {
                        PostLikeService postLikeService, ParticipationRepository participationRepository,
                        ParticipationService participationService, BlockService blockService,
                        ImageProcessingService imageProcessor, LocalImageStorageService imageStorage,
-                       ImageCleanupService imageCleanup) {
+                       ImageCleanupService imageCleanup, ChatRoomRepository chatRoomRepository) {
 
         this.postRepository = postRepository;
         this.memberRepository = memberRepository;
@@ -55,6 +57,7 @@ public class PostService {
         this.imageProcessor = imageProcessor;
         this.imageStorage = imageStorage;
         this.imageCleanup = imageCleanup;
+        this.chatRoomRepository = chatRoomRepository;
     }
 
 
@@ -449,13 +452,16 @@ public class PostService {
     @Transactional
     public void cancelPost(Long postId, Long memberId) {
 
-        // 1. 기존 게시글 조회
+        // 1. 기존 게시글 조회 및 잠금
         Post post = findPostForUpdate(postId);
 
         // 2. 작성자 권한 확인
         validateAuthor(post, memberId);
 
-        // 3. 모집 취소
+        // 3. 채팅방 생성 여부 확인
+        validateChatRoomNotCreated(postId);
+
+        // 4. 모집 취소
         cancelRecruitment(post);
     }
 
@@ -472,16 +478,29 @@ public class PostService {
         participationService.rejectAllByPost(post.getId());
     }
 
+    private void validateChatRoomNotCreated(Long postId) {
+
+        if (chatRoomRepository.existsByPost_Id(postId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "채팅방이 생성된 모임은 취소하거나 삭제할 수 없습니다."
+            );
+        }
+    }
+
 
     // 게시글 논리 삭제 메서드
     @Transactional
     public void deletePost(Long postId, Long memberId) {
 
-        // 기존 게시글 조회
+        // 기존 게시글 조회 및 잠금
         Post post = findPostForUpdate(postId);
 
         // 작성자 권한 확인
         validateAuthor(post, memberId);
+
+        // 채팅방 생성 여부 확인
+        validateChatRoomNotCreated(postId);
 
         // 아직 모집이 취소되지 않았다면 모집 취소 처리
         if (post.getStatus() != PostStatus.CANCELLED) {
@@ -616,5 +635,7 @@ public class PostService {
             );
         }
     }
+
+
 
 }

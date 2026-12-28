@@ -10,6 +10,10 @@ import java.util.Optional;
 
 @Repository
 public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
+
+    // 게시글에 연결된 채팅방이 존재하는지 확인
+    boolean existsByPost_Id(Long postId);
+
     @Query("""
             SELECT c FROM ChatRoom c
             JOIN ChatRoomMember cm
