@@ -74,7 +74,7 @@ public class ChatRoomService {
 
         // 3. 중복 채팅방 생성 방지
         if (chatRoomRepository.existsByPost_Id(postId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"이미 채팅방이 생성된 게시글입니다." );
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 채팅방이 생성된 게시글입니다.");
         }
 
         // 4. 미팅은 마감 후 1시간이 지나야 생성 가능
@@ -82,7 +82,7 @@ public class ChatRoomService {
                 && (post.getClosedAt() == null
                 || LocalDateTime.now().isBefore(
                 post.getClosedAt().plusHours(CHAT_ROOM_CREATION_DELAY_HOURS)))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"아직 채팅방을 생성할 수 없습니다.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "아직 채팅방을 생성할 수 없습니다.");
         }
 
         // 5. 확정 참여자 조회
@@ -111,8 +111,12 @@ public class ChatRoomService {
     @Transactional
     public ChatRoomDto createDirectRoom(Member first, Member second) {
         List<Member> members = List.of(first, second);
-        // 단체방이 이미 존재하므로 null 처리
-        return ChatRoomDto.from(saveRoom(ChatRoomType.DIRECT, null, members), members);
+        ChatRoom room = chatRoomRepository.findDirectByBothId(first.getId(), second.getId())
+                .orElseGet(() -> {
+                    // 단체방이 이미 존재하므로 null 처리
+                    return saveRoom(ChatRoomType.DIRECT, null, members);
+                });
+        return ChatRoomDto.from(room, members);
     }
 
     private ChatRoom saveRoom(ChatRoomType roomType, Post post, List<Member> members) {
