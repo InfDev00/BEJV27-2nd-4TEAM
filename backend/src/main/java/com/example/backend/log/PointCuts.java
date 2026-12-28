@@ -38,6 +38,7 @@ public class PointCuts {
 
     @Pointcut("execution(* com.example.backend.service.PostService.deletePost(..))"
             + " || execution(* com.example.backend.service.PostService.closePost(..))"
+            + " || execution(* com.example.backend.service.PostService.reopenPost(..))"
             + " || execution(* com.example.backend.service.PostService.cancelPost(..))")
     public void changePostState() {
     }

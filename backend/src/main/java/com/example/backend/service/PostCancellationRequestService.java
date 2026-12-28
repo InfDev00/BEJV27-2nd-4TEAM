@@ -111,7 +111,7 @@ public class PostCancellationRequestService {
         // 참여 내역 잠금
         List<Participation> participations = participationRepository.findAllForCancellation(postId);
 
-// 이미 정산 완료된 결제가 있는지 확인
+        // 이미 정산 완료된 결제가 있는지 확인
         validatePayment(participations);
 
         // 게시글 및 신청 상태 변경

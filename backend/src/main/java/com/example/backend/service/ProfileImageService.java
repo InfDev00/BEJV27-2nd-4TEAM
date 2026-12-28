@@ -246,7 +246,7 @@ public class ProfileImageService {
         // 3. 조회 권한 및 양방향 차단 확인
         access.validateCanView(viewerId, memberId);
 
-        // 3. 대표 사진이 아닌 경우 갤러리 접근 권한 확인
+        // 4. 대표 사진이 아닌 경우 갤러리 접근 권한 확인
         if (!Objects.equals(
                 profile.getRepresentativeImageId(), imageId)
 
@@ -255,12 +255,12 @@ public class ProfileImageService {
             throw notFound();
         }
 
-        // 4. 해당 회원의 사진인지 확인
+        // 5. 해당 회원의 사진인지 확인
         ProfileImage image = findOwned(memberId, imageId);
 
         try {
 
-            // 5. 실제 이미지 데이터 반환
+            // 6. 실제 이미지 데이터 반환
             return new ImageContent(
                     storage.read(ImageType.PROFILE, image.getImageUrl()),
 
