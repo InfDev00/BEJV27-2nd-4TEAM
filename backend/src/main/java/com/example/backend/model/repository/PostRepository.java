@@ -92,6 +92,9 @@ public interface PostRepository extends JpaRepository<Post, Long> {
         AND (:matchType IS NULL OR p.matchType = :matchType)
         AND (:status IS NULL OR p.status = :status)
         AND (:region IS NULL OR p.region = :region)
+        AND (:category IS NULL OR p.meetingPurpose = :category)
+        AND (:meetFrom IS NULL OR p.meetAt >= :meetFrom)
+        AND (:meetTo IS NULL OR p.meetAt < :meetTo)
         AND (:keyword IS NULL
             OR p.title LIKE CONCAT('%', :keyword, '%')
             OR p.content LIKE CONCAT('%', :keyword, '%'))
@@ -101,27 +104,33 @@ public interface PostRepository extends JpaRepository<Post, Long> {
                OR (b.blocker.id = m.id AND b.blockedUser.id = :viewerId))
         """,
             countQuery = """
-        SELECT COUNT(p)
-        FROM Post p
-        JOIN p.member m
-        WHERE p.deletedAt IS NULL
-        AND (:authorId IS NULL OR m.id = :authorId)
-        AND (:matchType IS NULL OR p.matchType = :matchType)
-        AND (:status IS NULL OR p.status = :status)
-        AND (:region IS NULL OR p.region = :region)
-        AND (:keyword IS NULL
-            OR p.title LIKE CONCAT('%', :keyword, '%')
-            OR p.content LIKE CONCAT('%', :keyword, '%'))
-        AND NOT EXISTS (
-            SELECT 1 FROM Block b
-            WHERE (b.blocker.id = :viewerId AND b.blockedUser.id = m.id)
-               OR (b.blocker.id = m.id AND b.blockedUser.id = :viewerId))
-        """
+                    SELECT COUNT(p)
+                    FROM Post p
+                    JOIN p.member m
+                    WHERE p.deletedAt IS NULL
+                    AND (:authorId IS NULL OR m.id = :authorId)
+                    AND (:matchType IS NULL OR p.matchType = :matchType)
+                    AND (:status IS NULL OR p.status = :status)
+                    AND (:region IS NULL OR p.region = :region)
+                    AND (:category IS NULL OR p.meetingPurpose = :category)
+                    AND (:meetFrom IS NULL OR p.meetAt >= :meetFrom)
+                    AND (:meetTo IS NULL OR p.meetAt < :meetTo)
+                    AND (:keyword IS NULL
+                        OR p.title LIKE CONCAT('%', :keyword, '%')
+                        OR p.content LIKE CONCAT('%', :keyword, '%'))
+                    AND NOT EXISTS (
+                        SELECT 1 FROM Block b
+                        WHERE (b.blocker.id = :viewerId AND b.blockedUser.id = m.id)
+                           OR (b.blocker.id = m.id AND b.blockedUser.id = :viewerId))
+                    """
     )
     Page<PostListQueryDto> searchPostList(
             @Param("matchType") MatchType matchType,
             @Param("status") PostStatus status,
             @Param("region") String region,
+            @Param("category") String category,
+            @Param("meetFrom") LocalDateTime meetFrom,
+            @Param("meetTo") LocalDateTime meetTo,
             @Param("keyword") String keyword,
             @Param("viewerId") Long viewerId,
             @Param("authorId") Long authorId,
