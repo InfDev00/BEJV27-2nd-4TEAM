@@ -254,7 +254,7 @@
     // ── 관심사 태그 (하나 선택 → meetingPurpose)
     async function renderPurposeTags() {
         let names = [];
-        try { names = (await api('/api/tags?type=INTEREST')).map(t => t.name); } catch { /* 태그를 못 불러와도 글은 쓸 수 있다 */
+        try { names = (await api('/api/tags?type=INTEREST')).map(t => t.name); } catch { /* 태그를 못 불러와도 글은 쓸 수 있다 */}
         if (state.purpose && !names.includes(state.purpose)) names.unshift(state.purpose);
         const box = $('purposeTags');
         box.replaceChildren(...names.map(name => {
