@@ -38,10 +38,6 @@
                 </div>
                 <p class="error" id="nicknameMsg"></p>
             </div>
-            <div class="field">
-                <label for="currentPassword">현재 비밀번호</label>
-                <input class="input" id="currentPassword" type="password" placeholder="본인 확인을 위해 입력해 주세요" autocomplete="current-password">
-            </div>
             <div class="grid2">
                 <div class="field">
                     <label for="password">새 비밀번호</label>
@@ -52,10 +48,25 @@
                     <input class="input" id="password2" type="password" placeholder="다시 입력" autocomplete="new-password">
                 </div>
             </div>
-            <p class="hint" id="pwHint" style="margin: -8px 0 20px">비밀번호를 바꾸지 않으려면 비워 두세요. 바꾸면 다른 기기에서는 로그아웃돼요.</p>
+            <p class="hint" id="pwHint" style="margin: -8px 0 20px">닉네임만 바꾸려면 새 비밀번호는 비워 두세요. 새 비밀번호를 설정하면 다른 기기에서는 로그아웃돼요.</p>
             <p class="error" id="error" role="alert"></p>
-            <button class="btn dark block" type="submit" id="save">저장</button>
+            <button class="btn dark block" type="submit" aria-haspopup="dialog">저장</button>
         </form>
+
+        <dialog class="follow-dialog" id="passwordDialog" aria-labelledby="confirmTitle">
+            <form id="confirmForm">
+                <h2 id="confirmTitle">현재 비밀번호 확인</h2>
+                <div class="field">
+                    <label for="currentPassword">저장하려면 현재 비밀번호를 입력해 주세요.</label>
+                    <input class="input" id="currentPassword" type="password" autocomplete="current-password" required autofocus>
+                    <p class="error" id="confirmError" role="alert"></p>
+                </div>
+                <div class="grid2">
+                    <button class="btn" type="button" id="cancelSave">취소</button>
+                    <button class="btn dark" type="submit" id="save">확인 후 저장</button>
+                </div>
+            </form>
+        </dialog>
 
         <div class="withdraw">
             <span>더 이상 취향저격을 이용하지 않으시나요?</span>
@@ -108,7 +119,15 @@
         }
     };
 
-    $('form').onsubmit = async (e) => {
+    const dialog = $('passwordDialog');
+    $('cancelSave').onclick = () => dialog.close();
+    dialog.oncancel = e => { if ($('save').disabled) e.preventDefault(); };
+    dialog.onclose = () => {
+        $('currentPassword').value = '';
+        $('confirmError').textContent = '';
+    };
+
+    $('form').onsubmit = (e) => {
         e.preventDefault();
         const nickname = $('nickname').value.trim();
         const changedNickname = nickname !== '' && nickname !== original;
@@ -119,22 +138,39 @@
         else if (!changedNickname && !password) err = '변경할 닉네임 또는 비밀번호를 입력해 주세요.';
         else if (password && passwordError(password)) err = passwordError(password);
         else if (password !== $('password2').value) err = '새 비밀번호가 일치하지 않아요.';
-        else if (!$('currentPassword').value) err = '현재 비밀번호를 입력해 주세요.';
         $('error').textContent = err;
         if (err) return;
 
-        $('save').disabled = true;
+        $('currentPassword').value = '';
+        dialog.showModal();
+    };
+
+    $('confirmForm').onsubmit = async (e) => {
+        e.preventDefault();
+        if ($('save').disabled) return;
+        const currentPassword = $('currentPassword').value;
+        if (!currentPassword.trim()) {
+            $('confirmError').textContent = '현재 비밀번호를 입력해 주세요.';
+            $('currentPassword').focus();
+            return;
+        }
+        const nickname = $('nickname').value.trim();
+        $('confirmError').textContent = '';
+        $('cancelSave').disabled = $('save').disabled = true;
         try {
             await api('/api/members/me', { method: 'PATCH', body: {
-                currentPassword: $('currentPassword').value,
-                nickname: changedNickname ? nickname : null,
-                password: password || null
+                currentPassword,
+                nickname: nickname !== original ? nickname : null,
+                password: $('password').value || null
             }});
+            dialog.close();
             alert('회원정보가 수정되었습니다.');
             location.replace('/mypage');
         } catch (ex) {
-            $('error').textContent = ex.message;
-            $('save').disabled = false;
+            $('confirmError').textContent = ex.message;
+            $('currentPassword').value = '';
+            $('currentPassword').focus();
+            $('cancelSave').disabled = $('save').disabled = false;
         }
     };
 </script>
