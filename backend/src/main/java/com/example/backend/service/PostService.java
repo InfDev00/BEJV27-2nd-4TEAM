@@ -208,6 +208,11 @@ public class PostService {
 
         String region = normalizeSearchText(request.region());
         String keyword = normalizeSearchText(request.keyword());
+        String category = normalizeSearchText(request.category());
+
+        // 선택한 날짜의 0시부터 다음 날 0시 전까지
+        LocalDateTime meetFrom = request.date() == null ? null : request.date().atStartOfDay();
+        LocalDateTime meetTo = meetFrom == null ? null : meetFrom.plusDays(1);
 
         Long authorId = null;
 
@@ -227,6 +232,9 @@ public class PostService {
                 request.matchType(),
                 request.status(),
                 region,
+                category,
+                meetFrom,
+                meetTo,
                 keyword,
                 memberId,
                 authorId,
