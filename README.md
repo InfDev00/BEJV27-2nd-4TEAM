@@ -1,12 +1,11 @@
-# 💘 취향저격 (HeartBit)
+# <img width="2048" height="2048" alt="target_heart_fit_plane_logo" src="https://github.com/user-attachments/assets/0f3071d9-402a-47a7-a046-e6c34364e594" />
+
+취향저격 (HeartBit)
 
 > 관심사와 만남 목적을 기반으로 **1:1 소개팅**과 **다대다 미팅**을 함께 제공하는 구독형 SNS 서비스
-
-멋쟁이사자처럼 백엔드 27기 응용 프로젝트 · **BEJV27-2st-4TEAM** · Spring Boot + MySQL + Redis
-
 ---
 
-## 📑 목차
+## 목차
 
 1. [서비스 개요](#1-서비스-개요)
 2. [프로젝트 기본 정보](#2-프로젝트-기본-정보)
@@ -96,7 +95,7 @@
 | 이름 | 역할 | 담당 |
 |---|---|---|
 | 권우리 | 팀장 | 회원 프로필, 결제, 구독 |
-| 이대연 | 부팀장 | 게시판 CRUD, 게시글 사진 첨부, 코딩 컨벤션 · 아키텍처 문서 |
+| 이대연 | 부팀장 | 게시판 CRUD, 사진 첨부 |
 | 김예호 | 팀원 | 회원가입, 로그인 |
 | 김정훈 | 팀원 | 모집 (매칭 신청 · 수락 · 거절) |
 | 류희철 | 팀원 | 메시지, 채팅, 알림 |
@@ -148,31 +147,8 @@
 
 ## 6. 아키텍처
 
-```mermaid
-flowchart LR
-    Client["🌐 웹 브라우저<br/>Thymeleaf + JavaScript"]
+<img width="810" height="439" alt="image" src="https://github.com/user-attachments/assets/79617cef-65ac-4689-937f-08d57cd01a20" />
 
-    subgraph Server["Spring Boot 서버"]
-        Filter["Spring Security<br/>JWT 필터"]
-        Domain["도메인 서비스<br/>회원 · 프로필 · 게시판 · 매칭<br/>채팅 · 알림 · 결제 · 주선자 · 관리자"]
-        Scheduler["Scheduler<br/>자동 거절 · 채팅방 생성<br/>구독 만료 · 환불 · 정산"]
-    end
-
-    MySQL[("MySQL")]
-    Redis[("Redis<br/>토큰 저장소")]
-    Toss["토스페이먼츠"]
-    Kakao["카카오 로컬 API"]
-
-    Client -- "HTTP · REST" --> Filter
-    Client <-- "WebSocket · STOMP (채팅)" --> Domain
-    Domain -- "SSE (알림)" --> Client
-    Filter --> Domain
-    Domain --> MySQL
-    Filter --> Redis
-    Domain --> Toss
-    Domain --> Kakao
-    Scheduler --> Domain
-```
 
 - **요청 흐름** — 브라우저 → JWT 필터(인증) → 도메인 서비스 → MySQL / Redis / 외부 API
 - **인증** — 로그인 시 Access · Refresh 토큰을 HttpOnly 쿠키로 발급, 비밀번호는 BCrypt로 저장
