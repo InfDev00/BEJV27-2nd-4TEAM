@@ -210,9 +210,9 @@ public class PostService {
         String keyword = normalizeSearchText(request.keyword());
         String category = normalizeSearchText(request.category());
 
-        // 선택한 날짜의 0시부터 다음 날 0시 전까지
-        LocalDateTime meetFrom = request.date() == null ? null : request.date().atStartOfDay();
-        LocalDateTime meetTo = meetFrom == null ? null : meetFrom.plusDays(1);
+        // 시작일 0시부터 종료일 다음 날 0시 전까지
+        LocalDateTime meetFrom = request.dateFrom() == null ? null : request.dateFrom().atStartOfDay();
+        LocalDateTime meetTo = request.dateTo() == null ? null : request.dateTo().plusDays(1).atStartOfDay();
 
         Long authorId = null;
 
@@ -220,9 +220,7 @@ public class PostService {
         if (Boolean.TRUE.equals(request.mine())) {
             if (memberId == null) {
                 throw new ResponseStatusException(
-                        HttpStatus.UNAUTHORIZED,
-                        "로그인이 필요합니다."
-                );
+                        HttpStatus.UNAUTHORIZED, "로그인이 필요합니다.");
             }
 
             authorId = memberId;
@@ -319,17 +317,14 @@ public class PostService {
 
         return postRepository.findByIdAndDeletedAtIsNull(postId)
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "게시글이 존재하지 않습니다."
-                ));
+                        HttpStatus.NOT_FOUND, "게시글이 존재하지 않습니다."));
     }
 
     // 게시글 조회 및 잠금
     private Post findPostForUpdate(Long postId) {
         return postRepository.findByIdForUpdate(postId)
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "게시글이 존재하지 않습니다."
-                ));
+                        HttpStatus.NOT_FOUND, "게시글이 존재하지 않습니다."));
     }
 
 
@@ -408,9 +403,7 @@ public class PostService {
                 && participationRepository.existsByPost_IdAndHostFalse(postId)) {
 
             throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "참여 신청 이력이 존재하는 게시글은 참가비를 변경할 수 없습니다."
-            );
+                    HttpStatus.CONFLICT, "참여 신청 이력이 존재하는 게시글은 참가비를 변경할 수 없습니다.");
         }
 
         // 5. 게시글 정보 수정
@@ -492,9 +485,7 @@ public class PostService {
         // 채팅방이 생성된 모임은 모집 재개 불가
         if (chatRoomRepository.existsByPost_Id(postId)) {
             throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "채팅방이 생성된 모임은 모집을 재개할 수 없습니다."
-            );
+                    HttpStatus.CONFLICT, "채팅방이 생성된 모임은 모집을 재개할 수 없습니다.");
         }
 
         int maleCount = countAccepted(post, "MALE");
@@ -591,9 +582,7 @@ public class PostService {
 
         if (chatRoomRepository.existsByPost_Id(postId)) {
             throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "채팅방이 생성된 모임은 취소하거나 삭제할 수 없습니다."
-            );
+                    HttpStatus.CONFLICT, "채팅방이 생성된 모임은 취소하거나 삭제할 수 없습니다.");
         }
     }
 
@@ -687,9 +676,7 @@ public class PostService {
         // 이미지 교체와 삭제를 동시에 요청하는 것은 허용하지 않는다.
         if (processed != null && removeImage) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "이미지 첨부와 삭제를 동시에 요청할 수 없습니다."
-            );
+                    HttpStatus.BAD_REQUEST, "이미지 첨부와 삭제를 동시에 요청할 수 없습니다.");
         }
 
         // 이미지 변경 요청이 없으면 기존 이미지를 유지한다.
@@ -721,10 +708,7 @@ public class PostService {
             );
         } catch (IOException e) {
             throw new ResponseStatusException(
-                    HttpStatus.INTERNAL_SERVER_ERROR,
-                    "게시글 이미지를 저장할 수 없습니다.",
-                    e
-            );
+                    HttpStatus.INTERNAL_SERVER_ERROR, "게시글 이미지를 저장할 수 없습니다.", e);
         }
 
         // DB 롤백 시 신규 파일을 삭제하도록 예약
@@ -748,9 +732,7 @@ public class PostService {
     public PostImageContentDto getPostImage(Long postId, Long memberId) {
         Post post = postRepository.findByIdForShare(postId)
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "게시글이 존재하지 않습니다."
-                ));
+                        HttpStatus.NOT_FOUND, "게시글이 존재하지 않습니다." ));
 
         // 기존 게시글 상세 조회와 동일한 차단 정책 적용
         blockService.validateContentVisible(
@@ -762,9 +744,7 @@ public class PostService {
 
         if (key == null) {
             throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "등록된 이미지가 없습니다."
-            );
+                    HttpStatus.NOT_FOUND, "등록된 이미지가 없습니다.");
         }
 
         try {
@@ -775,15 +755,10 @@ public class PostService {
             );
         } catch (NoSuchFileException e) {
             throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "이미지 파일을 찾을 수 없습니다."
-            );
+                    HttpStatus.NOT_FOUND, "이미지 파일을 찾을 수 없습니다.");
         } catch (IOException e) {
             throw new ResponseStatusException(
-                    HttpStatus.INTERNAL_SERVER_ERROR,
-                    "이미지를 불러올 수 없습니다.",
-                    e
-            );
+                    HttpStatus.INTERNAL_SERVER_ERROR, "이미지를 불러올 수 없습니다.", e);
         }
     }
 

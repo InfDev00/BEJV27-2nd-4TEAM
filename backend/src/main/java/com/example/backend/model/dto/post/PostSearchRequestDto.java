@@ -11,7 +11,8 @@ public record PostSearchRequestDto(
         PostStatus status,
         String region,
         String category,
-        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
+        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
         String keyword,
         Boolean mine
 ) {

@@ -42,7 +42,10 @@
     </div>
 
     <div class="row">
-        <input class="chip" type="date" id="date" aria-label="모임 날짜">
+        <input class="chip" type="date" id="dateFrom" aria-label="모임 시작일">
+        <span>~</span>
+        <input class="chip" type="date" id="dateTo" aria-label="모임 종료일">
+        <button class="chip" id="dateClear" hidden>날짜 초기화</button>
         <select class="chip" id="region">
             <option value="">지역 ▾</option>
             <option>서울</option><option>경기</option><option>인천</option><option>강원</option>
@@ -69,7 +72,7 @@
 <script th:inline="javascript">
     const loggedIn = /*[[${loggedIn}]]*/ false;
     const TYPE_LABEL = { MEETING: '미팅', BLIND_DATE: '소개팅' };
-    const state = { matchType: '', region: '', category: '', date: '', keyword: '', sort: 'createdAt,desc', status: 0, page: 0, rest: [] };   // status·page: 다음에 불러올 위치, rest: 불러왔지만 아직 안 보여 준 카드
+    const state = { matchType: '', region: '', category: '', dateFrom: '', dateTo: '', keyword: '', sort: 'createdAt,desc', status: 0, page: 0, rest: [] };   // status·page: 다음에 불러올 위치, rest: 불러왔지만 아직 안 보여 준 카드
     const STATUS_ORDER = ['RECRUITING', 'CLOSED', 'CANCELLED'];   // 모집 중을 다 보여 준 뒤 마감·취소를 이어 붙인다
     const SHOW = 24;   // 한 번에 보여 줄 개수. 목록이 1~3열이라 어느 폭에서도 마지막 줄이 꽉 찬다
     let loadSeq = 0;
@@ -82,7 +85,8 @@
     const fmtDate = (iso) => {
         if (!iso) return '일시 미정';
         const d = new Date(iso);
-        return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        const year = d.getFullYear() === new Date().getFullYear() ? '' : `${d.getFullYear()}/`;
+        return `${year}${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
     };
 
     function card(p) {
@@ -121,7 +125,7 @@
             // 한 상태가 끝나면 다음 상태로 넘어간다. 더 있는지 알 수 있게 보여 줄 개수보다 하나 더 불러온다
             while (cards.length <= SHOW && status < STATUS_ORDER.length) {
                 const params = new URLSearchParams({ page, size: SHOW + 1, sort: state.sort, status: STATUS_ORDER[status] });
-                for (const k of ['matchType', 'region', 'category', 'date', 'keyword']) if (state[k]) params.set(k, state[k]);
+                for (const k of ['matchType', 'region', 'category', 'dateFrom', 'dateTo', 'keyword']) if (state[k]) params.set(k, state[k]);
                 const res = await fetch(`/api/posts?${params}`);
                 if (!res.ok) throw new Error(res.status);
                 const { data } = await res.json();
@@ -154,7 +158,22 @@
         load();
     });
     document.getElementById('region').onchange = (e) => { state.region = e.target.value; load(); };
-    document.getElementById('date').onchange = (e) => { state.date = e.target.value; load(); };
+    const dateFrom = document.getElementById('dateFrom');
+    const dateTo = document.getElementById('dateTo');
+    const dateClear = document.getElementById('dateClear');
+    const changeDate = () => {
+        dateTo.min = dateFrom.value;
+        // 종료일이 시작일보다 빠르면 시작일과 같게 맞춘다
+        if (dateFrom.value && dateTo.value && dateTo.value < dateFrom.value) dateTo.value = dateFrom.value;
+        state.dateFrom = dateFrom.value;
+        state.dateTo = dateTo.value;
+        dateClear.hidden = !dateFrom.value && !dateTo.value;
+        load();
+    };
+    dateFrom.onchange = changeDate;
+    dateTo.onchange = changeDate;
+    for (const d of [dateFrom, dateTo]) d.onclick = () => d.showPicker?.();   // 칸 어디를 눌러도 달력을 연다
+    dateClear.onclick = () => { dateFrom.value = ''; dateTo.value = ''; changeDate(); };
     const category = document.getElementById('category');
     category.onchange = (e) => { state.category = e.target.value; load(); };
     // 글쓰기 화면의 관심사 태그와 같은 목록을 쓴다
