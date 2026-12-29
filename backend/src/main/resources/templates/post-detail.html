@@ -8,6 +8,7 @@
     <style>
         .layout { display: grid; grid-template-columns: 1fr 360px; gap: 48px; align-items: start; }
         @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+        .layout > div { min-width: 0; overflow-wrap: anywhere; }
         .thumb { aspect-ratio: 5 / 2; border: 1px solid #ccc; border-radius: 10px; background: #f3f3f1; display: grid; place-items: center; color: #888; }
         .pills { display: flex; gap: 8px; margin: 16px 0; }
         h1 { margin: 0 0 16px; font-size: 28px; }
