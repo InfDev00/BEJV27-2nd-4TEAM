@@ -1,6 +1,10 @@
 package com.example.backend.service;
 
+import com.example.backend.model.dto.member.MemberEditDto;
 import com.example.backend.model.entity.Member;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import com.example.backend.model.enums.MemberStatus;
 import com.example.backend.model.repository.MemberRepository;
 import com.example.backend.security.TokenManager;
@@ -49,6 +53,32 @@ class MemberServiceTest {
 
     private void givenMember() {
         when(memberRepository.findWithLockById(MEMBER_ID)).thenReturn(Optional.of(member));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   ", "wrong"})
+    void 현재_비밀번호가_없거나_틀리면_닉네임을_변경하지_않는다(String password) {
+        when(memberRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
+        MemberEditDto request = new MemberEditDto(password, null, "새닉네임");
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> memberService.update(request, MEMBER_ID));
+
+        assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
+        assertEquals("회원", member.getNickname());
+        verifyNoInteractions(tokenManager);
+    }
+
+    @Test
+    void 현재_비밀번호가_맞으면_닉네임만_변경할_수_있다() {
+        when(memberRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
+        when(passwordEncoder.matches("correct", "encoded")).thenReturn(true);
+
+        memberService.update(new MemberEditDto("correct", null, "새닉네임"), MEMBER_ID);
+
+        assertEquals("새닉네임", member.getNickname());
+        assertEquals("encoded", member.getPassword());
     }
 
     @Test
